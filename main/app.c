@@ -1,4 +1,8 @@
 #include "clock.h"
+#ifdef INKBOY_PHYSICAL_TEST
+#include "hardware_probe.h"
+#endif
+#include "anki_standalone_ui.h"
 #include "ws154_pins.h"
 #include "controller.h"
 #include "orientation.h"
@@ -68,20 +72,28 @@ static void run_player(void)
     }
     if (!screen_message("ON", "STARTING GAME BOY", "LOADING MENU", "")) return;
     input_wait_release();
+#ifdef INKBOY_PHYSICAL_TEST
+    hardware_probe_run();
+    return;
+#endif
     unsigned selected = 0;
     while (!screen_failed()) {
-        const char *items[] = {"RESUME GAME", "GAMES", "SETTINGS", "POWER OFF"};
-        const char *no_game[] = {"GAMES", "SETTINGS", "POWER OFF"};
+        const char *items[] = {"RESUME GAME", "GAMES", "ANKI", "SETTINGS", "POWER OFF"};
+        const char *no_game[] = {"GAMES","ANKI","SETTINGS","POWER OFF"};
         const bool game_ready = game_session_ready();
         int choice = menu_choose("HOME", game_ready ? game_session_name() : "CHOOSE A GAME TO START",
-                                 game_ready ? items : no_game, game_ready ? 4 : 3, &selected, NULL);
+                                 game_ready ? items : no_game, game_ready ? 5 : 4, &selected, NULL);
         if (choice == -2) break;
         if (choice >= 0 && !game_ready) ++choice;
         bool play = false;
         if (choice == 0) play = save_ui_open_game();
         else if (choice == 1) play = game_session_select();
-        else if (choice == 2) settings_ui_open();
-        else if (choice == 3) power_off();
+        else if (choice == 2 && game_session_suspend_for_anki()) {
+            anki_standalone_open();
+            game_session_resume_after_anki();
+        }
+        else if (choice == 3) settings_ui_open();
+        else if (choice == 4) power_off();
         while (play && !screen_failed() && input_wait_controller()) {
             if (!screen_close()) break;
             input_wait_release(); input_clear_events();

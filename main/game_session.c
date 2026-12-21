@@ -19,6 +19,12 @@
 #include "screen_draw.h"
 #include "video_ui.h"
 #include "esp_heap_caps.h"
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#define GAME_CATALOG_RAM EXT_RAM_BSS_ATTR
+#else
+#define GAME_CATALOG_RAM
+#endif
 #include "esp_log.h"
 #include "esp_memory_utils.h"
 #include "esp_timer.h"
@@ -36,16 +42,24 @@ static const char *TAG = "player";
 static latest_frame_t completed_frame;
 static _Atomic bool publish_completed;
 static game_entry_t current_game;
-static game_entry_t games[GAME_CATALOG_MAX];
+/* ROM names are only visited in the menu; keep the 16 KB catalog out of
+ * scarce internal RAM, which Wi-Fi and the 30 fps display both need. */
+static GAME_CATALOG_RAM game_entry_t games[GAME_CATALOG_MAX];
 static uint8_t *current_rom;
 static bool game_ready, state_dirty;
 static size_t current_rom_size;
 static uint32_t current_rom_crc;
+static uint8_t *suspended_state;
+static size_t suspended_size;
 static SemaphoreHandle_t core_lock;
 static _Atomic bool paused = true;
 static TaskHandle_t emulator_task;
 static SemaphoreHandle_t emulator_task_lock;
 static uint32_t emulated_frames;
+#ifdef INKBOY_PHYSICAL_TEST
+static _Atomic int64_t physical_test_until;
+static _Atomic unsigned physical_test_frame;
+#endif
 static size_t save_size;
 /* The writer owns this buffer while a save is in flight.  The emulator task
  * only touches it while holding core_lock, then SD I/O runs without that lock. */
@@ -144,6 +158,15 @@ static void emulate(void *unused)
         bool render = skipped || render_needed(epoch, session_frames, start, frame_us);
         xSemaphoreTake(core_lock, portMAX_DELAY);
         if (atomic_load(&paused)) { xSemaphoreGive(core_lock); continue; }
+#ifdef INKBOY_PHYSICAL_TEST
+        if (atomic_load(&physical_test_until)) {
+            unsigned frame = atomic_fetch_add(&physical_test_frame, 1);
+            unsigned step = frame % 240;
+            uint8_t buttons = step < 10 ? GB_BTN_START : step < 20 ? GB_BTN_A :
+                step < 80 ? GB_BTN_RIGHT : step < 140 ? GB_BTN_DOWN : step < 200 ? GB_BTN_LEFT : GB_BTN_UP;
+            gb_emulator_buttons(buttons);
+        } else
+#endif
         gb_emulator_buttons(input_buttons());
         bool ok = gb_emulator_frame(!render);
         size_t audio_count = ok ? gb_emulator_audio_samples(audio_frame, GB_AUDIO_FRAME_SAMPLES_MAX) : 0;
@@ -393,8 +416,16 @@ unsigned game_session_play(void)
     input_set_gameplay(true);
     set_paused(false);
     while (error == ESP_OK && !screen_failed()) {
+#ifdef INKBOY_PHYSICAL_TEST
+        int64_t deadline = atomic_load(&physical_test_until);
+        if (deadline && esp_timer_get_time() >= deadline) { reason = 1; break; }
+        if (!deadline) {
+#endif
         if (input_hardware_event()) { reason = 1; break; }
         if (!input_connected()) { reason = 3; break; }
+#ifdef INKBOY_PHYSICAL_TEST
+        }
+#endif
         /* Pace electrical work before sampling, so a waiting drive never holds
          * an unnecessarily old snapshot. */
         fast_display_wait_slot(d, next_image);
@@ -597,6 +628,43 @@ static void cancel_game_selection(void)
     state_dirty = false;
 }
 
+/* Serialize the paused core before releasing its internal graphics buffers.
+ * The existing checkpoint also remains available if restoring in RAM fails. */
+bool game_session_suspend_for_anki(void)
+{
+    if (!game_ready) return true;
+    if (!game_session_ensure_saved()) return false;
+    xSemaphoreTake(core_lock, portMAX_DELAY);
+    suspended_size = gb_emulator_state_size();
+    suspended_state = heap_caps_malloc(suspended_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    bool ok = suspended_state && gb_emulator_state_copy(suspended_state, suspended_size);
+    if (ok) gb_emulator_shutdown();
+    xSemaphoreGive(core_lock);
+    if (!ok) {
+        heap_caps_free(suspended_state);
+        suspended_state = NULL;
+        suspended_size = 0;
+        menu_notice("MEMORY ERROR", "COULD NOT PAUSE GAME", "TRY AGAIN");
+    }
+    return ok;
+}
+
+void game_session_resume_after_anki(void)
+{
+    if (!suspended_state) return;
+    xSemaphoreTake(core_lock, portMAX_DELAY);
+    bool ok = gb_emulator_init(current_rom, current_rom_size) &&
+              gb_emulator_state_load(suspended_state, suspended_size);
+    xSemaphoreGive(core_lock);
+    heap_caps_free(suspended_state);
+    suspended_state = NULL;
+    suspended_size = 0;
+    if (!ok) {
+        game_ready = false;
+        menu_notice("RESUME ERROR", "SAVED CHECKPOINT KEPT", "RESELECT GAME");
+    }
+}
+
 static bool load_game(const game_entry_t *entry)
 {
     if (!game_session_ensure_saved()) return false;
@@ -741,3 +809,37 @@ bool game_session_start(void)
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     return false;
 }
+
+#ifdef INKBOY_PHYSICAL_TEST
+bool game_session_physical_benchmark(const uint8_t *rom, size_t size, unsigned duration)
+{
+    if (!screen_close()) return false;
+    uint8_t *test_rom=heap_caps_malloc(size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+    if(!test_rom)return false;
+    memcpy(test_rom,rom,size);
+    xSemaphoreTake(core_lock, portMAX_DELAY);
+    bool ok = gb_emulator_init(test_rom, size);
+    xSemaphoreGive(core_lock);
+    if (!ok) {heap_caps_free(test_rom);return false;}
+    save_size = 0;
+    atomic_store(&physical_test_frame, 0);
+    atomic_store(&physical_test_until, esp_timer_get_time() + (int64_t)duration * 1000000);
+    unsigned reason = game_session_play();
+    atomic_store(&physical_test_until, 0);
+    current_rom = test_rom;
+    current_rom_size = size;
+    game_ready = true;
+    state_dirty = false;
+    bool parked = game_session_suspend_for_anki();
+    game_session_resume_after_anki();
+    ESP_LOGI(TAG, "GAME_SUSPEND_RESTORE %d", parked && game_ready);
+    ok = parked && game_ready;
+    game_ready = false;
+    current_rom = NULL;
+    current_rom_size = 0;
+    gb_emulator_shutdown();
+    heap_caps_free(test_rom);
+    state_dirty = false;
+    return ok && reason == 1 && !screen_failed();
+}
+#endif

@@ -19,3 +19,5 @@ void screen_draw_gray_motion_labels(uint8_t *frame, unsigned state, bool paused)
 void screen_draw_value_menu(uint8_t *frame, const char *value, const char *const *items, unsigned selected);
 
 void screen_draw_controller_status(uint8_t *frame, controller_status_t status);
+void screen_draw_anki_footer(uint8_t *frame, bool answer, unsigned rating,
+                             unsigned page, unsigned pages, bool replay_audio);

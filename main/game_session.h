@@ -17,6 +17,9 @@ bool game_session_select(void);
 unsigned game_session_play(void);
 
 bool game_session_ensure_saved(void);
+/* Move the paused game into PSRAM before starting a Wi-Fi review session. */
+bool game_session_suspend_for_anki(void);
+void game_session_resume_after_anki(void);
 /* False while the background writer has an unfinished request, i.e. SD I/O may be in flight. */
 bool game_session_save_idle(void);
 void game_session_save_state(void);
@@ -27,3 +30,9 @@ esp_err_t game_session_slot_exists(unsigned slot, bool *exists);
 bool game_session_has_slot(unsigned slot);
 bool game_session_save_slot(unsigned slot);
 bool game_session_load_slot(unsigned slot);
+
+#ifdef INKBOY_PHYSICAL_TEST
+#include <stddef.h>
+#include <stdint.h>
+bool game_session_physical_benchmark(const uint8_t *rom, size_t size, unsigned duration);
+#endif

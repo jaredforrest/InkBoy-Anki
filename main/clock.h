@@ -8,3 +8,6 @@ void clock_init(void);
 /* Seconds that keep counting while powered off, for clock cartridges. False when no
  * trustworthy time source was found at boot. Matches gb_emulator_clock_fn. */
 bool clock_now(int64_t *seconds);
+
+/* Persist a trusted SNTP timestamp to the board RTC when available. */
+bool clock_set_utc(int64_t seconds);

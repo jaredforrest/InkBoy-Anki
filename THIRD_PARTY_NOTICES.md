@@ -71,3 +71,10 @@ The firmware is built with ESP-IDF v6.1 (Apache-2.0, Espressif Systems
 (Shanghai) CO LTD), https://github.com/espressif/esp-idf. ESP-IDF is not
 vendored here. A released firmware image links ESP-IDF and its bundled third-party
 libraries, each under its own license in the ESP-IDF tree.
+
+## Standalone Anki dependencies
+
+- SQLite 3.50.4: public domain, pinned amalgamation fetched by `standalone/fetch_native_dependencies.py` in `standalone/vendor/sqlite/`.
+- Zstandard 1.5.7: BSD 3-Clause license, pinned source and license fetched by `standalone/fetch_native_dependencies.py` in `standalone/vendor/zstd/`.
+- FSRS-6 model equations: adapted from fsrs-rs, Open Spaced Repetition, BSD 3-Clause license in `standalone/native/FSRS-LICENSE.txt`.
+- Bitmap font assets are generated locally from a user-selected licensed font. Follow its license when redistributing generated assets.

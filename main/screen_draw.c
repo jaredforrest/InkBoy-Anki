@@ -302,3 +302,37 @@ void screen_draw_controller_status(uint8_t *frame, controller_status_t status)
     }
     text_at(frame,left+23,offset+13,labels[status],1);
 }
+
+void screen_draw_anki_footer(uint8_t *frame, bool answer, unsigned rating,
+                             unsigned page, unsigned pages, bool replay_audio)
+{
+    memset(frame + (orientation_rotated() ? 0 : 176 * 25), 0xff, 24 * 25);
+    for (unsigned x = 8; x < 192; ++x) black_pixel(frame, x, 178);
+    if (!answer) {
+        char count[24];
+        snprintf(count, sizeof count, "%u/%u", page + 1, pages);
+        text_at(frame, 8, 186, "BOOT SHOW", 1);
+        centered_text(frame, 186, count, 1);
+        text_at(frame, 140, 186, "PWR PAGE", 1);
+        return;
+    }
+    if (page + 1 < pages) {
+        char count[24];
+        snprintf(count, sizeof count, "%u/%u", page + 1, pages);
+        if (replay_audio) text_at(frame, 8, 186, "BOOT PLAY", 1);
+        centered_text(frame, 186, count, 1);
+        text_at(frame, 140, 186, "PWR NEXT", 1);
+        return;
+    }
+    /* The underlined grade is an explicit selection; digits are PWR click counts. */
+    static const char *names[] = {"4 AGAIN", "3 HARD", "2 GOOD", "1 EASY"};
+    for (unsigned i = 0; i < 4; ++i) {
+        unsigned left = 2 + i * 49;
+        text_at(frame, left + 3, replay_audio ? 181 : 184, names[i], 1);
+        if (i == rating) {
+            for (unsigned x = left + 3; x < left + 45; ++x)
+                black_pixel(frame, x, replay_audio ? 189 : 196);
+        }
+    }
+    if (replay_audio) centered_text(frame, 192, "BOOT PLAY", 1);
+}

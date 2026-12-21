@@ -139,3 +139,29 @@ bool clock_now(int64_t *seconds)
     *seconds = (int64_t)time(NULL);
     return true;
 }
+
+
+bool clock_set_utc(int64_t seconds)
+{
+    if (seconds < PLAUSIBLE_EPOCH || seconds > INT64_C(4102444800)) return false;
+    set_system_time((time_t)seconds);
+    valid = true;
+    i2c_master_bus_handle_t bus = NULL;
+    i2c_master_dev_handle_t rtc = NULL;
+    bool owns_bus = false;
+    esp_err_t error = i2c_master_get_bus_handle(I2C_NUM_0, &bus);
+    if (error != ESP_OK) {
+        const i2c_master_bus_config_t bus_cfg = {.i2c_port = I2C_NUM_0, .sda_io_num = WS154_I2C_SDA,
+            .scl_io_num = WS154_I2C_SCL, .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7, .flags.enable_internal_pullup = true};
+        error = i2c_new_master_bus(&bus_cfg, &bus);
+        owns_bus = error == ESP_OK;
+    }
+    const i2c_device_config_t config = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = RTC_ADDRESS, .scl_speed_hz = 100000};
+    if (!error) error = i2c_master_bus_add_device(bus, &config, &rtc);
+    uint8_t control = 0, regs[7];
+    if (!error) error = read_registers(rtc, &control, regs);
+    if (!error) error = write_time(rtc, control, (time_t)seconds);
+    if (rtc) i2c_master_bus_rm_device(rtc);
+    if (owns_bus) i2c_del_master_bus(bus);
+    return error == ESP_OK;
+}
