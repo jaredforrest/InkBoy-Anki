@@ -131,6 +131,15 @@ class NativeTest(unittest.TestCase):
                     second_note["Front"], second_note["Back"] = "43 °F", "6.11 °C"
                     source.add_note(second_note, deck_id)
                     other_card = second_note.cards()[0].id
+                    generic_deck = source.decks.id("General Knowledge")
+                    generic_model = source.models.copy(source.models.by_name("Basic"))
+                    source.models.add_field(generic_model, source.models.new_field("InkBoy"))
+                    source.models.save(generic_model)
+                    generic_note = source.new_note(generic_model)
+                    generic_note["Front"], generic_note["Back"] = "What is one quarter?", "1/4"
+                    generic_note["InkBoy"] = "inkboy:v1:front=0;back=1"
+                    source.add_note(generic_note, generic_deck)
+                    generic_card = generic_note.cards()[0].id
                     today = source.sched.today
                     source.full_upload_or_download(auth=auth, server_usn=None, upload=True)
                 finally: source.close()
@@ -143,6 +152,9 @@ class NativeTest(unittest.TestCase):
                 self.assertEqual(lib.anki_study_open(C.byref(session), os.fsencode(snapshot), os.fsencode(journal), int(time.time()), 0), 0)
                 card = Card(); config = DeckConfig()
                 try:
+                    self.assertEqual(lib.anki_study_next(C.byref(session), b"General Knowledge", C.byref(card), C.byref(config)), 0)
+                    self.assertEqual(card.id, generic_card)
+                    lib.anki_card_clear(C.byref(card))
                     self.assertEqual(lib.anki_study_next(C.byref(session), b"Unit Conversions", C.byref(card), C.byref(config)), 0)
                     self.assertEqual(card.id, card_id)
                     stamp = int(time.time() * 1000)

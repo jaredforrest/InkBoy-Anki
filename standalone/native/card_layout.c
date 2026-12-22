@@ -182,11 +182,84 @@ static bool precision_label(ink_font_t *font, uint8_t *frame, const char *label,
     return center(font, frame, text, n, y - 9, 10, 10);
 }
 
+/* A standalone numeric fraction is represented as an inline math box. Dates,
+ * ratios with letters and unit slashes remain normal text. */
+static bool digit(uint32_t cp) { return cp >= '0' && cp <= '9'; }
+
+typedef struct { size_t start, slash, end; } fraction_t;
+static bool next_fraction(const uint32_t *s, size_t len, size_t start, fraction_t *fraction)
+{
+    for (size_t i = start; i < len; i++) {
+        if (!digit(s[i]) || (i && (digit(s[i-1]) || s[i-1] == '/' || s[i-1] == '.'))) continue;
+        size_t slash = i;
+        while (slash < len && digit(s[slash])) slash++;
+        if (slash + 1 >= len || (s[slash] != '/' && s[slash] != 0x2044) || !digit(s[slash+1])) continue;
+        size_t end = slash + 1;
+        while (end < len && digit(s[end])) end++;
+        if (end < len && (s[end] == '/' || s[end] == '.' || s[end] == 0x2044)) continue;
+        *fraction = (fraction_t){i, slash, end};
+        return true;
+    }
+    return false;
+}
+
+/* Fit the entire mixed number and its units as one centered run. The math box
+ * is vertically aligned with the surrounding digits, with independent widths
+ * for numerator and denominator. */
+static bool stacked_quantity(ink_font_t *font, uint8_t *frame, const text_t *value,
+                             int y, unsigned high, unsigned low)
+{
+    fraction_t fraction;
+    if (!next_fraction(value->text, value->len, 0, &fraction)) return false;
+    for (size_t k = sizeof(sizes)/sizeof(sizes[0]); k-- > 0;) {
+        unsigned size = sizes[k];
+        if (size > high || size < low) continue;
+        unsigned small = 10;
+        for (size_t i = 0; i < sizeof(sizes)/sizeof(sizes[0]); i++)
+            if (sizes[i] <= size * 2 / 3) small = sizes[i];
+        int middle = y - (int)size / 3;
+        if (middle - (int)small - 3 < 30 || middle + (int)small + 5 >= 176) continue;
+        unsigned width = 0;
+        size_t pos = 0;
+        while (next_fraction(value->text, value->len, pos, &fraction)) {
+            if (!ink_font_open(font, size)) return false;
+            width += ink_font_width(font, value->text + pos, fraction.start - pos);
+            if (!ink_font_open(font, small)) return false;
+            unsigned a = ink_font_width(font, value->text + fraction.start, fraction.slash - fraction.start);
+            unsigned b = ink_font_width(font, value->text + fraction.slash + 1, fraction.end - fraction.slash - 1);
+            width += (a > b ? a : b) + 4;
+            pos = fraction.end;
+        }
+        if (!ink_font_open(font, size)) return false;
+        width += ink_font_width(font, value->text + pos, value->len - pos);
+        if (width > 182) continue;
+        int x = (200 - (int)width) / 2;
+        int top = y - (int)((size * 4 + 2) / 5);
+        pos = 0;
+        while (next_fraction(value->text, value->len, pos, &fraction)) {
+            if (!ink_font_open(font, size) || !ink_font_draw(font, frame, x, top, value->text + pos, fraction.start - pos)) return false;
+            x += (int)ink_font_width(font, value->text + pos, fraction.start - pos);
+            if (!ink_font_open(font, small)) return false;
+            unsigned a = ink_font_width(font, value->text + fraction.start, fraction.slash - fraction.start);
+            unsigned b = ink_font_width(font, value->text + fraction.slash + 1, fraction.end - fraction.slash - 1);
+            unsigned box = (a > b ? a : b) + 4;
+            if (!ink_font_draw(font, frame, x + (int)(box-a)/2, middle-(int)small-3, value->text+fraction.start, fraction.slash-fraction.start) ||
+                !ink_font_draw(font, frame, x + (int)(box-b)/2, middle+1, value->text+fraction.slash+1, fraction.end-fraction.slash-1)) return false;
+            line(frame, (unsigned)x, (unsigned)x+box-1, (unsigned)middle);
+            x += (int)box;
+            pos = fraction.end;
+        }
+        return ink_font_open(font, size) && ink_font_draw(font, frame, x, top, value->text+pos, value->len-pos);
+    }
+    return false;
+}
+
 /* Split only between quantities, never between a fraction and its whole part
  * or a number and its unit. Each line shares a font and stays above the footer. */
 static bool quantity(ink_font_t *font, uint8_t *frame, const text_t *value, int y,
                      unsigned high, unsigned low, unsigned max_double)
 {
+    if (stacked_quantity(font, frame, value, y, high, low)) return true;
     for (size_t k = sizeof(sizes) / sizeof(sizes[0]); k-- > 0;) {
         unsigned size = sizes[k];
         if (size > high || size < low) continue;
@@ -252,6 +325,110 @@ static bool precision_card(ink_font_t *font, uint8_t *frame, text_t text[4],
         && quantity(font, frame, &text[3], 152, 18, 12, 16);
 }
 
+typedef enum { LAYOUT_UNSUPPORTED, LAYOUT_QUANTITY, LAYOUT_LANGUAGE, LAYOUT_FIELDS } layout_kind_t;
+typedef struct {
+    layout_kind_t kind;
+    unsigned front[MAX_FIELDS], back[MAX_FIELDS], front_count, back_count;
+} layout_t;
+
+/* An optional note field describes the layout independently of its deck name.
+ * The original two layouts are also available by explicit profile name. */
+static bool ordinals(const char **p, const char *end, unsigned *out, unsigned *count)
+{
+    do {
+        if (*p == end || **p < '0' || **p > '9' || *count == MAX_FIELDS) return false;
+        unsigned value = 0;
+        while (*p < end && **p >= '0' && **p <= '9') {
+            value = value * 10 + (unsigned)(*(*p)++ - '0');
+            if (value >= MAX_FIELDS) return false;
+        }
+        out[(*count)++] = value;
+        if (*p == end || **p != ',') break;
+        (*p)++;
+    } while (true);
+    return true;
+}
+static layout_t note_layout(const char *deck, const char *fields)
+{
+    layout_t layout = {0};
+    const char *start = fields;
+    unsigned index = 0;
+    const char marker[] = "inkboy:v1:";
+    while (start && index < MAX_FIELDS) {
+        const char *end = strchr(start, 31);
+        if (!end) end = start + strlen(start);
+        if ((size_t)(end-start) >= sizeof(marker)-1 && !memcmp(start, marker, sizeof(marker)-1)) {
+            const char *p = start + sizeof(marker)-1;
+            if (end-p == 8 && !memcmp(p, "quantity", 8)) layout.kind = LAYOUT_QUANTITY;
+            else if (end-p == 8 && !memcmp(p, "language", 8)) layout.kind = LAYOUT_LANGUAGE;
+            else if (end-p >= 6 && !memcmp(p, "front=", 6)) {
+                p += 6;
+                if (!ordinals(&p, end, layout.front, &layout.front_count) || end-p < 6 || memcmp(p, ";back=", 6)) return (layout_t){0};
+                p += 6;
+                if (!ordinals(&p, end, layout.back, &layout.back_count) || p != end) return (layout_t){0};
+                layout.kind = LAYOUT_FIELDS;
+            }
+            if (layout.kind == LAYOUT_FIELDS) {
+                unsigned fields_count = 1;
+                for (const char *f = fields; *f; f++) if (*f == 31) fields_count++;
+                for (unsigned i = 0; i < layout.front_count; i++)
+                    if (layout.front[i] >= fields_count || layout.front[i] == index) return (layout_t){0};
+                for (unsigned i = 0; i < layout.back_count; i++)
+                    if (layout.back[i] >= fields_count || layout.back[i] == index) return (layout_t){0};
+            }
+            return layout;
+        }
+        start = *end ? end + 1 : NULL;
+        index++;
+    }
+    if (strstr(deck, "Unit Conversions")) layout.kind = LAYOUT_QUANTITY;
+    else if (strstr(deck, "Mandarin Bridge")) layout.kind = LAYOUT_LANGUAGE;
+    return layout;
+}
+
+bool inkboy_card_supported(const char *deck, const char *fields)
+{
+    if (!deck || !fields) return false;
+    return note_layout(deck, fields).kind != LAYOUT_UNSUPPORTED;
+}
+
+/* Each selected field is one or more pages. Large short prompts and answers
+ * use the available space; longer fields wrap and paginate at readable size. */
+static bool generic_card(ink_font_t *font, uint8_t *frame, const char *fields, const layout_t *layout,
+                         bool answer, unsigned page, unsigned *pages, text_t *value)
+{
+    const unsigned *order = answer ? layout->back : layout->front;
+    unsigned count = answer ? layout->back_count : layout->front_count;
+    unsigned total = 0;
+    bool drawn = false;
+    for (unsigned i = 0; i < count; i++) {
+        if (!field(value, fields, order[i])) return false;
+        if (!value->len) continue;
+        line_t lines[MAX_LINES];
+        size_t n = wrap(font, value, 18, lines, MAX_LINES);
+        if (!n) return false;
+        unsigned section_pages = (unsigned)((n + 5) / 6);
+        if (page >= total && page-total < section_pages) {
+            if (!header(font, frame, answer ? "ANSWER" : "QUESTION")) return false;
+            if (n == 1 && (stacked_quantity(font, frame, value, 110, 40, 18) ||
+                center(font, frame, value->text, value->len, 65, 40, 18))) {
+                drawn = true;
+            } else {
+                size_t first = (size_t)(page-total)*6;
+                size_t rows = n-first < 6 ? n-first : 6;
+                int y = 39 + (int)(6-rows)*11;
+                for (size_t row = 0; row < rows; row++)
+                    if (!center(font, frame, value->text+lines[first+row].start, lines[first+row].length,
+                                y+(int)row*22, 18, 18)) return false;
+                drawn = true;
+            }
+        }
+        total += section_pages;
+    }
+    *pages = total;
+    return drawn;
+}
+
 bool inkboy_render_card_with_audio(const char *font_directory, const char *deck_name, const char *fields,
                                   bool answer, unsigned page, unsigned *pages, unsigned *audio_field,
                                   uint8_t frame[INKBOY_FRAME_BYTES])
@@ -262,7 +439,10 @@ bool inkboy_render_card_with_audio(const char *font_directory, const char *deck_
     text_t *text = calloc(4, sizeof(*text));
     bool ok = false;
     if (!text) return false;
-    if (strstr(deck_name, "Unit Conversions")) {
+    layout_t layout = note_layout(deck_name, fields);
+    if (layout.kind == LAYOUT_FIELDS) {
+        ok = generic_card(&font, frame, fields, &layout, answer, page, pages, text);
+    } else if (layout.kind == LAYOUT_QUANTITY) {
         *pages = 1;
         if (page || !field(&text[0], fields, 0) || !field(&text[1], fields, 1) ||
             !field(&text[2], fields, answer ? 2 : 4) || !text[1].len || !text[2].len) goto done;
@@ -274,19 +454,21 @@ bool inkboy_render_card_with_audio(const char *font_directory, const char *deck_
         for (size_t i = 0; i < text[0].len; i++) if (text[0].text[i] >= 'a' && text[0].text[i] <= 'z') text[0].text[i] -= 32;
         if (!ink_font_draw(&font, frame, 9, 36, text[0].text, text[0].len)) goto done;
         if (answer) {
-            if (!center(&font, frame, text[2].text, text[2].len, 69, 32, 18) &&
+            if (!stacked_quantity(&font, frame, &text[2], 99, 32, 18) &&
+                !center(&font, frame, text[2].text, text[2].len, 69, 32, 18) &&
                 !block(&font, frame, &text[2], 55, 20, 2)) goto done;
             line(frame, 82, 118, 119);
             ok = center(&font, frame, text[1].text, text[1].len, 134, 16, 10);
         } else {
-            if (!center(&font, frame, text[1].text, text[1].len, 67, 32, 20) &&
+            if (!stacked_quantity(&font, frame, &text[1], 97, 32, 18) &&
+                !center(&font, frame, text[1].text, text[1].len, 67, 32, 20) &&
                 !block(&font, frame, &text[1], 52, 20, 2) &&
                 !block(&font, frame, &text[1], 43, 16, 3)) goto done;
             line(frame, 82, 118, 116);
             if (!plain(&font, frame, "TO", 94, 124, 10, false)) goto done;
             ok = center(&font, frame, text[2].text, text[2].len, 143, 20, 12);
         }
-    } else if (strstr(deck_name, "Mandarin Bridge")) {
+    } else if (layout.kind == LAYOUT_LANGUAGE) {
         if (!field(&text[0], fields, 0) || !text[0].len) goto done;
         if (!answer) {
             *pages = 1;

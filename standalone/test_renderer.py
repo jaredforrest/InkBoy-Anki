@@ -35,6 +35,38 @@ class RendererTest(unittest.TestCase):
                     page += 1
                     if page >= pages.value: break
 
+    def test_stacked_fractions_and_metadata(self):
+        lib = C.CDLL(os.environ["INKBOY_RENDER_LIB"])
+        render = lib.inkboy_render_card
+        render.argtypes = [C.c_char_p, C.c_char_p, C.c_char_p, C.c_bool, C.c_uint, C.POINTER(C.c_uint), C.c_void_p]
+        render.restype = C.c_bool
+        supported = lib.inkboy_card_supported
+        supported.argtypes = [C.c_char_p, C.c_char_p]
+        supported.restype = C.c_bool
+        font = os.fsencode(os.environ["INKBOY_FONT_DIR"])
+        frame, pages = C.create_string_buffer(5000), C.c_uint()
+        values = ["temperature", "22 7/9 °C", '<span data-uc="Exact">73 °F</span>', "°C", "°F", "fraction", "inkboy:v1:quantity"]
+        fields = "\x1f".join(values).encode()
+        self.assertTrue(supported(b"Custom deck", fields))
+        self.assertTrue(render(font, b"Custom deck", fields, False, 0, C.byref(pages), frame))
+        # The fraction bar is a continuous dark run between the numerator and denominator.
+        row = frame.raw[65*25:66*25]
+        bits = "".join(f"{b:08b}" for b in row)
+        self.assertIn("0" * 10, bits)
+        self.assertEqual(frame.raw[4400:], b"\xff" * 600)
+        generic = "\x1f".join(["What is a quarter?", "1/4", "One of four equal parts", "inkboy:v1:front=0;back=1,2"]).encode()
+        self.assertTrue(supported(b"Any deck", generic))
+        self.assertTrue(render(font, b"Any deck", generic, False, 0, C.byref(pages), frame))
+        self.assertEqual(pages.value, 1)
+        question = frame.raw
+        self.assertTrue(render(font, b"Any deck", generic, True, 0, C.byref(pages), frame))
+        self.assertEqual(pages.value, 2)
+        self.assertNotEqual(frame.raw, question)
+        self.assertTrue(render(font, b"Any deck", generic, True, 1, C.byref(pages), frame))
+        self.assertFalse(render(font, b"Any deck", generic, True, 2, C.byref(pages), frame))
+        for bad in (b"A\x1fB\x1finkboy:v1:front=0;back=2", b"A\x1fB\x1finkboy:v1:front=0;back=999", b"A\x1fB\x1finkboy:v1:front=0;back=1,"):
+            self.assertFalse(supported(b"Any deck", bad))
+
     def test_mandarin_audio_field(self):
         from prepare_audio import cache_name
         lib = C.CDLL(os.environ["INKBOY_RENDER_LIB"])

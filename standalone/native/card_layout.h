@@ -2,6 +2,8 @@
 #define INKBOY_CARD_LAYOUT_H
 #include "font_atlas.h"
 
+bool inkboy_card_supported(const char *deck_name, const char *fields);
+
 /* Render one page from a note's actual field string. Footer is supplied by the
  * existing InkBoy UI, so only rows 0..175 are rendered here. */
 bool inkboy_render_card(const char *font_directory, const char *deck_name, const char *fields,

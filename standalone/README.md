@@ -22,9 +22,29 @@ Direct AnkiWeb download and review synchronization have been tested on physical 
   in fields 4 and 6 are preferred; otherwise a locally generated clip can be
   keyed by the word or example text. No account or real deck content is bundled.
 
-The supported deck names and field ordinals are intentionally specific to these
-note layouts. This is not a general HTML/JavaScript Anki renderer. Custom
-templates, arbitrary media, filtered decks, and editing are outside scope.
+Numeric fractions within quantities are set vertically with a horizontal bar,
+including mixed numbers and precision references.
+
+### Other decks
+
+Add a plain-text field named `InkBoy` (its actual name is arbitrary) to a note
+model. Leave it out of the desktop card template. Populate it with a layout
+description, for example `inkboy:v1:front=0;back=1,2`. The zero-based field
+ordinals identify the content to show on each side, in order. Each populated
+field becomes one or more readable pages; long text is wrapped automatically.
+For a Basic note with Front and Back, use `inkboy:v1:front=0;back=1`. The
+renderer uses the native font atlas, so regenerate fonts when new characters
+are introduced. The deck picker discovers compatible decks from the snapshot.
+
+Two reusable profiles are also available: `inkboy:v1:quantity` uses the
+six-field quantities layout described above, and `inkboy:v1:language` uses
+the language layout with the listed field ordinals. Existing decks receive the
+same profiles by their historical names, so they require no migration. Adding
+the profile field lets the note keep its layout when it moves to another deck.
+
+Metadata applies to the first card template (ordinal 0). HTML text is stripped
+and entities decoded. Full HTML/JavaScript templates, cloze rendering, reverse
+card templates, arbitrary media, filtered decks and editing are outside scope.
 Standard FSRS-6 and SM-2 learning/review states are implemented, but interval
 fuzz, full desktop queue ordering and some scheduling edge cases differ.
 The client never performs a full collection upload.

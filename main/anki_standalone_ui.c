@@ -245,6 +245,46 @@ static void review_deck(const char *deck)
     input_wait_release(); input_clear_events();
 }
 
+/* List candidate decks from the snapshot; review selection validates each
+ * note's layout before presenting it. */
+static void choose_deck(void)
+{
+    sqlite3 *db = NULL;
+    if (anki_collection_open(SNAPSHOT, &db) != SQLITE_OK) {
+        menu_notice("COLLECTION ERROR", "SYNC ON WIFI FIRST", "CHECK SD CARD");
+        return;
+    }
+    enum { MAX_DECKS = 128 };
+    char *names[MAX_DECKS] = {0};
+    char *labels[MAX_DECKS] = {0};
+    unsigned count = 0;
+    sqlite3_stmt *statement = NULL;
+    const char *sql = "select distinct d.name COLLATE BINARY from decks d join cards c on c.did=d.id "
+        "join notes n on n.id=c.nid where c.ord=0 and c.odid=0 and "
+        "(instr(d.name,'Mandarin Bridge')>0 or instr(d.name,'Unit Conversions')>0 "
+        "or instr(n.flds,'inkboy:v1:')>0) order by d.name COLLATE BINARY";
+    if (sqlite3_prepare_v2(db, sql, -1, &statement, NULL) == SQLITE_OK) {
+        while (count < MAX_DECKS && sqlite3_step(statement) == SQLITE_ROW) {
+            const char *name = (const char *)sqlite3_column_text(statement, 0);
+            if (!name || !*name) continue;
+            names[count] = strdup(name);
+            labels[count] = strdup(name);
+            if (!names[count] || !labels[count]) { free(names[count]); free(labels[count]); break; }
+            for (char *p = labels[count]; *p; p++) if (*p == 31) *p = '/';
+            if (labels[count][0] == 27) labels[count][0] = '?';
+            count++;
+        }
+    }
+    sqlite3_finalize(statement);
+    sqlite3_close(db);
+    if (count) {
+        unsigned selected = 0;
+        int choice = menu_choose("DECKS", "CHOOSE A DECK", (const char *const *)labels, count, &selected, NULL);
+        if (choice >= 0) review_deck(names[choice]);
+    } else menu_notice("NO DECKS", "ADD SUPPORTED CARDS", "SYNC TO UPDATE");
+    for (unsigned i = 0; i < count; i++) { free(names[i]); free(labels[i]); }
+}
+
 static void *json_allocate(size_t size)
 {
     void *memory = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -267,13 +307,14 @@ void anki_standalone_open(void)
     int64_t now = time(NULL), last = last_sync();
     if (access(SNAPSHOT, F_OK) != 0 || last <= 0 || now < last || now - last >= 86400) (void)sync_now(&config, false);
     unsigned selected = 0;
-    const char *items[] = {"REVIEW ALL", "MANDARIN", "MEASUREMENTS", "SYNC NOW", MENU_BACK};
+    const char *items[] = {"REVIEW ALL", "DECKS", "SYNC NOW", MENU_BACK};
     while (!screen_failed()) {
-        int choice = menu_choose("ANKI", "OFFLINE REVIEW", items, 5, &selected, NULL);
-        if (choice < 0 || choice == 4) break;
-        if (choice == 3) { (void)sync_now(&config, true); continue; }
+        int choice = menu_choose("ANKI", "OFFLINE REVIEW", items, 4, &selected, NULL);
+        if (choice < 0 || choice == 3) break;
+        if (choice == 2) { (void)sync_now(&config, true); continue; }
         if (access(SNAPSHOT, F_OK) != 0) { menu_notice("NO COLLECTION", "SYNC ON WIFI FIRST", "THEN REVIEW OFFLINE"); continue; }
-        review_deck(choice == 1 ? "Mandarin Bridge" : choice == 2 ? "Unit Conversions" : "");
+        if (choice == 1) choose_deck();
+        else review_deck("");
     }
     if (!screen_failed() && access(JOURNAL, F_OK) == 0) (void)sync_now(&config, false);
     memset(&config, 0, sizeof(config));

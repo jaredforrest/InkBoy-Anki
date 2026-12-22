@@ -21,7 +21,7 @@ def generate(output, font_path, collection=None, license_path=None):
         with sqlite3.connect(collection.resolve().as_uri() + "?mode=ro", uri=True) as db:
             rows = db.execute("select distinct n.flds from notes n join cards c on c.nid=n.id "
                               "join decks d on d.id=c.did where instr(d.name,'Mandarin Bridge')>0 "
-                              "or instr(d.name,'Unit Conversions')>0")
+                              "or instr(d.name,'Unit Conversions')>0 or instr(n.flds,'inkboy:v1:')>0")
             for (fields,) in rows:
                 requested.update(ord(char) for char in fields if ord(char) >= 32)
         missing = requested - supported

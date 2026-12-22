@@ -1,4 +1,5 @@
 #include "study_session.h"
+#include "card_layout.h"
 #include "review_journal.h"
 #include "review_record.h"
 #include <stdlib.h>
@@ -115,15 +116,16 @@ int anki_study_next(anki_study_session_t *session, const char *deck_filter, anki
 {
     if (!session || !session->db || !card || !config) return SQLITE_MISUSE;
     sqlite3_stmt *stmt = NULL;
-    const char *sql = "select c.id,c.did,c.queue,c.due from cards c join decks d on d.id=c.did "
+    const char *sql = "select c.id,c.did,c.queue,c.due,d.name,n.flds from cards c join decks d on d.id=c.did join notes n on n.id=c.nid "
         "where c.queue between 0 and 3 and c.odid=0 and c.ord=0 and "
-        "(instr(d.name,'Mandarin Bridge')>0 or instr(d.name,'Unit Conversions')>0) "
-        "and (?='' or instr(d.name,?)>0) order by c.did,c.due,c.id";
+        "(instr(d.name,'Mandarin Bridge')>0 or instr(d.name,'Unit Conversions')>0 or instr(n.flds,'inkboy:v1:')>0) "
+        "and (?='' or d.name COLLATE BINARY=? or instr(d.name,?||char(31))=1) order by c.did,c.due,c.id";
     int status = sqlite3_prepare_v2(session->db, sql, -1, &stmt, NULL);
     if (status != SQLITE_OK) return status;
     const char *filter = deck_filter ? deck_filter : "";
     status = sqlite3_bind_text(stmt, 1, filter, -1, SQLITE_STATIC);
     if (status == SQLITE_OK) status = sqlite3_bind_text(stmt, 2, filter, -1, SQLITE_STATIC);
+    if (status == SQLITE_OK) status = sqlite3_bind_text(stmt, 3, filter, -1, SQLITE_STATIC);
     deck_state_t state = {0};
     int best_priority = INT_MAX;
     int64_t best_due = INT64_MAX, best_id = 0;
@@ -131,6 +133,7 @@ int anki_study_next(anki_study_session_t *session, const char *deck_filter, anki
         int64_t id = sqlite3_column_int64(stmt, 0), did = sqlite3_column_int64(stmt, 1);
         int queue = sqlite3_column_int(stmt, 2);
         int64_t due = sqlite3_column_int64(stmt, 3);
+        if (!inkboy_card_supported((const char *)sqlite3_column_text(stmt, 4), (const char *)sqlite3_column_text(stmt, 5))) continue;
         if (did != state.id && !deck_state(session, did, &state)) { status = SQLITE_MISMATCH; break; }
         const cJSON *record = latest_record(session, id);
         if (record) {
