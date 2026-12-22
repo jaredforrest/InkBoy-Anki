@@ -100,6 +100,9 @@ time and downloads the collection. Subsequent reviews work offline. Sync is
 attempted daily or when leaving Anki with pending reviews. Full collection
 downloads and multiple HTTPS operations can take a minute or more.
 
+The Anki menu lists Review All, each supported deck from the local collection,
+and Sync Now. Sync refreshes the deck list and reflects deck renames and deletions.
+
 ## Controls
 
 | Input | Action |

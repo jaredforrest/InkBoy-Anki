@@ -247,47 +247,51 @@ static void review_deck(const char *deck)
     input_wait_release(); input_clear_events();
 }
 
-/* List candidate decks from the snapshot; review selection validates each
- * note's layout before presenting it. */
-static void choose_deck(void)
+/* Keep the deck names for review filters and the display labels separately. */
+enum { MAX_DECKS = 128 };
+typedef struct {
+    char *names[MAX_DECKS];
+    const char *items[MAX_DECKS + 3];
+    unsigned count;
+} deck_menu_t;
+
+static void clear_deck_menu(deck_menu_t *menu)
+{
+    for (unsigned i = 0; i < menu->count; i++) {
+        free(menu->names[i]);
+        free((void *)menu->items[i + 1]);
+    }
+    memset(menu, 0, sizeof(*menu));
+}
+
+static void load_deck_menu(deck_menu_t *menu)
 {
     sqlite3 *db = NULL;
-    if (anki_collection_open(SNAPSHOT, &db) != SQLITE_OK) {
-        menu_notice("COLLECTION ERROR", "SYNC ON WIFI FIRST", "CHECK SD CARD");
-        return;
-    }
-    enum { MAX_DECKS = 128 };
-    char *names[MAX_DECKS] = {0};
-    char *labels[MAX_DECKS] = {0};
-    unsigned count = 0;
+    if (anki_collection_open(SNAPSHOT, &db) != SQLITE_OK) return;
     sqlite3_stmt *statement = NULL;
     const char *sql = "select d.name COLLATE BINARY,n.mid,c.ord,max(instr(n.flds,'inkboy:v1:')>0 or instr(n.flds,'inkboy:v2:')>0) "
         "from decks d join cards c on c.did=d.id join notes n on n.id=c.nid where c.odid=0 "
         "group by d.name COLLATE BINARY,n.mid,c.ord order by d.name COLLATE BINARY";
     if (sqlite3_prepare_v2(db, sql, -1, &statement, NULL) == SQLITE_OK) {
-        while (count < MAX_DECKS && sqlite3_step(statement) == SQLITE_ROW) {
+        while (menu->count < MAX_DECKS && sqlite3_step(statement) == SQLITE_ROW) {
+            unsigned i = menu->count;
             const char *name = (const char *)sqlite3_column_text(statement, 0);
-            if (!name || !*name || (count && !strcmp(name, names[count-1]))) continue;
+            if (!name || !*name || (i && !strcmp(name, menu->names[i-1]))) continue;
             unsigned ordinal = (unsigned)sqlite3_column_int(statement, 2);
             bool legacy = ordinal == 0 && sqlite3_column_int(statement, 3);
             char metadata[ANKI_LAYOUT_CAPACITY];
             if (!legacy && !anki_template_layout(db, sqlite3_column_int64(statement, 1), ordinal, true, metadata)) continue;
-            names[count] = strdup(name);
-            labels[count] = strdup(name);
-            if (!names[count] || !labels[count]) { free(names[count]); free(labels[count]); break; }
-            for (char *p = labels[count]; *p; p++) if (*p == 31) *p = '/';
-            if (labels[count][0] == 27) labels[count][0] = '?';
-            count++;
+            char *filter = strdup(name), *label = strdup(name);
+            if (!filter || !label) { free(filter); free(label); break; }
+            for (char *p = label; *p; p++) if (*p == 31) *p = '/';
+            if (label[0] == 27) label[0] = '?';
+            menu->names[i] = filter;
+            menu->items[i + 1] = label;
+            menu->count++;
         }
     }
     sqlite3_finalize(statement);
     sqlite3_close(db);
-    if (count) {
-        unsigned selected = 0;
-        int choice = menu_choose("DECKS", "CHOOSE A DECK", (const char *const *)labels, count, &selected, NULL);
-        if (choice >= 0) review_deck(names[choice]);
-    } else menu_notice("NO DECKS", "ADD SUPPORTED CARDS", "SYNC TO UPDATE");
-    for (unsigned i = 0; i < count; i++) { free(names[i]); free(labels[i]); }
 }
 
 static void *json_allocate(size_t size)
@@ -311,15 +315,33 @@ void anki_standalone_open(void)
     (void)anki_sync_recover_snapshot(SNAPSHOT, BACKUP);
     int64_t now = time(NULL), last = last_sync();
     if (access(SNAPSHOT, F_OK) != 0 || last <= 0 || now < last || now - last >= 86400) (void)sync_now(&config, false);
-    unsigned selected = 0;
-    const char *items[] = {"REVIEW ALL", "DECKS", "SYNC NOW", MENU_BACK};
-    while (!screen_failed()) {
-        int choice = menu_choose("ANKI", "OFFLINE REVIEW", items, 4, &selected, NULL);
-        if (choice < 0 || choice == 3) break;
-        if (choice == 2) { (void)sync_now(&config, true); continue; }
-        if (access(SNAPSHOT, F_OK) != 0) { menu_notice("NO COLLECTION", "SYNC ON WIFI FIRST", "THEN REVIEW OFFLINE"); continue; }
-        if (choice == 1) choose_deck();
-        else review_deck("");
+    deck_menu_t *menu = calloc(1, sizeof(*menu));
+    if (!menu) {
+        menu_notice("ANKI MEMORY ERROR", "TRY AGAIN", "");
+    } else {
+        unsigned selected = 0;
+        load_deck_menu(menu);
+        while (!screen_failed()) {
+            unsigned sync_index = menu->count + 1;
+            menu->items[0] = "REVIEW ALL";
+            menu->items[sync_index] = "SYNC NOW";
+            menu->items[sync_index + 1] = MENU_BACK;
+            int choice = menu_choose("ANKI", "OFFLINE REVIEW", menu->items, sync_index + 2, &selected, NULL);
+            if (choice < 0 || (unsigned)choice > sync_index) break;
+            if ((unsigned)choice == sync_index) {
+                clear_deck_menu(menu);
+                (void)sync_now(&config, true);
+                load_deck_menu(menu);
+                selected = menu->count + 1;
+                continue;
+            }
+            if (access(SNAPSHOT, F_OK) != 0)
+                menu_notice("NO COLLECTION", "SYNC ON WIFI FIRST", "THEN REVIEW OFFLINE");
+            else
+                review_deck(choice == 0 ? "" : menu->names[choice - 1]);
+        }
+        clear_deck_menu(menu);
+        free(menu);
     }
     if (!screen_failed() && access(JOURNAL, F_OK) == 0) (void)sync_now(&config, false);
     memset(&config, 0, sizeof(config));
