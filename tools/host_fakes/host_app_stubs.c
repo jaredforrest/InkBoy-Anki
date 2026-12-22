@@ -15,3 +15,5 @@ __attribute__((weak)) esp_err_t game_video_load(const game_entry_t *game, game_v
 __attribute__((weak)) esp_err_t game_video_save(const game_entry_t *game, const game_video_t *video) { (void)game; (void)video; return ESP_OK; }
 __attribute__((weak)) esp_err_t fast_display_adopt(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode) { (void)d; (void)frame; (void)mode; return ESP_OK; }
 __attribute__((weak)) esp_err_t ssd1681_enable_continuous_play(ssd1681_handle_t d) { (void)d; return ESP_OK; }
+
+__attribute__((weak)) void usb_sd_request(void) {}

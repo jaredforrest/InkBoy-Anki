@@ -23,7 +23,8 @@ static unsigned tuning, transitions, cursor, size;
 static int saved_transport = -1;
 static unsigned chip = 1, restarts;
 static bool restart_fails;
-static unsigned label_checks, select_checks;
+static unsigned label_checks, select_checks, usb_sd_requests;
+void usb_sd_request(void) { ++usb_sd_requests; }
 bool power_restart(controller_transport_t t) { if (restart_fails) return false; assert(controller_save(t)==ESP_OK); ++restarts; return true; }
 static nvs_handle_t settings;
 const char *game_session_name(void) { return ""; }
@@ -39,7 +40,7 @@ static int script(const char *title, const char *subtitle, const char *const *it
     assert(cursor < size);
     event_t e = events[cursor++]; assert(!strcmp(title,e.title));
     if (!strcmp(title,"SETTINGS")) {
-        assert(count == 4 && !strcmp(items[0],"DISPLAY") && !strcmp(items[1],"CONTROLLER") && !strcmp(items[2],"SOUND") && !strcmp(items[3],"FPS"));
+        assert(count == 5 && !strcmp(items[0],"DISPLAY") && !strcmp(items[1],"CONTROLLER") && !strcmp(items[2],"SOUND") && !strcmp(items[3],"FPS") && !strcmp(items[4],"USB SD CARD"));
     }
     if (!strcmp(title,"CONTROLLER")) { assert(count == 2 && !strncmp(items[0],"CONNECTION:",11) && !strcmp(items[1],"MAP BUTTONS")); if (!chip && !label_checks++) assert(!strcmp(items[0],"CONNECTION: WIRED")); }
     if (!strcmp(title,"CONNECTION") && !chip && !select_checks++) assert(*selected == CONTROLLER_WIRED);
@@ -174,8 +175,14 @@ static void transport_failures(void) {
     push("SETTINGS",1);push("CONTROLLER",0);push("CONNECTION",1);push("USB CONTROLLER",1);push("CONTROLLER",-1);push("SETTINGS",-1);finish();
     assert(fake_menu_notices==1 && controller_transport()==CONTROLLER_BLUETOOTH && controller_running() && fake_usb_starts==0);
 }
+static void usb_sd_menu(void) {
+    start(); unsigned before = usb_sd_requests;
+    push("SETTINGS",4); push("SETTINGS",-1); finish();
+    assert(usb_sd_requests == before + 1);
+}
 int main(int argc,char **argv) {
     assert(argc==2);
+    if(!strcmp(argv[1],"usb-sd")) { usb_sd_menu(); return 0; }
     if(!strcmp(argv[1],"standard")) { standard(); return 0; }
     if(!strcmp(argv[1],"wired")) wired_restarts();
     else if(!strcmp(argv[1],"wired-fallback")) wired_fallback();
@@ -189,5 +196,5 @@ int main(int argc,char **argv) {
 settings_build = dict(modules=['settings_ui.c','preset_ui.c','controller.c','display_config.c',*PRESET_STORE_MODULES],
     fakes=['fake_menu.c','fake_input.c','fake_screen.c','fake_game_audio.c','fake_game_storage.c','fake_ble_gamepad.c','fake_usb_gamepad.c'],
     extra_sources=[SAVE_FILE], vendor_sources=[CJSON])
-run(CODE, **settings_build, scenarios=[[x] for x in ['groups','transports','failures','usb-failure','startup','commit','transport-failures','wired','wired-fallback','standard']])
+run(CODE, **settings_build, scenarios=[[x] for x in ['groups','transports','failures','usb-failure','startup','commit','transport-failures','wired','wired-fallback','standard','usb-sd']])
 print('PASS: Settings groups, persisted edits, symmetrical transport/remap flow, cancellation and failed switch rollback')

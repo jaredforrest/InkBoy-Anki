@@ -58,7 +58,7 @@ static void push_dir(const char *title, int choice, int direction, const char *i
         events[event_count++] = (event_t){title, items, NULL, choice, direction, NULL}; return;
     }
     if (leave_advanced) { push("ADVANCED DISPLAY", -1, NULL, NULL); leave_advanced = false; }
-    if (!event_count) push("SETTINGS", 0, "DISPLAY,CONTROLLER,SOUND,FPS", "");
+    if (!event_count) push("SETTINGS", 0, "DISPLAY,CONTROLLER,SOUND,FPS,USB SD CARD", "");
     const unsigned advanced = display_config_get().mode == DISPLAY_DITHERED ? 2 : 3;
     const char *expected = NULL;
     if (items) {
