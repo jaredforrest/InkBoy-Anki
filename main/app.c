@@ -1,4 +1,5 @@
 #include "clock.h"
+#include "usb_sd.h"
 #ifdef INKBOY_PHYSICAL_TEST
 #include "hardware_probe.h"
 #endif
@@ -110,6 +111,7 @@ static void run_player(void)
 void app_main(void)
 {
     esp_reset_reason_t reason = esp_reset_reason();
+    bool usb_sd_requested = usb_sd_take_boot_request();
     /* A crash/watchdog must not create an unattended refresh/reboot loop. */
     if (reason == ESP_RST_PANIC || reason == ESP_RST_INT_WDT ||
         reason == ESP_RST_TASK_WDT || reason == ESP_RST_WDT ||
@@ -117,5 +119,6 @@ void app_main(void)
         ESP_LOGE("inkboy", "Reset reason %d: refusing automatic start after a crash; power-cycle to retry", reason);
         return;
     }
+    if (usb_sd_requested) { usb_sd_run(); return; }
     run_player();
 }

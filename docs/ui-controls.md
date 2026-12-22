@@ -2,9 +2,9 @@
 
 Menus show a centered item list and selection, with no title, mode, help or
 page text at the screen edges, apart from the small controller badge on Home
-and Controller settings. Short lists use larger text. Settings has four
-categories: Display, Controller, Sound and FPS. Both controller transports use
-the same Connection selector and Map buttons wizard.
+and Controller settings. Short lists use larger text. Settings includes Display,
+Controller, Sound, FPS and USB SD CARD. Controller transports use the same
+Connection selector and Map buttons wizard.
 
 | Board input | Menu | Gameplay |
 | --- | --- | --- |
@@ -61,5 +61,7 @@ Home and Settings → Controller show a badge. It updates only when the state ch
 | BLE OFF / USB OFF | Controller service unavailable |
 | PC icon + USB: PC | USB controller stopped; serial/flashing enabled |
 | Solid gamepad + WIRED | Wired buttons found and in use |
+
+For browsing the card over USB, see [USB SD card access](usb-sd-card.md).
 
 For switching USB between controller and computer use, see [USB controller mode](flashing.md#usb-controller-mode).

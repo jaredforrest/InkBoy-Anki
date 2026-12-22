@@ -9,6 +9,41 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.7.19~2
+  espressif/esp_tinyusb:
+    component_hash: 6f1f0c140990bf27a86611e3c1f47f9fa8468bffc3bf1eb6d551cb09f31f8908
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    - name: espressif/tinyusb
+      registry_url: https://components.espressif.com
+      require: public
+      version: '>=0.17.0~2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32s2
+    - esp32s3
+    - esp32p4
+    - esp32h4
+    version: 2.0.1~1
+  espressif/tinyusb:
+    component_hash: 95e10bf67a64897daadb95681c032cfbbdc77240931fc23f47709a254a3db290
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    targets:
+    - esp32s2
+    - esp32s3
+    - esp32p4
+    - esp32h4
+    - esp32s31
+    version: 0.21.0~6
   espressif/usb:
     component_hash: 6c2cff118141dbbca181d0d27d71801fdddfc78f7ac03ae43f6e5a8cbd89cb99
     dependencies:
@@ -44,10 +79,11 @@ dependencies:
     version: 0.1.0
 direct_dependencies:
 - espressif/cjson
+- espressif/esp_tinyusb
 - espressif/usb
 - idf
 - ssd1681_fast
 - ws154_pins
-manifest_hash: 0f7ec5b5a60271f1968a2292ac45e9918f28fe0e9cac396b3723ecd03731d77f
+manifest_hash: cb2737f5e976caa1649c09ee1da8753f3bc15aee22f445efcc9423c43ca92c1c
 target: esp32s3
 version: 3.0.0

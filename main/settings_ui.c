@@ -1,4 +1,5 @@
 #include "settings_ui.h"
+#include "usb_sd.h"
 #include "controller.h"
 #include "display_config.h"
 #include "display_preset.h"
@@ -185,9 +186,9 @@ void settings_ui_open(void)
 {
     unsigned selected = 0;
 #ifdef INKBOY_GDEM_PLAYER
-    const char *items[] = {"DISPLAY", "CONTROLLER", "SOUND"};
+    const char *items[] = {"DISPLAY", "CONTROLLER", "SOUND", "USB SD CARD"};
 #else
-    const char *items[] = {"DISPLAY", "CONTROLLER", "SOUND", "FPS"};
+    const char *items[] = {"DISPLAY", "CONTROLLER", "SOUND", "FPS", "USB SD CARD"};
 #endif
     while (!screen_failed()) {
         int choice = menu_choose("SETTINGS", "", items, sizeof items / sizeof items[0], &selected, NULL);
@@ -195,6 +196,11 @@ void settings_ui_open(void)
         if (choice == 0) video_ui_open();
         else if (choice == 1) controller_settings();
         else if (choice == 2) sound_settings();
-        else fps_settings();
+#ifdef INKBOY_GDEM_PLAYER
+        else usb_sd_request();
+#else
+        else if (choice == 3) fps_settings();
+        else usb_sd_request();
+#endif
     }
 }
