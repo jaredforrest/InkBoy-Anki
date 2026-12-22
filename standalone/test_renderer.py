@@ -6,8 +6,9 @@ import unittest
 class RendererTest(unittest.TestCase):
     def test_card_layouts_and_long_examples(self):
         lib = C.CDLL(os.environ["INKBOY_RENDER_LIB"])
-        lib.inkboy_render_card.argtypes = [C.c_char_p, C.c_char_p, C.c_char_p, C.c_bool, C.c_uint, C.POINTER(C.c_uint), C.c_void_p]
-        lib.inkboy_render_card.restype = C.c_bool
+        render = lib.inkboy_render_card_from_template
+        render.argtypes = [C.c_char_p, C.c_char_p, C.c_char_p, C.c_char_p, C.c_bool, C.c_uint, C.POINTER(C.c_uint), C.POINTER(C.c_uint), C.c_void_p]
+        render.restype = C.c_bool
         font_path = os.fsencode(os.environ["INKBOY_FONT_DIR"])
         samples = [
             ("Unit Conversions", ["temperature", "22 7/9 °C", '<span data-uc="Exact">73 °F</span>', "°C", "°F", "fraction → decimal"]),
@@ -24,7 +25,9 @@ class RendererTest(unittest.TestCase):
                 while True:
                     frame = C.create_string_buffer(5000)
                     pages = C.c_uint()
-                    self.assertTrue(lib.inkboy_render_card(font_path, deck.encode(), "\x1f".join(fields).encode(), answer, page, C.byref(pages), frame))
+                    metadata = (b"inkboy:v2:front=compare(0,1,4,2);back=precision(0,1,2)" if deck == "Unit Conversions" else
+                                b"inkboy:v2:front=hero(0,MANDARIN,SAY IT / DEFINE IT);back=detail(0,2,18,3,4,0,MEANING)|context(5,7,8,6,5,EXAMPLE,PRONUNCIATION,TRANSLATION,IN CONTEXT)")
+                    self.assertTrue(render(font_path, b"Arbitrary deck", "\x1f".join(fields).encode(), metadata, answer, page, C.byref(pages), None, frame))
                     self.assertNotEqual(frame.raw[:4400], b"\xff" * 4400)
                     self.assertEqual(frame.raw[4400:], b"\xff" * 600)
                     if answer and 'data-ref=' in fields[2]:
@@ -71,11 +74,36 @@ class RendererTest(unittest.TestCase):
         for bad in (b"A\x1fB\x1finkboy:v1:front=0;back=2", b"A\x1fB\x1finkboy:v1:front=0;back=999", b"A\x1fB\x1finkboy:v1:front=0;back=1,"):
             self.assertFalse(supported(b"Any deck", bad))
 
+    def test_components_and_generic_audio(self):
+        from prepare_audio import cache_name, audio_pairs
+        lib = C.CDLL(os.environ["INKBOY_RENDER_LIB"])
+        render = lib.inkboy_render_card_with_media
+        render.argtypes = [C.c_char_p, C.c_char_p, C.c_char_p, C.c_char_p, C.c_bool, C.c_uint,
+                           C.POINTER(C.c_uint), C.POINTER(C.c_uint), C.POINTER(C.c_uint), C.c_void_p]
+        render.restype = C.c_bool
+        name = lib.inkboy_media_name_with_source
+        name.argtypes = [C.c_char_p, C.c_uint, C.c_uint, C.c_char_p, C.c_size_t]
+        name.restype = C.c_bool
+        fields = b"Prompt\x1fAnswer\x1fDetail\x1f[sound:pronunciation.mp3]"
+        metadata = b"inkboy:v2:front=text(0);back=text(1,2)|voice(1,3,1)"
+        frame, pages, audio, source = C.create_string_buffer(5000), C.c_uint(), C.c_uint(), C.c_uint()
+        font = os.fsencode(os.environ["INKBOY_FONT_DIR"])
+        self.assertTrue(render(font, b"New deck", fields, metadata, True, 0, C.byref(pages), C.byref(audio), C.byref(source), frame))
+        self.assertEqual(pages.value, 2)
+        self.assertTrue(render(font, b"New deck", fields, metadata, True, 1, C.byref(pages), C.byref(audio), C.byref(source), frame))
+        self.assertEqual((audio.value,source.value),(3,1))
+        out = C.create_string_buffer(21)
+        self.assertTrue(name(fields,3,1,out,21))
+        self.assertEqual(out.value.decode(),cache_name("pronunciation.mp3"))
+        self.assertTrue(name(b"Prompt\x1fAnswer\x1fDetail\x1f",3,1,out,21))
+        self.assertEqual(out.value.decode(),cache_name("tts:Answer"))
+        self.assertEqual(audio_pairs("inkboy:v2:front=text(@{Prompt});back=voice(@{Answer},@{Clip},@{Answer})", {"Prompt":0,"Answer":1,"Clip":3}), [(3,1)])
+
     def test_mandarin_audio_field(self):
         from prepare_audio import cache_name
         lib = C.CDLL(os.environ["INKBOY_RENDER_LIB"])
-        render = lib.inkboy_render_card_with_audio
-        render.argtypes = [C.c_char_p, C.c_char_p, C.c_char_p, C.c_bool, C.c_uint,
+        render = lib.inkboy_render_card_from_template
+        render.argtypes = [C.c_char_p, C.c_char_p, C.c_char_p, C.c_char_p, C.c_bool, C.c_uint,
                            C.POINTER(C.c_uint), C.POINTER(C.c_uint), C.c_void_p]
         render.restype = C.c_bool
         name = lib.inkboy_media_name
@@ -86,11 +114,11 @@ class RendererTest(unittest.TestCase):
                                "wǒmen shì shénme", "What are we?"] + [""] * 9 + ["what"]).encode()
         font = os.fsencode(os.environ["INKBOY_FONT_DIR"])
         frame, pages, ordinal = C.create_string_buffer(5000), C.c_uint(), C.c_uint()
-        self.assertTrue(render(font, b"Mandarin Bridge", fields, False, 0, C.byref(pages), C.byref(ordinal), frame))
+        self.assertTrue(render(font, b"Renamed deck", fields, b"inkboy:v1:language", False, 0, C.byref(pages), C.byref(ordinal), frame))
         self.assertEqual(ordinal.value, 0xffffffff)
-        self.assertTrue(render(font, b"Mandarin Bridge", fields, True, 0, C.byref(pages), C.byref(ordinal), frame))
+        self.assertTrue(render(font, b"Renamed deck", fields, b"inkboy:v1:language", True, 0, C.byref(pages), C.byref(ordinal), frame))
         self.assertEqual(ordinal.value, 4)
-        self.assertTrue(render(font, b"Mandarin Bridge", fields, True, 1, C.byref(pages), C.byref(ordinal), frame))
+        self.assertTrue(render(font, b"Renamed deck", fields, b"inkboy:v1:language", True, 1, C.byref(pages), C.byref(ordinal), frame))
         self.assertEqual(ordinal.value, 6)
         for idx, filename in ((4, "word.mp3"), (6, "sentence.mp3")):
             output = C.create_string_buffer(21)

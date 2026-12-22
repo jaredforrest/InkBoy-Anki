@@ -36,19 +36,36 @@ static bool normal_model(const void *blob, size_t length)
 
 /* Only HTML comments carry explicit metadata, so the same Anki template
  * renders normally in the desktop and mobile clients. */
-static bool explicit_layout(const char *front, char out[ANKI_LAYOUT_CAPACITY])
+static int field_ordinal(sqlite3 *db, int64_t model, const char *name, size_t length);
+
+static bool explicit_layout(sqlite3 *db, int64_t model, const char *front, char out[ANKI_LAYOUT_CAPACITY])
 {
-    const char *comment = strstr(front, "<!-- inkboy:v1:");
+    const char *comment = strstr(front, "<!-- inkboy:v2:");
+    if (!comment) comment = strstr(front, "<!-- inkboy:v1:");
     if (!comment) return false;
     const char *start = comment + 5;
     const char *end = strstr(start, "-->");
     if (!end) return false;
-    while (end > start && isspace((unsigned char)end[-1])) end--;
-    size_t length = (size_t)(end-start);
-    if (!length || length >= ANKI_LAYOUT_CAPACITY) return false;
-    memcpy(out, start, length);
-    out[length] = 0;
-    return true;
+    while (end > start && isspace((unsigned char)end[-1]))
+        end--;
+    size_t used = 0;
+    for (const char *p = start; p < end;) {
+        if (*p == '@' && p + 1 < end && p[1] == '{') {
+            const char *field_end = memchr(p + 2, '}', (size_t)(end - p - 2));
+            if (!field_end || field_end == p + 2) return false;
+            int ordinal = field_ordinal(db, model, p + 2, (size_t)(field_end - p - 2));
+            if (ordinal < 0) return false;
+            int n = snprintf(out + used, ANKI_LAYOUT_CAPACITY - used, "%d", ordinal);
+            if (n < 0 || (size_t)n >= ANKI_LAYOUT_CAPACITY - used) return false;
+            used += (size_t)n;
+            p = field_end + 1;
+        } else {
+            if (used + 1 >= ANKI_LAYOUT_CAPACITY) return false;
+            out[used++] = *p++;
+        }
+    }
+    out[used] = 0;
+    return used != 0;
 }
 
 static int field_ordinal(sqlite3 *db, int64_t model, const char *name, size_t length)
@@ -130,7 +147,7 @@ bool anki_template_layout(sqlite3 *db, int64_t model, unsigned ordinal,
         const void *blob = sqlite3_column_blob(stmt, 0);
         size_t length = (size_t)sqlite3_column_bytes(stmt, 0);
         if (copy_format(blob, length, 1, &front)) {
-            ok = explicit_layout(front, out);
+            ok = explicit_layout(db, model, front, out);
             if (!ok && infer) (void)copy_format(blob, length, 2, &back);
         }
     }

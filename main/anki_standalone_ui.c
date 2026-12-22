@@ -141,10 +141,10 @@ static bool sync_now(const local_config_t *config, bool manual)
 }
 
 static bool draw_card(const anki_card_t *card, bool answer, unsigned rating, unsigned page,
-                      unsigned *pages, unsigned *audio_field, bool *replay_audio)
+                      unsigned *pages, unsigned *audio_field, unsigned *audio_source, bool *replay_audio)
 {
-    if (!inkboy_render_card_from_template(FONTS, card->deck_name, card->fields, card->layout, answer, page,
-                                        pages, audio_field, screen_panel())) return false;
+    if (!inkboy_render_card_with_media(FONTS, card->deck_name, card->fields, card->layout, answer, page,
+                                        pages, audio_field, audio_source, screen_panel())) return false;
     if (orientation_rotated()) {
         uint8_t *frame = screen_panel();
         for (unsigned i = 0; i < 2500; ++i) {
@@ -157,7 +157,8 @@ static bool draw_card(const anki_card_t *card, bool answer, unsigned rating, uns
             frame[4999 - i] = (left << 4) | (left >> 4);
         }
     }
-    *replay_audio = *audio_field != UINT_MAX && anki_audio_available(card->fields, *audio_field);
+    *replay_audio = (*audio_field != UINT_MAX || *audio_source != UINT_MAX) &&
+        anki_audio_available(card->fields, *audio_field, *audio_source);
     screen_draw_anki_footer(screen_panel(), answer, rating, page, *pages, *replay_audio);
     return screen_present(true);
 }
@@ -191,17 +192,18 @@ static void review_deck(const char *deck)
         }
         bool graded = false;
         anki_review_controls_t controls = ANKI_REVIEW_CONTROLS_DEFAULT;
-        unsigned audio_field = UINT_MAX, previous_audio = UINT_MAX;
+        unsigned audio_field = UINT_MAX, audio_source = UINT_MAX;
+        unsigned previous_audio = UINT_MAX, previous_source = UINT_MAX;
         bool replay_audio = false;
         int64_t shown = esp_timer_get_time();
         while (!graded && !stop && !screen_failed()) {
-            if (!draw_card(&card, controls.answer, controls.rating, controls.page, &controls.pages, &audio_field, &replay_audio)) {
+            if (!draw_card(&card, controls.answer, controls.rating, controls.page, &controls.pages, &audio_field, &audio_source, &replay_audio)) {
                 menu_notice("CARD DISPLAY ERROR", "CHECK FONT FILES", "REVIEW NOT CHANGED"); stop = true; break;
             }
-            if (audio_field != previous_audio) {
+            if (audio_field != previous_audio || audio_source != previous_source) {
                 anki_audio_stop(&audio);
-                if (replay_audio) anki_audio_play(&audio, card.fields, audio_field);
-                previous_audio = audio_field;
+                if (replay_audio) anki_audio_play(&audio, card.fields, audio_field, audio_source);
+                previous_audio = audio_field; previous_source = audio_source;
             }
             bool changed = false, submit = false;
             while (!changed && !submit && !stop && !screen_failed()) {
@@ -222,7 +224,7 @@ static void review_deck(const char *deck)
                     if (!screen_present(true)) { stop = true; break; }
                 }
                 if ((action & ANKI_ACTION_REPLAY) && replay_audio)
-                    anki_audio_play(&audio, card.fields, audio_field);
+                    anki_audio_play(&audio, card.fields, audio_field, audio_source);
                 submit = (action & ANKI_ACTION_SUBMIT) != 0;
                 int busy = screen_service();
                 if (busy < 0) { stop = true; break; }
@@ -259,7 +261,7 @@ static void choose_deck(void)
     char *labels[MAX_DECKS] = {0};
     unsigned count = 0;
     sqlite3_stmt *statement = NULL;
-    const char *sql = "select d.name COLLATE BINARY,n.mid,c.ord,max(instr(n.flds,'inkboy:v1:')>0) "
+    const char *sql = "select d.name COLLATE BINARY,n.mid,c.ord,max(instr(n.flds,'inkboy:v1:')>0 or instr(n.flds,'inkboy:v2:')>0) "
         "from decks d join cards c on c.did=d.id join notes n on n.id=c.nid where c.odid=0 "
         "group by d.name COLLATE BINARY,n.mid,c.ord order by d.name COLLATE BINARY";
     if (sqlite3_prepare_v2(db, sql, -1, &statement, NULL) == SQLITE_OK) {
@@ -267,8 +269,7 @@ static void choose_deck(void)
             const char *name = (const char *)sqlite3_column_text(statement, 0);
             if (!name || !*name || (count && !strcmp(name, names[count-1]))) continue;
             unsigned ordinal = (unsigned)sqlite3_column_int(statement, 2);
-            bool legacy = ordinal == 0 && (strstr(name, "Mandarin Bridge") ||
-                strstr(name, "Unit Conversions") || sqlite3_column_int(statement, 3));
+            bool legacy = ordinal == 0 && sqlite3_column_int(statement, 3);
             char metadata[ANKI_LAYOUT_CAPACITY];
             if (!legacy && !anki_template_layout(db, sqlite3_column_int64(statement, 1), ordinal, true, metadata)) continue;
             names[count] = strdup(name);

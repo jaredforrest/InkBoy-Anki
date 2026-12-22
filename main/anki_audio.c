@@ -11,10 +11,10 @@
 #define AUDIO_STARTUP_US 250000
 #define AUDIO_DRAIN_US 150000
 
-static bool audio_path(const char *fields, unsigned ordinal, char path[sizeof(AUDIO_DIR) + 20])
+static bool audio_path(const char *fields, unsigned ordinal, unsigned source, char path[sizeof(AUDIO_DIR) + 20])
 {
     char name[21];
-    if (!inkboy_media_name(fields, ordinal, name, sizeof(name))) return false;
+    if (!inkboy_media_name_with_source(fields, ordinal, source, name, sizeof(name))) return false;
     snprintf(path, sizeof(AUDIO_DIR) + 20, "%s%s", AUDIO_DIR, name);
     struct stat info;
     return stat(path, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0 &&
@@ -22,10 +22,10 @@ static bool audio_path(const char *fields, unsigned ordinal, char path[sizeof(AU
            info.st_size <= AUDIO_MAX_SECONDS * GB_AUDIO_SAMPLE_RATE * sizeof(int16_t);
 }
 
-bool anki_audio_available(const char *fields, unsigned ordinal)
+bool anki_audio_available(const char *fields, unsigned ordinal, unsigned source)
 {
     char path[sizeof(AUDIO_DIR) + 20];
-    return settings_ui_sound_enabled() && audio_path(fields, ordinal, path);
+    return settings_ui_sound_enabled() && audio_path(fields, ordinal, source, path);
 }
 
 void anki_audio_stop(anki_audio_t *audio)
@@ -36,11 +36,11 @@ void anki_audio_stop(anki_audio_t *audio)
     if (active) game_audio_set_playing(false);
 }
 
-void anki_audio_play(anki_audio_t *audio, const char *fields, unsigned ordinal)
+void anki_audio_play(anki_audio_t *audio, const char *fields, unsigned ordinal, unsigned source)
 {
     anki_audio_stop(audio);
     char path[sizeof(AUDIO_DIR) + 20];
-    if (!settings_ui_sound_enabled() || !audio_path(fields, ordinal, path)) return;
+    if (!settings_ui_sound_enabled() || !audio_path(fields, ordinal, source, path)) return;
     audio->file = fopen(path, "rb");
     if (!audio->file) return;
     game_audio_set_playing(true);

@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <sqlite3.h>
-#define ANKI_LAYOUT_CAPACITY 256
+#define ANKI_LAYOUT_CAPACITY 1024
 
 /* Returns an explicit card-template layout or a safely inferred simple layout.
  * A false result leaves the output empty. Cloze models are excluded. */

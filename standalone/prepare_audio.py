@@ -1,4 +1,4 @@
-"""Prepare optional Mandarin pronunciations on an InkBoy SD card, entirely offline."""
+"""Prepare audio declared by InkBoy card layouts, entirely offline."""
 import argparse
 from html import unescape
 import os
@@ -22,21 +22,56 @@ def cache_name(key):
     return f"{value:016x}.pcm"
 
 
+def audio_pairs(metadata, names):
+    """Return (recorded-audio field, speech-source field) from a layout."""
+    if metadata == "inkboy:v1:language":
+        return [(4, 0), (6, 5)]
+    if not metadata.startswith("inkboy:v2:"):
+        return []
+    def resolve(match):
+        return str(names[match.group(1)])
+    try:
+        metadata = re.sub(r"@\{([^}]+)\}", resolve, metadata)
+    except KeyError:
+        return []
+    pairs = []
+    for match in re.finditer(r"(?:detail|context|voice)\(([^)]*)\)", metadata):
+        args = match.group(1).split(",")
+        name = match.group(0).split("(", 1)[0]
+        positions = {"detail": (4, 5), "context": (3, 4), "voice": (1, 2)}[name]
+        try:
+            pairs.append(tuple(None if args[i] == "-" else int(args[i]) for i in positions))
+        except (IndexError, ValueError):
+            continue
+    return pairs
+
+
 def clips(collection):
-    """Yield cache key, optional original media name, and fallback Hanzi."""
+    """Yield cache key, optional original media name, and speech-source text."""
     with sqlite3.connect(collection.resolve().as_uri() + "?mode=ro", uri=True) as db:
-        rows = db.execute("""
-            select distinct n.flds from notes n
-            join cards c on c.nid=n.id join decks d on d.id=c.did
-            left join templates t on t.ntid=n.mid and t.ord=c.ord
-            where instr(d.name,'Mandarin Bridge')>0 or instr(n.flds,'inkboy:v1:language')>0
-               or instr(t.config,cast('<!-- inkboy:v1:language' as blob))>0
-        """)
-        for (fields,) in rows:
-            fields = fields.split("\x1f")
-            for ordinal, source in ((4, 0), (6, 5)):
-                raw = fields[source] if source < len(fields) else ""
-                match = SOUND.search(fields[ordinal]) if ordinal < len(fields) else None
+        db.create_collation("unicase", lambda a, b: (a.casefold() > b.casefold()) - (a.casefold() < b.casefold()))
+        # Template definitions are shared by all notes. Read field names once
+        # and resolve any named audio components independently of deck name.
+        field_names = {}
+        for model, ordinal, name in db.execute("select ntid,ord,name from fields"):
+            field_names.setdefault(model, {})[name] = ordinal
+        templates = {}
+        for model, ordinal, config in db.execute("select ntid,ord,config from templates not indexed"):
+            match = re.search(rb"<!-- (inkboy:v[12]:[^\r\n]*?)\s*-->", config)
+            if match:
+                templates[(model, ordinal)] = audio_pairs(match.group(1).decode("utf-8"), field_names.get(model, {}))
+        rows = db.execute("select distinct n.mid,c.ord,n.flds from notes n join cards c on c.nid=n.id")
+        for model, card_ordinal, raw_fields in rows:
+            fields = raw_fields.split("\x1f")
+            pairs = templates.get((model, card_ordinal), [])
+            if not pairs:
+                for value in fields:
+                    if value.startswith(("inkboy:v1:", "inkboy:v2:")):
+                        pairs = audio_pairs(value, field_names.get(model, {}))
+                        break
+            for ordinal, source in pairs:
+                raw = fields[source] if source is not None and 0 <= source < len(fields) else ""
+                match = SOUND.search(fields[ordinal]) if ordinal is not None and 0 <= ordinal < len(fields) else None
                 text = unescape(HTML_TAG.sub("", raw)).strip()
                 if match:
                     name = match.group(1)

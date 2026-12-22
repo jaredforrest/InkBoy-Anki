@@ -133,7 +133,7 @@ class NativeTest(unittest.TestCase):
                     other_card = second_note.cards()[0].id
                     generic_deck = source.decks.id("General Knowledge")
                     generic_model = source.models.copy(source.models.by_name("Basic"))
-                    generic_model["tmpls"][0]["qfmt"] += "\n<!-- inkboy:v1:front=0;back=1 -->"
+                    generic_model["tmpls"][0]["qfmt"] += "\n<!-- inkboy:v2:front=text(@{Front});back=text(@{Back}) -->"
                     source.models.save(generic_model)
                     generic_note = source.new_note(generic_model)
                     generic_note["Front"], generic_note["Back"] = "What is one quarter?", "1/4"
@@ -163,7 +163,7 @@ class NativeTest(unittest.TestCase):
                 try:
                     self.assertEqual(lib.anki_study_next(C.byref(session), b"General Knowledge", C.byref(card), C.byref(config)), 0)
                     self.assertEqual(card.id, generic_card)
-                    self.assertEqual(card.layout, b"inkboy:v1:front=0;back=1")
+                    self.assertEqual(card.layout, b"inkboy:v2:front=text(0);back=text(1)")
                     lib.anki_card_clear(C.byref(card))
                     self.assertEqual(lib.anki_study_next(C.byref(session), b"Automatic Basic", C.byref(card), C.byref(config)), 0)
                     self.assertEqual(card.id, inferred_card)

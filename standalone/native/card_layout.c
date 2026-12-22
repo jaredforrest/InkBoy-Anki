@@ -290,15 +290,20 @@ static bool quantity(ink_font_t *font, uint8_t *frame, const text_t *value, int 
 }
 
 static bool precision_card(ink_font_t *font, uint8_t *frame, text_t text[4],
-                           const char *fields, bool answer)
+                           const char *fields, unsigned result_field, bool answer)
 {
-    const char *back = strchr(fields, 31);
-    if (!back || !(back = strchr(back + 1, 31))) return false;
-    back++;
+    const char *back = fields;
+    for (unsigned i = 0; i < result_field; i++) {
+        back = strchr(back, 31);
+        if (!back) return false;
+        back++;
+    }
     const char *end = strchr(back, 31);
-    if (!end || strncmp(back, "<span ", 6)) return false;
+    if (!end) end = back + strlen(back);
+    if (end-back < 6 || strncmp(back, "<span ", 6)) return false;
     const char *tag = memchr(back, '>', (size_t)(end - back));
-    if (!tag || !precision_attribute(&text[3], back, tag, "data-uc=\"")) return false;
+    if (!tag || (!precision_attribute(&text[3], back, tag, "data-precision=\"") &&
+        !precision_attribute(&text[3], back, tag, "data-uc=\""))) return false;
     bool exact = text[3].len == 5 && text[3].text[0] == 'E';
     char category[25];
     if (text[0].len >= sizeof(category)) return false;
@@ -325,7 +330,7 @@ static bool precision_card(ink_font_t *font, uint8_t *frame, text_t text[4],
         && quantity(font, frame, &text[3], 152, 18, 12, 16);
 }
 
-typedef enum { LAYOUT_UNSUPPORTED, LAYOUT_QUANTITY, LAYOUT_LANGUAGE, LAYOUT_FIELDS } layout_kind_t;
+typedef enum { LAYOUT_UNSUPPORTED, LAYOUT_FIELDS } layout_kind_t;
 typedef struct {
     layout_kind_t kind;
     unsigned front[MAX_FIELDS], back[MAX_FIELDS], front_count, back_count;
@@ -357,9 +362,7 @@ static layout_t parse_layout(const char *start, const char *end, const char *fie
     const char marker[] = "inkboy:v1:";
     if ((size_t)(end-start) < sizeof(marker)-1 || memcmp(start, marker, sizeof(marker)-1)) return layout;
     const char *p = start + sizeof(marker)-1;
-    if (end-p == 8 && !memcmp(p, "quantity", 8)) layout.kind = LAYOUT_QUANTITY;
-    else if (end-p == 8 && !memcmp(p, "language", 8)) layout.kind = LAYOUT_LANGUAGE;
-    else if (end-p >= 6 && !memcmp(p, "front=", 6)) {
+    if (end-p >= 6 && !memcmp(p, "front=", 6)) {
         p += 6;
         if (!ordinals(&p, end, layout.front, layout.front_join, &layout.front_count) || end-p < 6 || memcmp(p, ";back=", 6)) return (layout_t){0};
         p += 6;
@@ -375,34 +378,17 @@ static layout_t parse_layout(const char *start, const char *end, const char *fie
     return layout;
 }
 
-static layout_t note_layout(const char *deck, const char *fields, const char *metadata)
+static const char *layout_metadata(const char *fields, const char *metadata, const char **end, unsigned *index)
 {
-    if (metadata && *metadata) return parse_layout(metadata, metadata+strlen(metadata), fields, UINT_MAX);
+    if (metadata && *metadata) { *end = metadata+strlen(metadata); *index = UINT_MAX; return metadata; }
     const char *start = fields;
-    unsigned index = 0;
-    const char marker[] = "inkboy:v1:";
-    while (start && index < MAX_FIELDS) {
-        const char *end = strchr(start, 31);
-        if (!end) end = start + strlen(start);
-        if ((size_t)(end-start) >= sizeof(marker)-1 && !memcmp(start, marker, sizeof(marker)-1))
-            return parse_layout(start, end, fields, index);
-        start = *end ? end + 1 : NULL;
-        index++;
+    for (*index = 0; start && *index < MAX_FIELDS; (*index)++) {
+        *end = strchr(start, 31);
+        if (!*end) *end = start+strlen(start);
+        if (*end-start >= 10 && (!memcmp(start,"inkboy:v1:",10) || !memcmp(start,"inkboy:v2:",10))) return start;
+        start = **end ? *end+1 : NULL;
     }
-    layout_t layout = {0};
-    if (strstr(deck, "Unit Conversions")) layout.kind = LAYOUT_QUANTITY;
-    else if (strstr(deck, "Mandarin Bridge")) layout.kind = LAYOUT_LANGUAGE;
-    return layout;
-}
-
-bool inkboy_card_supported_layout(const char *deck, const char *fields, const char *metadata)
-{
-    return deck && fields && note_layout(deck, fields, metadata).kind != LAYOUT_UNSUPPORTED;
-}
-
-bool inkboy_card_supported(const char *deck, const char *fields)
-{
-    return inkboy_card_supported_layout(deck, fields, NULL);
+    return NULL;
 }
 
 /* A '+' group composes short related fields with a prominent first block.
@@ -482,138 +468,438 @@ static bool generic_card(ink_font_t *font, uint8_t *frame, const char *fields, c
         total += section_pages;
     }
     *pages = total;
-    return drawn;
+    return drawn || page == UINT_MAX;
 }
 
-bool inkboy_render_card_from_template(const char *font_directory, const char *deck_name, const char *fields,
-                                  const char *metadata, bool answer, unsigned page, unsigned *pages, unsigned *audio_field,
-                                  uint8_t frame[INKBOY_FRAME_BYTES])
+/* Layouts are sequences of reusable sections, declared by a shared card
+ * template. Field names are resolved by the collection reader. */
+typedef enum {
+    SECTION_TEXT,
+    SECTION_COMPARE,
+    SECTION_PRECISION,
+    SECTION_HERO,
+    SECTION_DETAIL,
+    SECTION_CONTEXT,
+    SECTION_VOICE
+} section_kind_t;
+typedef struct {
+    section_kind_t kind;
+    unsigned fields[6], count;
+    char labels[4][48];
+} section_t;
+
+static const char quantity_v1[] = "inkboy:v2:front=compare(0,1,4,2);back=precision(0,1,2)";
+static const char language_v1[] =
+    "inkboy:v2:front=hero(0,MANDARIN,SAY IT / DEFINE "
+    "IT);back=detail(0,2,18,3,4,0,MEANING)|context(5,7,8,6,5,EXAMPLE,PRONUNCIATION,TRANSLATION,IN CONTEXT)";
+
+static bool same_span(const char *begin, const char *end, const char *literal)
 {
-    if (audio_field) *audio_field = UINT_MAX;
-    if (!font_directory || !deck_name || !fields || !pages || !frame) return false;
-    ink_font_t font = {.directory = font_directory};
-    text_t *text = calloc(4, sizeof(*text));
-    bool ok = false;
-    if (!text) return false;
-    layout_t layout = note_layout(deck_name, fields, metadata);
-    if (layout.kind == LAYOUT_FIELDS) {
-        ok = generic_card(&font, frame, fields, &layout, answer, page, pages, text);
-    } else if (layout.kind == LAYOUT_QUANTITY) {
-        *pages = 1;
-        if (page || !field(&text[0], fields, 0) || !field(&text[1], fields, 1) ||
-            !field(&text[2], fields, answer ? 2 : 4) || !text[1].len || !text[2].len) goto done;
-        if (precision_card(&font, frame, text, fields, answer)) {
-            ok = true;
-            goto done;
-        }
-        if (!header(&font, frame, answer ? "RESULT" : "CONVERT")) goto done;
-        for (size_t i = 0; i < text[0].len; i++) if (text[0].text[i] >= 'a' && text[0].text[i] <= 'z') text[0].text[i] -= 32;
-        if (!ink_font_draw(&font, frame, 9, 36, text[0].text, text[0].len)) goto done;
-        if (answer) {
-            if (!stacked_quantity(&font, frame, &text[2], 99, 32, 18) &&
-                !center(&font, frame, text[2].text, text[2].len, 69, 32, 18) &&
-                !block(&font, frame, &text[2], 55, 20, 2)) goto done;
-            line(frame, 82, 118, 119);
-            ok = center(&font, frame, text[1].text, text[1].len, 134, 16, 10);
-        } else {
-            if (!stacked_quantity(&font, frame, &text[1], 97, 32, 18) &&
-                !center(&font, frame, text[1].text, text[1].len, 67, 32, 20) &&
-                !block(&font, frame, &text[1], 52, 20, 2) &&
-                !block(&font, frame, &text[1], 43, 16, 3)) goto done;
-            line(frame, 82, 118, 116);
-            if (!plain(&font, frame, "TO", 94, 124, 10, false)) goto done;
-            ok = center(&font, frame, text[2].text, text[2].len, 143, 20, 12);
-        }
-    } else if (layout.kind == LAYOUT_LANGUAGE) {
-        if (!field(&text[0], fields, 0) || !text[0].len) goto done;
-        if (!answer) {
-            *pages = 1;
-            if (page || !header(&font, frame, "MANDARIN") ||
-                !center(&font, frame, text[0].text, text[0].len, 52, 64, 28)) goto done;
-            line(frame, 79, 121, 137);
-            ok = plain(&font, frame, "SAY IT / DEFINE IT", 48, 148, 12, false);
-        } else {
-            if (!field(&text[1], fields, 2) || !field(&text[2], fields, 18) ||
-                (!text[2].len && !field(&text[2], fields, 3)) || !field(&text[3], fields, 5)) goto done;
-            line_t lines[MAX_LINES];
-            size_t count = wrap(&font, &text[2], 16, lines, MAX_LINES);
-            if (!count && text[2].len) goto done;
-            unsigned meanings = 1 + (count > 3 ? (unsigned)((count - 3 + 4) / 5) : 0);
-            text_t *context_text = calloc(2, sizeof(*context_text));
-            if (!context_text) goto done;
-            /* Determine whether the example fits a single balanced page; if
-               not, allocate separate pages without clipping any words. */
-            line_t probe[MAX_LINES];
-            size_t chinese_count = wrap(&font, &text[3], 24, probe, MAX_LINES);
-            bool context_ok = field(&context_text[0], fields, 7) && field(&context_text[1], fields, 8);
-            size_t pinyin_count = context_ok ? wrap(&font, &context_text[0], 14, probe, MAX_LINES) : 0;
-            size_t translation_count = context_ok ? wrap(&font, &context_text[1], 12, probe, MAX_LINES) : 0;
-            if (!context_ok || (text[3].len && !chinese_count) || (context_text[0].len && !pinyin_count) ||
-                (context_text[1].len && !translation_count)) { free(context_text); goto done; }
-            bool separate = chinese_count > 2 || pinyin_count > 2 || translation_count > 2;
-            unsigned chinese_pages = (unsigned)((chinese_count + 3) / 4);
-            unsigned pinyin_pages = (unsigned)((pinyin_count + 5) / 6);
-            unsigned translation_pages = (unsigned)((translation_count + 5) / 6);
-            *pages = meanings + (text[3].len ? separate ? chinese_pages + pinyin_pages + translation_pages : 1 : 0);
-            free(context_text);
-            if (page >= *pages) goto done;
-            if (audio_field) *audio_field = page < meanings ? 4 : 6;
-            char heading[48];
-            snprintf(heading, sizeof(heading), "MEANING %u/%u", page + 1, *pages);
-            if (page == 0) {
-                bool compact = count >= 3;
-                if (!header(&font, frame, heading) ||
-                    !center(&font, frame, text[0].text, text[0].len, 35, compact ? 40 : 48, 24) ||
-                    !center(&font, frame, text[1].text, text[1].len, compact ? 82 : 91, 20, 12)) goto done;
-                line(frame, 67, 133, compact ? 110 : 122);
-                for (size_t i = 0; i < count && i < 3; i++)
-                    if (!center(&font, frame, text[2].text + lines[i].start, lines[i].length,
-                                (compact ? 117 : 129) + (int)i * 18, 16, 16)) goto done;
-                ok = true;
-            } else if (page < meanings) {
-                if (!header(&font, frame, heading)) goto done;
-                size_t start = 3 + (size_t)(page - 1) * 5;
-                for (size_t i = start; i < count && i < start + 5; i++)
-                    if (!center(&font, frame, text[2].text + lines[i].start, lines[i].length, 43 + (int)(i - start) * 24, 16, 16)) goto done;
-                ok = true;
-            } else if (separate) {
-                unsigned subpage = page - meanings;
-                text_t *value = &text[3];
-                const char *title = "EXAMPLE";
-                unsigned size = 24, rows = 4;
-                if (subpage >= chinese_pages) {
-                    subpage -= chinese_pages;
-                    value = &text[0]; title = "PRONUNCIATION"; size = 14; rows = 6;
-                    if (!field(value, fields, 7)) goto done;
-                    if (subpage >= pinyin_pages) {
-                        subpage -= pinyin_pages;
-                        value = &text[1]; title = "TRANSLATION"; size = 12; rows = 6;
-                        if (!field(value, fields, 8)) goto done;
-                    }
+    return (size_t)(end - begin) == strlen(literal) && !memcmp(begin, literal, (size_t)(end - begin));
+}
+
+static const char *upgrade_metadata(const char *start, const char **end)
+{
+    if (!start) return NULL;
+    if (same_span(start, *end, "inkboy:v1:quantity"))
+        start = quantity_v1;
+    else if (same_span(start, *end, "inkboy:v1:language"))
+        start = language_v1;
+    else
+        return start;
+    *end = start + strlen(start);
+    return start;
+}
+
+static bool parse_section(const char **cursor, const char *end, section_t *section, unsigned fields_count,
+                          unsigned metadata_index)
+{
+    const char *start = *cursor, *open = memchr(start, '(', (size_t)(end - start));
+    if (!open) return false;
+    struct {
+        const char *name;
+        section_kind_t kind;
+        unsigned fields, labels;
+    } formats[] = {
+        {"text", SECTION_TEXT, 0, 0},   {"compare", SECTION_COMPARE, 4, 0}, {"precision", SECTION_PRECISION, 3, 0},
+        {"hero", SECTION_HERO, 1, 2},   {"detail", SECTION_DETAIL, 6, 1},   {"context", SECTION_CONTEXT, 5, 4},
+        {"voice", SECTION_VOICE, 3, 0},
+    };
+    unsigned format = 0;
+    while (format < sizeof(formats) / sizeof(formats[0]) && !same_span(start, open, formats[format].name))
+        format++;
+    if (format == sizeof(formats) / sizeof(formats[0])) return false;
+    memset(section, 0, sizeof(*section));
+    section->kind = formats[format].kind;
+    unsigned required = formats[format].fields, labels = formats[format].labels;
+    const char *p = open + 1;
+    unsigned arguments = 0;
+    for (;;) {
+        const char *stop = p;
+        while (stop < end && *stop != ',' && *stop != ')')
+            stop++;
+        if (stop == end || stop == p) return false;
+        if (section->kind == SECTION_TEXT || arguments < required) {
+            if (section->count == 6) return false;
+            unsigned value = 0;
+            if (same_span(p, stop, "-"))
+                value = UINT_MAX;
+            else {
+                for (const char *q = p; q < stop; q++) {
+                    if (*q < '0' || *q > '9') return false;
+                    value = value * 10 + (unsigned)(*q - '0');
+                    if (value >= MAX_FIELDS) return false;
                 }
-                size_t line_count = wrap(&font, value, size, lines, MAX_LINES);
-                snprintf(heading, sizeof(heading), "%s %u/%u", title, page + 1, *pages);
-                if (!line_count || !header(&font, frame, heading)) goto done;
-                size_t start = (size_t)subpage * rows;
-                for (size_t i = start; i < line_count && i < start + rows; i++)
-                    if (!center(&font, frame, value->text + lines[i].start, lines[i].length, 39 + (int)(i - start) * (int)(size + 7), size, size)) goto done;
-                ok = true;
-            } else {
-                snprintf(heading, sizeof(heading), "IN CONTEXT %u/%u", page + 1, *pages);
-                if (!header(&font, frame, heading) ||
-                    !field(&text[0], fields, 7) || !field(&text[1], fields, 8)) goto done;
-                if (!block(&font, frame, &text[3], 39, 24, 2) && !block(&font, frame, &text[3], 39, 18, 2)) goto done;
-                if (!block(&font, frame, &text[0], 106, 14, 2)) goto done;
-                ok = block(&font, frame, &text[1], 146, 12, 2);
+                if (value >= fields_count || value == metadata_index) return false;
             }
+            section->fields[section->count++] = value;
+        } else {
+            unsigned n = arguments - required;
+            if (n >= labels || stop - p >= (ptrdiff_t)sizeof(section->labels[n])) return false;
+            memcpy(section->labels[n], p, (size_t)(stop - p));
+        }
+        arguments++;
+        if (*stop == ')') {
+            p = stop + 1;
+            break;
+        }
+        p = stop + 1;
+    }
+    if (section->kind == SECTION_TEXT ? !section->count : arguments != required + labels) return false;
+    if (p < end) {
+        if (*p != '|' || p + 1 == end) return false;
+        p++;
+    }
+    *cursor = p;
+    return true;
+}
+
+static bool side_span(const char *metadata, const char *end, bool answer, const char **start, const char **stop)
+{
+    const char prefix[] = "inkboy:v2:front=";
+    if ((size_t)(end - metadata) < sizeof(prefix) - 1 || memcmp(metadata, prefix, sizeof(prefix) - 1)) return false;
+    const char *front = metadata + sizeof(prefix) - 1;
+    const char *split = memchr(front, ';', (size_t)(end - front));
+    if (!split || end - split < 6 || memcmp(split, ";back=", 6)) return false;
+    *start = answer ? split + 6 : front;
+    *stop = answer ? end : split;
+    return *start < *stop;
+}
+
+static unsigned field_count(const char *fields)
+{
+    unsigned count = 1;
+    for (const char *p = fields; *p; p++)
+        if (*p == 31) count++;
+    return count;
+}
+
+static bool validate_sections(const char *metadata, const char *end, const char *fields, unsigned index)
+{
+    for (unsigned side = 0; side < 2; side++) {
+        const char *p, *stop;
+        if (!side_span(metadata, end, side, &p, &stop)) return false;
+        unsigned count = 0;
+        while (p < stop) {
+            section_t section;
+            if (++count > 32 || !parse_section(&p, stop, &section, field_count(fields), index)) return false;
         }
     }
-done:
+    return true;
+}
+
+bool inkboy_card_supported_layout(const char *deck, const char *fields, const char *metadata)
+{
+    (void)deck;
+    if (!fields) return false;
+    const char *end;
+    unsigned index;
+    const char *start = upgrade_metadata(layout_metadata(fields, metadata, &end, &index), &end);
+    if (!start) return false;
+    if (end - start >= 10 && !memcmp(start, "inkboy:v2:", 10)) return validate_sections(start, end, fields, index);
+    return parse_layout(start, end, fields, index).kind != LAYOUT_UNSUPPORTED;
+}
+
+bool inkboy_card_supported(const char *deck, const char *fields)
+{
+    return inkboy_card_supported_layout(deck, fields, NULL);
+}
+
+static bool section_field(text_t *text, const char *fields, unsigned ordinal)
+{
+    if (ordinal == UINT_MAX) {
+        text->len = 0;
+        return true;
+    }
+    return field(text, fields, ordinal);
+}
+
+static bool render_quantity(ink_font_t *font, uint8_t *frame, text_t text[4], const char *fields,
+                            const section_t *section)
+{
+    bool answer = section->kind == SECTION_PRECISION;
+    unsigned result = section->fields[answer ? 2 : 3];
+    if (!section_field(&text[0], fields, section->fields[0]) || !section_field(&text[1], fields, section->fields[1]) ||
+        !section_field(&text[2], fields, section->fields[2]) || !text[1].len || !text[2].len)
+        return false;
+    if (result != UINT_MAX && precision_card(font, frame, text, fields, result, answer)) return true;
+    if (!header(font, frame, answer ? "RESULT" : "CONVERT")) return false;
+    for (size_t i = 0; i < text[0].len; i++)
+        if (text[0].text[i] >= 'a' && text[0].text[i] <= 'z') text[0].text[i] -= 32;
+    if (!ink_font_draw(font, frame, 9, 36, text[0].text, text[0].len)) return false;
+    if (answer) {
+        if (!stacked_quantity(font, frame, &text[2], 99, 32, 18) &&
+            !center(font, frame, text[2].text, text[2].len, 69, 32, 18) && !block(font, frame, &text[2], 55, 20, 2))
+            return false;
+        line(frame, 82, 118, 119);
+        return center(font, frame, text[1].text, text[1].len, 134, 16, 10);
+    }
+    if (!stacked_quantity(font, frame, &text[1], 97, 32, 18) &&
+        !center(font, frame, text[1].text, text[1].len, 67, 32, 20) && !block(font, frame, &text[1], 52, 20, 2) &&
+        !block(font, frame, &text[1], 43, 16, 3))
+        return false;
+    line(frame, 82, 118, 116);
+    return plain(font, frame, "TO", 94, 124, 10, false) && center(font, frame, text[2].text, text[2].len, 143, 20, 12);
+}
+
+static bool detail_lines(ink_font_t *font, const char *fields, const section_t *section, text_t text[4],
+                         line_t lines[MAX_LINES], size_t *count)
+{
+    if (!section_field(&text[0], fields, section->fields[0]) || !text[0].len ||
+        !section_field(&text[1], fields, section->fields[1]) || !section_field(&text[2], fields, section->fields[2]) ||
+        (!text[2].len && !section_field(&text[2], fields, section->fields[3])))
+        return false;
+    *count = wrap(font, &text[2], 16, lines, MAX_LINES);
+    return *count || !text[2].len;
+}
+
+static bool render_detail(ink_font_t *font, uint8_t *frame, text_t text[4], const char *fields,
+                          const section_t *section, unsigned page, unsigned global_page, unsigned total)
+{
+    line_t lines[MAX_LINES];
+    size_t count;
+    if (!detail_lines(font, fields, section, text, lines, &count)) return false;
+    char heading[64];
+    snprintf(heading, sizeof(heading), "%s %u/%u", section->labels[0], global_page + 1, total);
+    if (!header(font, frame, heading)) return false;
+    if (!page) {
+        bool compact = count >= 3;
+        if (!center(font, frame, text[0].text, text[0].len, 35, compact ? 40 : 48, 24) ||
+            !center(font, frame, text[1].text, text[1].len, compact ? 82 : 91, 20, 12))
+            return false;
+        line(frame, 67, 133, compact ? 110 : 122);
+        for (size_t i = 0; i < count && i < 3; i++)
+            if (!center(font, frame, text[2].text + lines[i].start, lines[i].length,
+                        (compact ? 117 : 129) + (int)i * 18, 16, 16))
+                return false;
+    } else {
+        size_t start = 3 + (size_t)(page - 1) * 5;
+        for (size_t i = start; i < count && i < start + 5; i++)
+            if (!center(font, frame, text[2].text + lines[i].start, lines[i].length, 43 + (int)(i - start) * 24, 16,
+                        16))
+                return false;
+    }
+    return true;
+}
+
+static bool context_lines(ink_font_t *font, const char *fields, const section_t *section, text_t text[4],
+                          size_t counts[3])
+{
+    const unsigned sizes[3] = {24, 14, 12};
+    line_t lines[MAX_LINES];
+    for (unsigned i = 0; i < 3; i++) {
+        if (!section_field(&text[i], fields, section->fields[i])) return false;
+        counts[i] = wrap(font, &text[i], sizes[i], lines, MAX_LINES);
+        if (text[i].len && !counts[i]) return false;
+    }
+    return true;
+}
+
+static unsigned context_pages(const size_t counts[3], unsigned pages[3], bool *separate)
+{
+    *separate = counts[0] > 2 || counts[1] > 2 || counts[2] > 2;
+    pages[0] = (unsigned)((counts[0] + 3) / 4);
+    pages[1] = (unsigned)((counts[1] + 5) / 6);
+    pages[2] = (unsigned)((counts[2] + 5) / 6);
+    if (!counts[0]) return 0;
+    return *separate ? pages[0] + pages[1] + pages[2] : 1;
+}
+
+static bool render_context(ink_font_t *font, uint8_t *frame, text_t text[4], const char *fields,
+                           const section_t *section, unsigned page, unsigned global_page, unsigned total)
+{
+    size_t counts[3];
+    unsigned pages[3];
+    bool separate;
+    if (!context_lines(font, fields, section, text, counts) || !context_pages(counts, pages, &separate)) return false;
+    char heading[64];
+    if (separate) {
+        unsigned group = 0;
+        while (group < 2 && page >= pages[group]) {
+            page -= pages[group];
+            group++;
+        }
+        const unsigned sizes[3] = {24, 14, 12}, rows[3] = {4, 6, 6};
+        unsigned size = sizes[group];
+        line_t lines[MAX_LINES];
+        size_t count = wrap(font, &text[group], size, lines, MAX_LINES);
+        snprintf(heading, sizeof(heading), "%s %u/%u", section->labels[group], global_page + 1, total);
+        if (!count || !header(font, frame, heading)) return false;
+        size_t start = (size_t)page * rows[group];
+        for (size_t i = start; i < count && i < start + rows[group]; i++)
+            if (!center(font, frame, text[group].text + lines[i].start, lines[i].length,
+                        39 + (int)(i - start) * (int)(size + 7), size, size))
+                return false;
+        return true;
+    }
+    snprintf(heading, sizeof(heading), "%s %u/%u", section->labels[3], global_page + 1, total);
+    return header(font, frame, heading) &&
+           (block(font, frame, &text[0], 39, 24, 2) || block(font, frame, &text[0], 39, 18, 2)) &&
+           block(font, frame, &text[1], 106, 14, 2) && block(font, frame, &text[2], 146, 12, 2);
+}
+
+static bool render_text_section(ink_font_t *font, uint8_t *frame, text_t *value, const char *fields,
+                                const section_t *section, bool answer, unsigned page, unsigned *pages)
+{
+    layout_t layout = {.kind = LAYOUT_FIELDS};
+    unsigned count = section->kind == SECTION_VOICE ? 1 : section->count;
+    layout.front_count = layout.back_count = count;
+    for (unsigned i = 0; i < count; i++) {
+        if (section->fields[i] == UINT_MAX) return false;
+        layout.front[i] = layout.back[i] = section->fields[i];
+        layout.front_join[i] = layout.back_join[i] = i + 1 < count;
+    }
+    return generic_card(font, frame, fields, &layout, answer, page, pages, value);
+}
+
+static bool measure_section(ink_font_t *font, text_t text[4], const char *fields, const section_t *section, bool answer,
+                            unsigned *pages)
+{
+    switch (section->kind) {
+    case SECTION_TEXT:
+    case SECTION_VOICE:
+        return render_text_section(font, NULL, text, fields, section, answer, UINT_MAX, pages);
+    case SECTION_DETAIL: {
+        line_t lines[MAX_LINES];
+        size_t count;
+        if (!detail_lines(font, fields, section, text, lines, &count)) return false;
+        *pages = 1 + (count > 3 ? (unsigned)((count - 3 + 4) / 5) : 0);
+        return true;
+    }
+    case SECTION_CONTEXT: {
+        size_t counts[3];
+        unsigned sections[3];
+        bool separate;
+        if (!context_lines(font, fields, section, text, counts)) return false;
+        *pages = context_pages(counts, sections, &separate);
+        return true;
+    }
+    default:
+        *pages = 1;
+        return true;
+    }
+}
+
+static bool render_sections(ink_font_t *font, uint8_t *frame, text_t text[4], const char *fields, const char *metadata,
+                            const char *end, unsigned index, bool answer, unsigned page, unsigned *pages,
+                            unsigned *audio_field, unsigned *audio_source)
+{
+    const char *p, *stop;
+    if (!side_span(metadata, end, answer, &p, &stop)) return false;
+    unsigned total = 0, local_page = 0;
+    bool found = false;
+    section_t selected = {0};
+    while (p < stop) {
+        section_t section;
+        unsigned count = 0;
+        if (!parse_section(&p, stop, &section, field_count(fields), index) ||
+            !measure_section(font, text, fields, &section, answer, &count))
+            return false;
+        if (page >= total && page - total < count) {
+            selected = section;
+            local_page = page - total;
+            found = true;
+        }
+        total += count;
+    }
+    *pages = total;
+    if (!found) return false;
+    unsigned sound = UINT_MAX, source = UINT_MAX;
+    bool ok = false;
+    switch (selected.kind) {
+    case SECTION_COMPARE:
+    case SECTION_PRECISION:
+        ok = render_quantity(font, frame, text, fields, &selected);
+        break;
+    case SECTION_HERO:
+        ok = section_field(&text[0], fields, selected.fields[0]) && text[0].len &&
+             header(font, frame, selected.labels[0]) && center(font, frame, text[0].text, text[0].len, 52, 64, 28);
+        if (ok) {
+            line(frame, 79, 121, 137);
+            ok = clean(&text[1], selected.labels[1], strlen(selected.labels[1])) &&
+                 center(font, frame, text[1].text, text[1].len, 148, 12, 10);
+        }
+        break;
+    case SECTION_DETAIL:
+        sound = selected.fields[4];
+        source = selected.fields[5];
+        ok = render_detail(font, frame, text, fields, &selected, local_page, page, total);
+        break;
+    case SECTION_CONTEXT:
+        sound = selected.fields[3];
+        source = selected.fields[4];
+        ok = render_context(font, frame, text, fields, &selected, local_page, page, total);
+        break;
+    case SECTION_VOICE:
+        sound = selected.fields[1];
+        source = selected.fields[2]; /* fall through */
+    case SECTION_TEXT: {
+        unsigned ignored;
+        ok = render_text_section(font, frame, text, fields, &selected, answer, local_page, &ignored);
+        break;
+    }
+    }
+    if (audio_field) *audio_field = sound;
+    if (audio_source) *audio_source = source;
+    return ok;
+}
+
+bool inkboy_render_card_with_media(const char *font_directory, const char *deck_name, const char *fields,
+                                   const char *metadata, bool answer, unsigned page, unsigned *pages,
+                                   unsigned *audio_field, unsigned *audio_source, uint8_t frame[INKBOY_FRAME_BYTES])
+{
+    (void)deck_name;
+    if (audio_field) *audio_field = UINT_MAX;
+    if (audio_source) *audio_source = UINT_MAX;
+    if (!font_directory || !fields || !pages || !frame) return false;
+    const char *end;
+    unsigned index;
+    const char *start = upgrade_metadata(layout_metadata(fields, metadata, &end, &index), &end);
+    if (!start) return false;
+    ink_font_t font = {.directory = font_directory};
+    text_t *text = calloc(4, sizeof(*text));
+    if (!text) return false;
+    bool ok = false;
+    if (end - start >= 10 && !memcmp(start, "inkboy:v2:", 10)) {
+        if (validate_sections(start, end, fields, index))
+            ok = render_sections(&font, frame, text, fields, start, end, index, answer, page, pages, audio_field,
+                                 audio_source);
+    } else {
+        layout_t layout = parse_layout(start, end, fields, index);
+        if (layout.kind == LAYOUT_FIELDS) ok = generic_card(&font, frame, fields, &layout, answer, page, pages, text);
+    }
     ink_font_close(&font);
     free(text);
     return ok;
 }
 
+bool inkboy_render_card_from_template(const char *font_directory, const char *deck_name, const char *fields,
+                                      const char *metadata, bool answer, unsigned page, unsigned *pages,
+                                      unsigned *audio_field, uint8_t frame[INKBOY_FRAME_BYTES])
+{
+    return inkboy_render_card_with_media(font_directory, deck_name, fields, metadata, answer, page, pages, audio_field,
+                                         NULL, frame);
+}
 
 bool inkboy_render_card_with_audio(const char *font_directory, const char *deck_name, const char *fields,
                                   bool answer, unsigned page, unsigned *pages, unsigned *audio_field,

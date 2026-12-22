@@ -5,7 +5,7 @@ import ctypes as C
 class Card(C.Structure):
     _fields_ = [(name, C.c_int64) for name in ("id", "note_id", "deck_id")] + [
         (name, C.c_int) for name in ("ordinal", "type", "queue", "due", "interval", "factor", "reps", "lapses", "remaining")
-    ] + [(name, C.c_char_p) for name in ("data", "fields", "deck_name")] + [("modified", C.c_int64), ("original_deck_id", C.c_int64), ("usn", C.c_int), ("original_due", C.c_int), ("flags", C.c_int), ("layout", C.c_char * 256)]
+    ] + [(name, C.c_char_p) for name in ("data", "fields", "deck_name")] + [("modified", C.c_int64), ("original_deck_id", C.c_int64), ("usn", C.c_int), ("original_due", C.c_int), ("flags", C.c_int), ("layout", C.c_char * 1024)]
 
 
 def read_card(library, path, card_id):

@@ -2,7 +2,7 @@
 
 InkBoy runs Game Boy games on a Waveshare ESP32-S3 e-paper board at about 30 fps in its fast modes. Choose fast dithered black and white, four-shade grayscale, or the panel's stock Waveshare refresh. It includes an SD ROM browser, speaker audio, automatic resume, tunable display presets and an optional FPS counter.
 
-This branch supports direct AnkiWeb sync and offline reviewing on InkBoy. See [standalone Anki setup](standalone/README.md).
+InkBoy-Anki supports direct AnkiWeb sync and offline reviewing on InkBoy. See [standalone Anki setup](standalone/README.md).
 
 [![Watch the video](docs/thumbnail.png)](https://www.youtube.com/watch?v=XiZmM6hwwAU)
 
@@ -35,7 +35,7 @@ The larger GDEM0189T61 1.89-inch panel (200×152) also works on this board with 
 Install ESP-IDF v6.1 with [Espressif Installation Manager](https://docs.espressif.com/projects/idf-im-ui/en/latest/index.html) and open its **IDF Terminal**. Navigate to where you want the project saved (no spaces in the path), connect the board with a USB-C data cable, then run:
 
 ```sh
-git clone --recursive --branch standalone-anki https://github.com/jaredforrest/InkBoy-Anki.git
+git clone --recursive --branch main https://github.com/jaredforrest/InkBoy-Anki.git
 cd InkBoy-Anki
 python standalone/fetch_native_dependencies.py
 idf.py set-target esp32s3

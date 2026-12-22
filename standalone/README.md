@@ -9,54 +9,50 @@ Direct AnkiWeb download and review synchronization have been tested on physical 
 
 ## What is supported
 
-- Mandarin Bridge: field 0 Hanzi, 2 pinyin, 3/18 meaning, 5 example, 7 example
-  pinyin, 8 translation. It renders the question, meaning and example on
-  separate 200 × 176 pixel pages. Long text is paginated.
-- Unit Conversions: six-field note layout (category, input, answer, source
-  unit, target unit, variant). The answer can include `data-uc`, `data-label`,
-  and `data-ref` attributes for rounded and additional precision. Legacy notes
-  remain compatible.
+- Ordinary field-only Basic and reversed templates are inferred automatically.
+- Shared Anki card templates can declare reusable native layout components by
+  field name. New decks can combine them without firmware changes.
 - Offline review with a checksummed, flushed SD-card journal; direct AnkiWeb
   HTTPS metadata, collection downloads and incremental review synchronization.
-- Optional Mandarin audio from an offline PCM cache. Original audio references
-  in fields 4 and 6 are preferred; otherwise a locally generated clip can be
-  keyed by the word or example text. No account or real deck content is bundled.
+- Optional offline PCM audio, declared by the template. Original sound tags
+  are preferred; a template can also nominate text for local speech generation.
 
-Numeric fractions within quantities are set vertically with a horizontal bar,
-including mixed numbers and precision references.
+### Template layouts
 
-### Other decks
-
-Ordinary field-only Basic and reversed templates are inferred automatically
-from the existing Anki front and back templates. InkBoy uses the exact
-card's field ordinals, including the reverse card. Complex templates can
-choose how to present their content by adding one HTML comment to the **front
-card template** in Anki's Cards editor, for example:
+Add an invisible HTML comment to the **front card template** in Anki's Cards
+editor. `@{Field name}` resolves the corresponding field in the note type,
+so field positions and deck names are irrelevant. Layouts sync via AnkiWeb.
 
 ```html
-<!-- inkboy:v1:front=0;back=1+2,3 -->
+<!-- inkboy:v2:front=text(@{Front});back=text(@{Back},@{Explanation})|voice(@{Example},@{Audio},@{Example}) -->
 ```
 
-The zero-based field ordinals identify what to display. `+` groups related
-fields with a prominent first block, while `,` starts another page. If a
-group is too long, it is paginated. In Anki, the comment is invisible and
-syncs with the note type; it applies to every card using that template. A
-Basic note can simply use `<!-- inkboy:v1:front=0;back=1 -->`. Metadata in a
-note field is still recognized for older collections.
+A `|` separates sections. Each section may occupy multiple pages if its text
+is long. Labels are literal text and may contain spaces (no commas, pipes,
+semicolons, or parentheses). `-` denotes an absent optional field.
 
-The reusable `<!-- inkboy:v1:quantity -->` and `<!-- inkboy:v1:language -->`
-profiles preserve the structured quantity and language layouts above. These
-profiles specify the field order expected by the renderer. The historical
-deck names are recognized for unannotated notes, preserving existing cards.
-No per-note change is needed to use shared template metadata. The deck picker
-reads supported deck names from the snapshot.
+| Component | Arguments |
+| --- | --- |
+| `text` | One to six fields; short fields are grouped adaptively |
+| `hero` | Primary field, heading, prompt label |
+| `detail` | Primary, subtitle, body, fallback body, recorded audio, speech source, heading |
+| `context` | Primary, secondary, tertiary, recorded audio, speech source, three individual headings, combined heading |
+| `compare` | Category, source quantity, target unit, result field |
+| `precision` | Category, source quantity, result field |
+| `voice` | Display field, recorded audio, speech source |
+
+The quantity components render mixed numbers with stacked numerator and
+denominator. A result can contain `data-precision`, `data-label`, and
+`data-ref` attributes for exact/rounded values and optional references;
+existing `data-uc` markup is also supported. The detail and context components
+provide the same large typography and overflow pagination for any language
+or subject. The older v1 templates and note-field descriptors remain readable.
 
 Complex filters, conditionals, literal prompts, and custom HTML require an
 explicit comment. Arbitrary JavaScript, cloze generation, images and filtered
-decks remain outside the native renderer's scope. Use a licensed font atlas
-covering the scripts you study, or generate one from the full collection. New
-notes and template metadata sync automatically; new glyphs outside the
-installed font coverage need an updated atlas.
+decks remain outside the native renderer's scope. New notes and template
+metadata sync automatically; new glyphs outside the installed font coverage
+need an updated atlas. Use a licensed font covering the scripts you study.
 
 Standard FSRS-6 and SM-2 learning/review states are implemented, but interval
 fuzz, full desktop queue ordering and some scheduling edge cases differ.
@@ -67,7 +63,7 @@ The client never performs a full collection upload.
 Clone with submodules and use ESP-IDF 6.1:
 
 ```sh
-git clone --recurse-submodules --branch standalone-anki https://github.com/jaredforrest/InkBoy-Anki.git
+git clone --recurse-submodules --branch main https://github.com/jaredforrest/InkBoy-Anki.git
 cd InkBoy-Anki
 python standalone/fetch_native_dependencies.py
 idf.py set-target esp32s3
@@ -121,7 +117,7 @@ BOOT never submits a rating. A rating selected with PWR commits after the
 click gap (four taps are unambiguous). The footer changes from page navigation
 to the rating buttons on the last answer page.
 
-## Optional Mandarin pronunciation
+## Optional audio and pronunciation
 
 The speaker uses the existing mono 31,250 Hz PCM output. Copy recordings from
 a read-only Anki collection and media directory using FFmpeg:
@@ -131,13 +127,12 @@ python standalone/prepare_audio.py /path/to/collection.anki2 /path/to/collection
 ```
 
 If the notes have no sound tags, install [Piper](https://github.com/OHF-Voice/piper1-gpl)
-with a compatible Mandarin voice and add
-`--tts-model /path/to/voice.onnx`. The script generates missing word and
-sentence clips locally without editing the Anki collection. Synthesized
-speech can mispronounce polyphonic characters, so verify against the card's
-pinyin. The audio cache is optional and private. The first meaning page plays
-the word, and the first example page plays the sentence. BOOT replays the
-current pronunciation. The existing sound toggle and volume apply.
+with a compatible voice for the language and add
+`--tts-model /path/to/voice.onnx`. The script generates the missing clips declared by the templates without
+editing the Anki collection. Synthesized speech can mispronounce polyphonic
+characters. The audio cache is optional and private. A section with a recorded
+audio or speech-source field plays its clip when first displayed. BOOT replays
+the current pronunciation. The existing sound toggle and volume apply.
 
 ## Review storage and sync
 

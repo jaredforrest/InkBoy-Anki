@@ -4,6 +4,9 @@
 
 bool inkboy_card_supported(const char *deck_name, const char *fields);
 bool inkboy_card_supported_layout(const char *deck_name, const char *fields, const char *metadata);
+bool inkboy_render_card_with_media(const char *font_directory, const char *deck_name, const char *fields,
+                                    const char *metadata, bool answer, unsigned page, unsigned *pages,
+                                    unsigned *audio_field, unsigned *audio_source, uint8_t frame[INKBOY_FRAME_BYTES]);
 bool inkboy_render_card_from_template(const char *font_directory, const char *deck_name, const char *fields,
                                       const char *metadata, bool answer, unsigned page, unsigned *pages,
                                       unsigned *audio_field, uint8_t frame[INKBOY_FRAME_BYTES]);
