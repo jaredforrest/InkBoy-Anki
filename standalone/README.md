@@ -27,24 +27,37 @@ including mixed numbers and precision references.
 
 ### Other decks
 
-Add a plain-text field named `InkBoy` (its actual name is arbitrary) to a note
-model. Leave it out of the desktop card template. Populate it with a layout
-description, for example `inkboy:v1:front=0;back=1,2`. The zero-based field
-ordinals identify the content to show on each side, in order. Each populated
-field becomes one or more readable pages; long text is wrapped automatically.
-For a Basic note with Front and Back, use `inkboy:v1:front=0;back=1`. The
-renderer uses the native font atlas, so regenerate fonts when new characters
-are introduced. The deck picker discovers compatible decks from the snapshot.
+Ordinary field-only Basic and reversed templates are inferred automatically
+from the existing Anki front and back templates. InkBoy uses the exact
+card's field ordinals, including the reverse card. Complex templates can
+choose how to present their content by adding one HTML comment to the **front
+card template** in Anki's Cards editor, for example:
 
-Two reusable profiles are also available: `inkboy:v1:quantity` uses the
-six-field quantities layout described above, and `inkboy:v1:language` uses
-the language layout with the listed field ordinals. Existing decks receive the
-same profiles by their historical names, so they require no migration. Adding
-the profile field lets the note keep its layout when it moves to another deck.
+```html
+<!-- inkboy:v1:front=0;back=1+2,3 -->
+```
 
-Metadata applies to the first card template (ordinal 0). HTML text is stripped
-and entities decoded. Full HTML/JavaScript templates, cloze rendering, reverse
-card templates, arbitrary media, filtered decks and editing are outside scope.
+The zero-based field ordinals identify what to display. `+` groups related
+fields with a prominent first block, while `,` starts another page. If a
+group is too long, it is paginated. In Anki, the comment is invisible and
+syncs with the note type; it applies to every card using that template. A
+Basic note can simply use `<!-- inkboy:v1:front=0;back=1 -->`. Metadata in a
+note field is still recognized for older collections.
+
+The reusable `<!-- inkboy:v1:quantity -->` and `<!-- inkboy:v1:language -->`
+profiles preserve the structured quantity and language layouts above. These
+profiles specify the field order expected by the renderer. The historical
+deck names are recognized for unannotated notes, preserving existing cards.
+No per-note change is needed to use shared template metadata. The deck picker
+reads supported deck names from the snapshot.
+
+Complex filters, conditionals, literal prompts, and custom HTML require an
+explicit comment. Arbitrary JavaScript, cloze generation, images and filtered
+decks remain outside the native renderer's scope. Use a licensed font atlas
+covering the scripts you study, or generate one from the full collection. New
+notes and template metadata sync automatically; new glyphs outside the
+installed font coverage need an updated atlas.
+
 Standard FSRS-6 and SM-2 learning/review states are implemented, but interval
 fuzz, full desktop queue ordering and some scheduling edge cases differ.
 The client never performs a full collection upload.

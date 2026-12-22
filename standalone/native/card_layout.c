@@ -329,11 +329,12 @@ typedef enum { LAYOUT_UNSUPPORTED, LAYOUT_QUANTITY, LAYOUT_LANGUAGE, LAYOUT_FIEL
 typedef struct {
     layout_kind_t kind;
     unsigned front[MAX_FIELDS], back[MAX_FIELDS], front_count, back_count;
+    bool front_join[MAX_FIELDS], back_join[MAX_FIELDS];
 } layout_t;
 
 /* An optional note field describes the layout independently of its deck name.
  * The original two layouts are also available by explicit profile name. */
-static bool ordinals(const char **p, const char *end, unsigned *out, unsigned *count)
+static bool ordinals(const char **p, const char *end, unsigned *out, bool *joined, unsigned *count)
 {
     do {
         if (*p == end || **p < '0' || **p > '9' || *count == MAX_FIELDS) return false;
@@ -342,54 +343,93 @@ static bool ordinals(const char **p, const char *end, unsigned *out, unsigned *c
             value = value * 10 + (unsigned)(*(*p)++ - '0');
             if (value >= MAX_FIELDS) return false;
         }
-        out[(*count)++] = value;
-        if (*p == end || **p != ',') break;
+        out[*count] = value;
+        joined[*count] = *p < end && **p == '+';
+        (*count)++;
+        if (*p == end || (**p != ',' && **p != '+')) break;
         (*p)++;
     } while (true);
     return true;
 }
-static layout_t note_layout(const char *deck, const char *fields)
+static layout_t parse_layout(const char *start, const char *end, const char *fields, unsigned metadata_index)
 {
     layout_t layout = {0};
+    const char marker[] = "inkboy:v1:";
+    if ((size_t)(end-start) < sizeof(marker)-1 || memcmp(start, marker, sizeof(marker)-1)) return layout;
+    const char *p = start + sizeof(marker)-1;
+    if (end-p == 8 && !memcmp(p, "quantity", 8)) layout.kind = LAYOUT_QUANTITY;
+    else if (end-p == 8 && !memcmp(p, "language", 8)) layout.kind = LAYOUT_LANGUAGE;
+    else if (end-p >= 6 && !memcmp(p, "front=", 6)) {
+        p += 6;
+        if (!ordinals(&p, end, layout.front, layout.front_join, &layout.front_count) || end-p < 6 || memcmp(p, ";back=", 6)) return (layout_t){0};
+        p += 6;
+        if (!ordinals(&p, end, layout.back, layout.back_join, &layout.back_count) || p != end) return (layout_t){0};
+        layout.kind = LAYOUT_FIELDS;
+        unsigned fields_count = 1;
+        for (const char *f = fields; *f; f++) if (*f == 31) fields_count++;
+        for (unsigned i = 0; i < layout.front_count; i++)
+            if (layout.front[i] >= fields_count || layout.front[i] == metadata_index) return (layout_t){0};
+        for (unsigned i = 0; i < layout.back_count; i++)
+            if (layout.back[i] >= fields_count || layout.back[i] == metadata_index) return (layout_t){0};
+    }
+    return layout;
+}
+
+static layout_t note_layout(const char *deck, const char *fields, const char *metadata)
+{
+    if (metadata && *metadata) return parse_layout(metadata, metadata+strlen(metadata), fields, UINT_MAX);
     const char *start = fields;
     unsigned index = 0;
     const char marker[] = "inkboy:v1:";
     while (start && index < MAX_FIELDS) {
         const char *end = strchr(start, 31);
         if (!end) end = start + strlen(start);
-        if ((size_t)(end-start) >= sizeof(marker)-1 && !memcmp(start, marker, sizeof(marker)-1)) {
-            const char *p = start + sizeof(marker)-1;
-            if (end-p == 8 && !memcmp(p, "quantity", 8)) layout.kind = LAYOUT_QUANTITY;
-            else if (end-p == 8 && !memcmp(p, "language", 8)) layout.kind = LAYOUT_LANGUAGE;
-            else if (end-p >= 6 && !memcmp(p, "front=", 6)) {
-                p += 6;
-                if (!ordinals(&p, end, layout.front, &layout.front_count) || end-p < 6 || memcmp(p, ";back=", 6)) return (layout_t){0};
-                p += 6;
-                if (!ordinals(&p, end, layout.back, &layout.back_count) || p != end) return (layout_t){0};
-                layout.kind = LAYOUT_FIELDS;
-            }
-            if (layout.kind == LAYOUT_FIELDS) {
-                unsigned fields_count = 1;
-                for (const char *f = fields; *f; f++) if (*f == 31) fields_count++;
-                for (unsigned i = 0; i < layout.front_count; i++)
-                    if (layout.front[i] >= fields_count || layout.front[i] == index) return (layout_t){0};
-                for (unsigned i = 0; i < layout.back_count; i++)
-                    if (layout.back[i] >= fields_count || layout.back[i] == index) return (layout_t){0};
-            }
-            return layout;
-        }
+        if ((size_t)(end-start) >= sizeof(marker)-1 && !memcmp(start, marker, sizeof(marker)-1))
+            return parse_layout(start, end, fields, index);
         start = *end ? end + 1 : NULL;
         index++;
     }
+    layout_t layout = {0};
     if (strstr(deck, "Unit Conversions")) layout.kind = LAYOUT_QUANTITY;
     else if (strstr(deck, "Mandarin Bridge")) layout.kind = LAYOUT_LANGUAGE;
     return layout;
 }
 
+bool inkboy_card_supported_layout(const char *deck, const char *fields, const char *metadata)
+{
+    return deck && fields && note_layout(deck, fields, metadata).kind != LAYOUT_UNSUPPORTED;
+}
+
 bool inkboy_card_supported(const char *deck, const char *fields)
 {
-    if (!deck || !fields) return false;
-    return note_layout(deck, fields).kind != LAYOUT_UNSUPPORTED;
+    return inkboy_card_supported_layout(deck, fields, NULL);
+}
+
+/* A '+' group composes short related fields with a prominent first block.
+ * If it cannot fit, the caller paginates its fields independently. */
+static unsigned grouped_height(ink_font_t *font, const char *fields, const unsigned *order,
+                               unsigned count, text_t *value, uint8_t *frame, int y)
+{
+    unsigned height = 0, shown = 0;
+    for (unsigned i = 0; i < count; i++) {
+        if (!field(value, fields, order[i])) return 0;
+        if (!value->len) continue;
+        unsigned size = shown == 0 ? 28 : shown == 1 ? 18 : 14;
+        line_t lines[MAX_LINES];
+        size_t rows = wrap(font, value, size, lines, MAX_LINES);
+        if (!rows) return 0;
+        if (shown) height += 7;
+        unsigned stride = size + 4;
+        if (height + rows * stride > 136) return 0;
+        if (frame) {
+            for (size_t row = 0; row < rows; row++)
+                if (!center(font, frame, value->text + lines[row].start, lines[row].length,
+                            y+(int)height+(int)row*(int)stride, size, size)) return 0;
+        }
+        height += (unsigned)rows * stride;
+        shown++;
+    }
+    return height;
 }
 
 /* Each selected field is one or more pages. Large short prompts and answers
@@ -398,10 +438,26 @@ static bool generic_card(ink_font_t *font, uint8_t *frame, const char *fields, c
                          bool answer, unsigned page, unsigned *pages, text_t *value)
 {
     const unsigned *order = answer ? layout->back : layout->front;
+    const bool *joined = answer ? layout->back_join : layout->front_join;
     unsigned count = answer ? layout->back_count : layout->front_count;
     unsigned total = 0;
     bool drawn = false;
     for (unsigned i = 0; i < count; i++) {
+        unsigned last = i;
+        while (last + 1 < count && joined[last]) last++;
+        if (last > i) {
+            unsigned height = grouped_height(font, fields, order+i, last-i+1, value, NULL, 0);
+            if (height) {
+                if (page == total) {
+                    if (!header(font, frame, answer ? "ANSWER" : "QUESTION") ||
+                        !grouped_height(font, fields, order+i, last-i+1, value, frame, 34+(140-(int)height)/2)) return false;
+                    drawn = true;
+                }
+                total++;
+                i = last;
+                continue;
+            }
+        }
         if (!field(value, fields, order[i])) return false;
         if (!value->len) continue;
         line_t lines[MAX_LINES];
@@ -429,8 +485,8 @@ static bool generic_card(ink_font_t *font, uint8_t *frame, const char *fields, c
     return drawn;
 }
 
-bool inkboy_render_card_with_audio(const char *font_directory, const char *deck_name, const char *fields,
-                                  bool answer, unsigned page, unsigned *pages, unsigned *audio_field,
+bool inkboy_render_card_from_template(const char *font_directory, const char *deck_name, const char *fields,
+                                  const char *metadata, bool answer, unsigned page, unsigned *pages, unsigned *audio_field,
                                   uint8_t frame[INKBOY_FRAME_BYTES])
 {
     if (audio_field) *audio_field = UINT_MAX;
@@ -439,7 +495,7 @@ bool inkboy_render_card_with_audio(const char *font_directory, const char *deck_
     text_t *text = calloc(4, sizeof(*text));
     bool ok = false;
     if (!text) return false;
-    layout_t layout = note_layout(deck_name, fields);
+    layout_t layout = note_layout(deck_name, fields, metadata);
     if (layout.kind == LAYOUT_FIELDS) {
         ok = generic_card(&font, frame, fields, &layout, answer, page, pages, text);
     } else if (layout.kind == LAYOUT_QUANTITY) {
@@ -556,6 +612,15 @@ done:
     ink_font_close(&font);
     free(text);
     return ok;
+}
+
+
+bool inkboy_render_card_with_audio(const char *font_directory, const char *deck_name, const char *fields,
+                                  bool answer, unsigned page, unsigned *pages, unsigned *audio_field,
+                                  uint8_t frame[INKBOY_FRAME_BYTES])
+{
+    return inkboy_render_card_from_template(font_directory, deck_name, fields, NULL,
+                                            answer, page, pages, audio_field, frame);
 }
 
 

@@ -3,6 +3,7 @@
 #include <sqlite3.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include "template_layout.h"
 
 typedef struct {
     int64_t id, note_id, deck_id;
@@ -12,6 +13,7 @@ typedef struct {
     char *deck_name;
     int64_t modified, original_deck_id;
     int usn, original_due, flags;
+    char layout[ANKI_LAYOUT_CAPACITY];
 } anki_card_t;
 
 int anki_collection_open(const char *path, sqlite3 **db);

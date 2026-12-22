@@ -64,6 +64,10 @@ class RendererTest(unittest.TestCase):
         self.assertNotEqual(frame.raw, question)
         self.assertTrue(render(font, b"Any deck", generic, True, 1, C.byref(pages), frame))
         self.assertFalse(render(font, b"Any deck", generic, True, 2, C.byref(pages), frame))
+        grouped = "\x1f".join(["Question", "Answer", "Detail", "inkboy:v1:front=0;back=1+2"]).encode()
+        self.assertTrue(render(font, b"Any deck", grouped, True, 0, C.byref(pages), frame))
+        self.assertEqual(pages.value, 1)
+        self.assertEqual(frame.raw[4400:], b"\xff" * 600)
         for bad in (b"A\x1fB\x1finkboy:v1:front=0;back=2", b"A\x1fB\x1finkboy:v1:front=0;back=999", b"A\x1fB\x1finkboy:v1:front=0;back=1,"):
             self.assertFalse(supported(b"Any deck", bad))
 

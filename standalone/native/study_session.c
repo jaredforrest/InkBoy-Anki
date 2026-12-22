@@ -116,9 +116,8 @@ int anki_study_next(anki_study_session_t *session, const char *deck_filter, anki
 {
     if (!session || !session->db || !card || !config) return SQLITE_MISUSE;
     sqlite3_stmt *stmt = NULL;
-    const char *sql = "select c.id,c.did,c.queue,c.due,d.name,n.flds from cards c join decks d on d.id=c.did join notes n on n.id=c.nid "
-        "where c.queue between 0 and 3 and c.odid=0 and c.ord=0 and "
-        "(instr(d.name,'Mandarin Bridge')>0 or instr(d.name,'Unit Conversions')>0 or instr(n.flds,'inkboy:v1:')>0) "
+    const char *sql = "select c.id,c.did,c.queue,c.due from cards c join decks d on d.id=c.did "
+        "where c.queue between 0 and 3 and c.odid=0 "
         "and (?='' or d.name COLLATE BINARY=? or instr(d.name,?||char(31))=1) order by c.did,c.due,c.id";
     int status = sqlite3_prepare_v2(session->db, sql, -1, &stmt, NULL);
     if (status != SQLITE_OK) return status;
@@ -133,7 +132,6 @@ int anki_study_next(anki_study_session_t *session, const char *deck_filter, anki
         int64_t id = sqlite3_column_int64(stmt, 0), did = sqlite3_column_int64(stmt, 1);
         int queue = sqlite3_column_int(stmt, 2);
         int64_t due = sqlite3_column_int64(stmt, 3);
-        if (!inkboy_card_supported((const char *)sqlite3_column_text(stmt, 4), (const char *)sqlite3_column_text(stmt, 5))) continue;
         if (did != state.id && !deck_state(session, did, &state)) { status = SQLITE_MISMATCH; break; }
         const cJSON *record = latest_record(session, id);
         if (record) {
@@ -150,6 +148,15 @@ int anki_study_next(anki_study_session_t *session, const char *deck_filter, anki
         /* Allow learning ahead only after all currently due work is exhausted. */
         else if (queue == 1 && due <= session->time.now + 1200) priority = 4;
         if (priority < best_priority || (priority == best_priority && priority != INT_MAX && due < best_due)) {
+            /* Resolve content only for a competitive candidate. Avoid reading
+             * the collection's large note fields on every review lookup. */
+            anki_card_t candidate;
+            int read = anki_collection_card(session->db, id, &candidate);
+            if (read != SQLITE_OK) { status = read; break; }
+            bool supported = (candidate.layout[0] || candidate.ordinal == 0) &&
+                inkboy_card_supported_layout(candidate.deck_name, candidate.fields, candidate.layout);
+            anki_card_clear(&candidate);
+            if (!supported) continue;
             best_priority = priority; best_due = due; best_id = id;
             *config = state.config;
         }

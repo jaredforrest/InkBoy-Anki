@@ -6,7 +6,7 @@ if(NOT EXISTS "$ENV{INKBOY_SQLITE}/sqlite3.c")
 endif()
 set(zstd "$ENV{INKBOY_ZSTD}/lib")
 file(GLOB zstd_sources "${zstd}/common/*.c" "${zstd}/compress/*.c" "${zstd}/decompress/*.c")
-idf_component_register(SRCS "probe.c" "../../native/sync_wire.c" "../../native/fsrs.c" "../../native/scheduler.c" "../../native/review_journal.c" "../../native/snapshot_vfs.c" "../../native/collection.c" "../../native/protobuf.c" "../../native/deck_config.c" "$ENV{INKBOY_SQLITE}/sqlite3.c" "../../native/esp_transport.c" ${zstd_sources}
+idf_component_register(SRCS "probe.c" "../../native/sync_wire.c" "../../native/fsrs.c" "../../native/scheduler.c" "../../native/review_journal.c" "../../native/snapshot_vfs.c" "../../native/collection.c" "../../native/template_layout.c" "../../native/protobuf.c" "../../native/deck_config.c" "$ENV{INKBOY_SQLITE}/sqlite3.c" "../../native/esp_transport.c" ${zstd_sources}
                        INCLUDE_DIRS "../../native" "${zstd}" "$ENV{INKBOY_SQLITE}" PRIV_REQUIRES esp_http_client mbedtls)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0 SQLITE_OS_OTHER=1 INKBOY_SQLITE_OS_OTHER SQLITE_THREADSAFE=0 SQLITE_OMIT_LOAD_EXTENSION SQLITE_TEMP_STORE=3)
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error=unused-function -Wno-error=unused-variable)

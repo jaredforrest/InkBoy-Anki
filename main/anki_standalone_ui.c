@@ -143,7 +143,7 @@ static bool sync_now(const local_config_t *config, bool manual)
 static bool draw_card(const anki_card_t *card, bool answer, unsigned rating, unsigned page,
                       unsigned *pages, unsigned *audio_field, bool *replay_audio)
 {
-    if (!inkboy_render_card_with_audio(FONTS, card->deck_name, card->fields, answer, page,
+    if (!inkboy_render_card_from_template(FONTS, card->deck_name, card->fields, card->layout, answer, page,
                                         pages, audio_field, screen_panel())) return false;
     if (orientation_rotated()) {
         uint8_t *frame = screen_panel();
@@ -259,14 +259,18 @@ static void choose_deck(void)
     char *labels[MAX_DECKS] = {0};
     unsigned count = 0;
     sqlite3_stmt *statement = NULL;
-    const char *sql = "select distinct d.name COLLATE BINARY from decks d join cards c on c.did=d.id "
-        "join notes n on n.id=c.nid where c.ord=0 and c.odid=0 and "
-        "(instr(d.name,'Mandarin Bridge')>0 or instr(d.name,'Unit Conversions')>0 "
-        "or instr(n.flds,'inkboy:v1:')>0) order by d.name COLLATE BINARY";
+    const char *sql = "select d.name COLLATE BINARY,n.mid,c.ord,max(instr(n.flds,'inkboy:v1:')>0) "
+        "from decks d join cards c on c.did=d.id join notes n on n.id=c.nid where c.odid=0 "
+        "group by d.name COLLATE BINARY,n.mid,c.ord order by d.name COLLATE BINARY";
     if (sqlite3_prepare_v2(db, sql, -1, &statement, NULL) == SQLITE_OK) {
         while (count < MAX_DECKS && sqlite3_step(statement) == SQLITE_ROW) {
             const char *name = (const char *)sqlite3_column_text(statement, 0);
-            if (!name || !*name) continue;
+            if (!name || !*name || (count && !strcmp(name, names[count-1]))) continue;
+            unsigned ordinal = (unsigned)sqlite3_column_int(statement, 2);
+            bool legacy = ordinal == 0 && (strstr(name, "Mandarin Bridge") ||
+                strstr(name, "Unit Conversions") || sqlite3_column_int(statement, 3));
+            char metadata[ANKI_LAYOUT_CAPACITY];
+            if (!legacy && !anki_template_layout(db, sqlite3_column_int64(statement, 1), ordinal, true, metadata)) continue;
             names[count] = strdup(name);
             labels[count] = strdup(name);
             if (!names[count] || !labels[count]) { free(names[count]); free(labels[count]); break; }

@@ -47,7 +47,7 @@ int anki_collection_card(sqlite3 *db, int64_t card_id, anki_card_t *card)
     memset(card, 0, sizeof(*card));
     sqlite3_stmt *statement = NULL;
     const char *sql = "select c.id,c.nid,c.did,c.ord,c.type,c.queue,c.due,c.ivl,c.factor,"
-                      "c.reps,c.lapses,c.left,c.data,n.flds,d.name,c.mod,c.odid,c.usn,c.odue,c.flags from cards c "
+                      "c.reps,c.lapses,c.left,c.data,n.flds,d.name,c.mod,c.odid,c.usn,c.odue,c.flags,n.mid from cards c "
                       "join notes n on n.id=c.nid join decks d on d.id=c.did where c.id=?";
     int result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
     if (result == SQLITE_OK) result = sqlite3_bind_int64(statement, 1, card_id);
@@ -74,6 +74,12 @@ int anki_collection_card(sqlite3 *db, int64_t card_id, anki_card_t *card)
         card->original_due = sqlite3_column_int(statement, 18);
         card->flags = sqlite3_column_int(statement, 19);
         result = card->data && card->fields && card->deck_name ? SQLITE_OK : SQLITE_NOMEM;
+        if (result == SQLITE_OK) {
+            bool legacy = card->ordinal == 0 && (strstr(card->deck_name, "Mandarin Bridge") ||
+                strstr(card->deck_name, "Unit Conversions") || strstr(card->fields, "inkboy:v1:"));
+            (void)anki_template_layout(db, sqlite3_column_int64(statement, 20), (unsigned)card->ordinal,
+                                       !legacy, card->layout);
+        }
     } else if (result == SQLITE_DONE) {
         result = SQLITE_NOTFOUND;
     }

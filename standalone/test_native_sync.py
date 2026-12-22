@@ -133,13 +133,22 @@ class NativeTest(unittest.TestCase):
                     other_card = second_note.cards()[0].id
                     generic_deck = source.decks.id("General Knowledge")
                     generic_model = source.models.copy(source.models.by_name("Basic"))
-                    source.models.add_field(generic_model, source.models.new_field("InkBoy"))
+                    generic_model["tmpls"][0]["qfmt"] += "\n<!-- inkboy:v1:front=0;back=1 -->"
                     source.models.save(generic_model)
                     generic_note = source.new_note(generic_model)
                     generic_note["Front"], generic_note["Back"] = "What is one quarter?", "1/4"
-                    generic_note["InkBoy"] = "inkboy:v1:front=0;back=1"
                     source.add_note(generic_note, generic_deck)
                     generic_card = generic_note.cards()[0].id
+                    inferred_deck = source.decks.id("Automatic Basic")
+                    inferred_note = source.new_note(source.models.by_name("Basic"))
+                    inferred_note["Front"], inferred_note["Back"] = "Capital of France?", "Paris"
+                    source.add_note(inferred_note, inferred_deck)
+                    inferred_card = inferred_note.cards()[0].id
+                    reversed_deck = source.decks.id("Reversible Basic")
+                    reversed_note = source.new_note(source.models.by_name("Basic (and reversed card)"))
+                    reversed_note["Front"], reversed_note["Back"] = "one", "uno"
+                    source.add_note(reversed_note, reversed_deck)
+                    reverse_card = next(item.id for item in reversed_note.cards() if item.ord == 1)
                     today = source.sched.today
                     source.full_upload_or_download(auth=auth, server_usn=None, upload=True)
                 finally: source.close()
@@ -154,6 +163,15 @@ class NativeTest(unittest.TestCase):
                 try:
                     self.assertEqual(lib.anki_study_next(C.byref(session), b"General Knowledge", C.byref(card), C.byref(config)), 0)
                     self.assertEqual(card.id, generic_card)
+                    self.assertEqual(card.layout, b"inkboy:v1:front=0;back=1")
+                    lib.anki_card_clear(C.byref(card))
+                    self.assertEqual(lib.anki_study_next(C.byref(session), b"Automatic Basic", C.byref(card), C.byref(config)), 0)
+                    self.assertEqual(card.id, inferred_card)
+                    self.assertEqual(card.layout, b"inkboy:v1:front=0;back=1")
+                    lib.anki_card_clear(C.byref(card))
+                    self.assertEqual(lib.anki_collection_card(session.db, reverse_card, C.byref(card)), 0)
+                    self.assertEqual(card.ordinal, 1)
+                    self.assertEqual(card.layout, b"inkboy:v1:front=1;back=0")
                     lib.anki_card_clear(C.byref(card))
                     self.assertEqual(lib.anki_study_next(C.byref(session), b"Unit Conversions", C.byref(card), C.byref(config)), 0)
                     self.assertEqual(card.id, card_id)

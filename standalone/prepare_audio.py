@@ -28,7 +28,9 @@ def clips(collection):
         rows = db.execute("""
             select distinct n.flds from notes n
             join cards c on c.nid=n.id join decks d on d.id=c.did
+            left join templates t on t.ntid=n.mid and t.ord=c.ord
             where instr(d.name,'Mandarin Bridge')>0 or instr(n.flds,'inkboy:v1:language')>0
+               or instr(t.config,cast('<!-- inkboy:v1:language' as blob))>0
         """)
         for (fields,) in rows:
             fields = fields.split("\x1f")

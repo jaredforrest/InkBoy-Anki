@@ -3,6 +3,10 @@
 #include "font_atlas.h"
 
 bool inkboy_card_supported(const char *deck_name, const char *fields);
+bool inkboy_card_supported_layout(const char *deck_name, const char *fields, const char *metadata);
+bool inkboy_render_card_from_template(const char *font_directory, const char *deck_name, const char *fields,
+                                      const char *metadata, bool answer, unsigned page, unsigned *pages,
+                                      unsigned *audio_field, uint8_t frame[INKBOY_FRAME_BYTES]);
 
 /* Render one page from a note's actual field string. Footer is supplied by the
  * existing InkBoy UI, so only rows 0..175 are rendered here. */
