@@ -11,6 +11,7 @@
 #include "driver/sdmmc_host.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_pm.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -50,6 +51,7 @@ void usb_sd_request(void)
 
 /* Only the USB storage task uses the card in this boot. No player services run. */
 static _Atomic bool host_active;
+static esp_pm_lock_handle_t usb_power_lock;
 static void usb_event(tinyusb_event_t *event, void *arg)
 {
     (void)arg;
@@ -106,6 +108,9 @@ void usb_sd_run(void)
     }
     static sdmmc_card_t card;
     tinyusb_msc_storage_handle_t storage = NULL;
+    /* Keep CPU frequency stable while the USB device is active. */
+    if (err == ESP_OK) err = esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "usb_sd", &usb_power_lock);
+    if (err == ESP_OK) err = esp_pm_lock_acquire(usb_power_lock);
     if (err == ESP_OK) err = init_card(&card);
     if (err == ESP_OK) {
         const tinyusb_msc_storage_config_t config = {
@@ -117,7 +122,8 @@ void usb_sd_run(void)
     }
     if (err == ESP_OK) err = tinyusb_msc_set_storage_callback(storage_event, NULL);
     if (err == ESP_OK) {
-        const tinyusb_config_t config = TINYUSB_DEFAULT_CONFIG(usb_event);
+        tinyusb_config_t config = TINYUSB_DEFAULT_CONFIG(usb_event);
+        config.task.size = 8192;
         err = tinyusb_driver_install(&config);
     }
     if (err != ESP_OK) {

@@ -61,3 +61,6 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=64
 
 # Keep certificate hashing independent of DMA allocation and peripheral state.
 # CONFIG_MBEDTLS_HARDWARE_SHA is not set
+
+# Batch USB mass-storage transfers to reduce SD and USB overhead.
+CONFIG_TINYUSB_MSC_BUFSIZE=8192
