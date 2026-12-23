@@ -172,7 +172,39 @@ static void run_live(void)
         unlink(TEST_ROOT "/live.anki2");start=esp_timer_get_time();ok=anki_sync_download(&client,TEST_ROOT "/live.anki2");
         ESP_LOGI(TAG,"LIVE_DOWNLOAD %d MS %lld",ok,(long long)((esp_timer_get_time()-start)/1000));memory("live_download");
     }
-    anki_wifi_stop();memory("live_offline");ESP_LOGI(TAG,"LIVE_TEST_FINISHED %d",ok);
+    anki_wifi_stop();memory("live_offline");
+    if (ok) {
+        sqlite3 *db = NULL;
+        ok = anki_collection_open(TEST_ROOT "/live.anki2", &db) == SQLITE_OK;
+        if (ok) {
+            sqlite3_stmt *stmt = NULL;
+            ok = sqlite3_prepare_v2(db, "SELECT min(id) FROM cards GROUP BY did LIMIT 6", -1, &stmt, NULL) == SQLITE_OK;
+            unsigned rendered = 0;
+            while (ok && sqlite3_step(stmt) == SQLITE_ROW) {
+                anki_card_t card = {0};
+                if (anki_collection_card(db, sqlite3_column_int64(stmt, 0), &card) != SQLITE_OK) { ok = false; break; }
+                for (unsigned side = 0; side < 2 && ok; side++) {
+                    unsigned pages = 1, audio = 0, source = 0;
+                    start = esp_timer_get_time();
+                    ok = inkboy_render_card_with_media(PROD_ROOT "/fonts", card.deck_name, card.fields, card.layout, side, 0, &pages, &audio, &source, screen_panel());
+                    int64_t end = esp_timer_get_time();
+                    if (ok) {
+                        screen_draw_anki_footer(screen_panel(), side, 2, 0, pages, false);
+                        ok = screen_present(true);
+                    }
+                    ESP_LOGI(TAG, "LIVE_RENDER side=%u success=%d render_ms=%lld display_ms=%lld", side, ok, (long long)((end-start)/1000), (long long)((esp_timer_get_time()-end)/1000));
+                    memory("live_render");
+                }
+                anki_card_clear(&card);
+                if (ok) rendered++;
+            }
+            sqlite3_finalize(stmt);
+            sqlite3_close(db);
+            ESP_LOGI(TAG, "LIVE_RENDERED_DECKS %u", rendered);
+            ok = ok && rendered > 0;
+        }
+    }
+    ESP_LOGI(TAG,"LIVE_TEST_FINISHED %d",ok);
 }
 #endif
 void hardware_probe_run(void)
@@ -184,7 +216,13 @@ void hardware_probe_run(void)
         if(b=='\n'||b=='\r'){
             line[n]=0;if(n){unsigned length;char name[64];
             if(sscanf(line,"put %63s %u",name,&length)==2)receive_file(name,length);
-            else if(!strcmp(line,"bench")){memory("before_game");bool ok=game_session_physical_benchmark(rom_start,(size_t)(rom_end-rom_start),17);ESP_LOGI(TAG,"GAME_TEST_FINISHED %d",ok);memory("after_game");}
+            else if(!strcmp(line,"bench") || !strcmp(line,"bench-dither")){
+                display_config_t prior = display_config_get(), test = prior;
+                if (!strcmp(line, "bench-dither")) { test.mode = DISPLAY_DITHERED; display_config_set(&test); }
+                memory("before_game");
+                bool ok=game_session_physical_benchmark(rom_start,(size_t)(rom_end-rom_start),17);
+                ESP_LOGI(TAG,"GAME_TEST_FINISHED %d",ok);memory("after_game");display_config_set(&prior);
+            }
 #ifndef INKBOY_PHYSICAL_BASELINE
             else if(!strcmp(line,"anki"))run_anki();else if(!strcmp(line,"live"))run_live();
             else if(!strcmp(line,"cleanup")){

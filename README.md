@@ -12,7 +12,7 @@ These previews use the actual 200×200 renderer with synthetic sample cards. The
 
 The firmware uses Rust for the reviewer, synchronization, rendering, menus, controller and audio policy, storage, and display-driving algorithms. The Game Boy emulator, hardware drivers and selected native libraries remain C. The source runs without a Python-based InkBoy toolchain.
 
-The optimized Rust production app is approximately 2.41 MB, down from 2.74 MB for the earlier integrated C build. Host and firmware build checks pass; on-device performance of the Rust build remains to be measured.
+The optimized Rust production app is approximately 2.41 MB, down from 2.74 MB for the earlier integrated C build. Host checks and firmware builds pass. On-device diagnostic tests of the Rust build measured approximately 59.7 emulated fps and 28.7 display samples/s in grayscale mode, and verified a read-only AnkiWeb download and card rendering. A production-firmware hardware walkthrough is pending.
 
 [![Watch the original InkBoy hardware and gameplay demo](docs/thumbnail.png)](https://www.youtube.com/watch?v=XiZmM6hwwAU)
 

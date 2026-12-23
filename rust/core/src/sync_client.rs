@@ -21,8 +21,6 @@ const JSON_LIMIT: usize = 1024 * 1024;
 const DATABASE_LIMIT: usize = 128 * 1024 * 1024;
 const BATCH: usize = 100;
 const MAX_REVIEWS: u32 = 256;
-#[cfg(target_arch = "xtensa")]
-const CREATE_NEW: c_int = 1 | 0x200 | 0x800;
 #[cfg(all(not(target_arch = "xtensa"), target_os = "linux"))]
 const CREATE_NEW: c_int = 1 | 64 | 128;
 #[cfg(target_os = "macos")]
@@ -73,7 +71,10 @@ unsafe extern "C" {
     fn fflush(file: *mut c_void) -> c_int;
     fn fclose(file: *mut c_void) -> c_int;
     fn fsync(fd: c_int) -> c_int;
+    #[cfg(not(target_arch = "xtensa"))]
     fn open(path: *const c_char, flags: c_int, ...) -> c_int;
+    #[cfg(target_arch = "xtensa")]
+    fn inkboy_open_download(path: *const c_char) -> c_int;
     fn close(fd: c_int) -> c_int;
     fn unlink(path: *const c_char) -> c_int;
     fn rename(from: *const c_char, to: *const c_char) -> c_int;
@@ -316,6 +317,9 @@ pub unsafe extern "C" fn anki_sync_download(client: *mut Client, new_path: *cons
     let Some(header) = make_header(client) else {
         return false;
     };
+    #[cfg(target_arch = "xtensa")]
+    let fd = unsafe { inkboy_open_download(new_path) };
+    #[cfg(not(target_arch = "xtensa"))]
     let fd = unsafe { open(new_path, CREATE_NEW, 0o600 as c_int) };
     if fd < 0 {
         return false;

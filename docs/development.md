@@ -65,6 +65,8 @@ The SSD1681 command/voltage safety check passes.
 
 Earlier V2-board firmware checks covered settings navigation, mapping without full cleans, button pause/save, checkpoint reload and gameplay in both display modes. Observed command-to-Home times were 0.38 s grayscale and 0.34 s dithered. These timings are measurements from that build, not guarantees for every configuration.
 
-The current optimized Rust build passes host tests and compiles for ESP32-S3. Repeat physical checks for heap and PSRAM usage, card rendering latency, direct sync and emulator/display frame rate before claiming hardware parity.
+The optimized Rust build also passed a physical 17-second grayscale benchmark with the bundled Big2Small ROM. It measured 59.72 emulated fps and 28.66 display samples/s, against 59.73 and 28.93 on the earlier C benchmark. Game suspend/restore succeeded. The current diagnostic build had approximately 100 kB internal heap free at Home, with a 40 kB minimum during gaming and direct AnkiWeb download. The download used a separate test snapshot, completed in 27.2 seconds and rendered both sides of sample cards in two decks without grading. Renderer CPU times were 94–277 ms; subsequent display updates took 34–243 ms. The first full display update took 2.07 seconds.
+
+The Rust diagnostic image was tested on physical hardware. A complete production-firmware walkthrough, dithered-mode benchmark, controller and speaker checks remain pending.
 
 The manual USB toggle was confirmed to show USB: PC and restore the Mac serial port. Opening the serial capture then reset the board and restored the saved USB-controller mode. Controller reconnect after the manual toggle still needs hardware verification.
