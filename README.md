@@ -2,9 +2,19 @@
 
 InkBoy runs Game Boy games on a Waveshare ESP32-S3 e-paper board at about 30 fps in its fast modes. Choose fast dithered black and white, four-shade grayscale, or the panel's stock Waveshare refresh. It includes an SD ROM browser, speaker audio, automatic resume, tunable display presets and an optional FPS counter.
 
-InkBoy-Anki supports direct AnkiWeb sync and offline reviewing on InkBoy. See [standalone Anki setup](standalone/README.md).
+## Anki reviewer
 
-[![Watch the video](docs/thumbnail.png)](https://www.youtube.com/watch?v=XiZmM6hwwAU)
+Review cards offline, synchronize directly with AnkiWeb over Wi-Fi, and navigate with the two board buttons or the InkBoy controller. Layout metadata in synced card templates supports rich layouts for any deck, with pagination, stacked fractions, exact values and pronunciation audio. See the [Anki setup and controls](standalone/README.md).
+
+![Renderer previews of Mandarin vocabulary and measurement cards](docs/anki-preview.png)
+
+These previews use the actual 200×200 renderer with synthetic sample cards. The reserved bottom strip is used for controls on the device.
+
+The firmware uses Rust for the reviewer, synchronization, rendering, menus, controller and audio policy, storage, and display-driving algorithms. The Game Boy emulator, hardware drivers and selected native libraries remain C. The source runs without a Python-based InkBoy toolchain.
+
+The optimized Rust production app is approximately 2.41 MB, down from 2.74 MB for the earlier integrated C build. Host and firmware build checks pass; on-device performance of the Rust build remains to be measured.
+
+[![Watch the original InkBoy hardware and gameplay demo](docs/thumbnail.png)](https://www.youtube.com/watch?v=XiZmM6hwwAU)
 
 ## Planned, not implemented yet
 

@@ -9,7 +9,15 @@ cargo run --locked -p inkboy-tools -- check-safety --config sdkconfig
 
 `inkboy-tools check-safety` fails if the display driver's command set changes. See [display command checks](how-it-works.md#what-the-safety-check-guards).
 
-`tools/run_tests.sh` also runs `components/esp32-ws154/check-host.sh`. The module's tests need only `cc` and `python3`, and the Cargo safety command independently audits the application and component command surface.
+`tools/run_tests.sh` also runs `components/esp32-ws154/check-host.sh`. The module's tests need the native toolchain and the host Rust tools, and the Cargo safety command independently audits the application and component command surface.
+
+For the standalone reviewer, generate fonts as described in the [Anki guide](../standalone/README.md), set `INKBOY_FONT_DIR`, and run:
+
+```sh
+sh standalone/run_host_tests.sh
+```
+
+This exercises the renderer, scheduling, persistent review journal and the official Anki sync protocol with disposable collections. The Python interpreter is needed only when using the official Anki server via its Python package.
 
 ## Release images
 
@@ -55,6 +63,8 @@ The SSD1681 command/voltage safety check passes.
 
 ### Hardware verification
 
-V2-board checks covered settings navigation, mapping without full cleans, button pause/save, checkpoint reload and gameplay in both display modes. Observed command-to-Home times were 0.38 s grayscale and 0.34 s dithered. These timings are measurements from that build, not guarantees for every configuration.
+Earlier V2-board firmware checks covered settings navigation, mapping without full cleans, button pause/save, checkpoint reload and gameplay in both display modes. Observed command-to-Home times were 0.38 s grayscale and 0.34 s dithered. These timings are measurements from that build, not guarantees for every configuration.
+
+The current optimized Rust build passes host tests and compiles for ESP32-S3. Repeat physical checks for heap and PSRAM usage, card rendering latency, direct sync and emulator/display frame rate before claiming hardware parity.
 
 The manual USB toggle was confirmed to show USB: PC and restore the Mac serial port. Opening the serial capture then reset the board and restored the saved USB-controller mode. Controller reconnect after the manual toggle still needs hardware verification.

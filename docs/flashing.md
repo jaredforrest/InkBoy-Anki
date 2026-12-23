@@ -18,18 +18,21 @@ New-Item -ItemType Directory -Force -Path C:\esp | Out-Null
 cd C:\esp
 ```
 
-Download InkBoy into that folder:
+Install the host Rust toolchain using [rustup](https://rustup.rs/), then install and activate the ESP32-S3 Rust toolchain using [espup](https://github.com/esp-rs/espup). On Linux, run `cargo install espup --locked`, `espup install`, and `source ~/export-esp.sh`. Install a C toolchain and zlib development headers.
+
+Download InkBoy-Anki into that folder:
 
 ```sh
-git clone --recursive https://github.com/kuslota/InkBoy.git
-cd InkBoy
+git clone --recursive https://github.com/jaredforrest/InkBoy-Anki.git
+cd InkBoy-Anki
 ```
 
-This creates `~/esp/InkBoy` on macOS/Linux, or `C:\esp\InkBoy` on Windows. **Already downloaded it?** Skip the clone step, navigate to your existing InkBoy folder in the activated terminal, and run `git submodule update --init --recursive`.
+This creates `~/esp/InkBoy-Anki` on macOS/Linux, or `C:\esp\InkBoy-Anki` on Windows. **Already downloaded it?** Skip the clone step, navigate to your existing InkBoy folder in the activated terminal, and run `git submodule update --init --recursive`.
 
 Connect the board with a USB-C data cable. From inside the InkBoy folder, run:
 
 ```sh
+cargo run --locked -p inkboy-tools -- fetch-dependencies
 idf.py set-target esp32s3  # First build only
 idf.py build
 idf.py flash
@@ -39,7 +42,7 @@ For later builds, open an IDF terminal, navigate to your existing InkBoy folder,
 
 ## Prebuilt firmware (optional)
 
-When a release provides binaries, download `inkboy-<version>.bin` from the [releases page](https://github.com/kuslota/InkBoy/releases). Verify it against that release’s `SHA256SUMS`. It is a merged image: bootloader, partition table and app in one file, written at address 0.
+When a release provides binaries, download `inkboy-<version>.bin` from the [releases page](https://github.com/jaredforrest/InkBoy-Anki/releases). Verify it against that release’s `SHA256SUMS`. It is a merged image: bootloader, partition table and app in one file, written at address 0.
 
 ```sh
 esptool --chip esp32s3 write-flash 0x0 inkboy-<version>.bin
@@ -58,6 +61,8 @@ esptool --chip esp32s3 write-flash 0x10000 inkboy-<version>-app.bin
 ```
 
 This leaves the bootloader, partition table and settings as they are, so use the merged image instead if a release says its partition layout changed.
+
+For an existing InkBoy-Anki installation with the same partition layout, use `idf.py app-flash` or the app-only image above. Keep the microSD intact, and do not erase flash or format the card. The collection, local review journal and saved AnkiWeb credentials are stored on the microSD.
 
 ## USB controller mode
 
