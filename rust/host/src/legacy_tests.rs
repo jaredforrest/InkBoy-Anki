@@ -149,6 +149,9 @@ fn execute(case: &Case, fixtures: &Path, wake_early: Option<u16>) -> Result<()> 
         "-fsanitize=address,undefined".into(),
         case.optimize.clone(),
     ];
+    if case.name == "gray_parallel_rust" {
+        common.push("-DGRAY_PLAN_PARALLEL_HOST_THREADS".into());
+    }
     common.extend(includes.iter().map(|p| format!("-I{}", p.display())));
     let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
     let mut objects = Vec::new();
@@ -179,7 +182,32 @@ fn execute(case: &Case, fixtures: &Path, wake_early: Option<u16>) -> Result<()> 
     let game_checkpoints =
         source.contains("#include \"game_session.c\"") || modules.contains(&"game_session.c");
     let game_storage = case.name == "game_storage";
-    let mut rust = input_mapping || game_storage;
+    let wired_pad = modules.contains(&"wired_pad.c");
+    let power = modules.contains(&"power.c");
+    let board_power = modules.contains(&"ws154_power.c");
+    let display_drive = modules.contains(&"drive_counters.c");
+    let game_view = modules.contains(&"game_view.c");
+    let epd_present = modules.contains(&"epd_present.c");
+    let controller = modules.contains(&"controller.c");
+    let gray_recovery = modules.contains(&"gray_recovery.c") || case.name == "gray_recovery_rust";
+    let fast_display = modules.contains(&"fast_display.c") || case.name == "fast_display_dithered";
+    let game_audio = modules.contains(&"game_audio_sdk.c");
+    let gray_plan = modules.contains(&"gray_plan.c")
+        || modules.contains(&"gray_doses.c")
+        || case.name == "gray_plan_rust";
+    let mut rust = input_mapping
+        || game_storage
+        || wired_pad
+        || power
+        || display_drive
+        || game_view
+        || epd_present
+        || controller
+        || gray_plan
+        || board_power
+        || fast_display
+        || gray_recovery
+        || game_audio;
     let mut menu = false;
     let mut screen_draw = false;
     let mut video_ui = false;
@@ -205,6 +233,14 @@ fn execute(case: &Case, fixtures: &Path, wake_early: Option<u16>) -> Result<()> 
                 | "preset_ui.c"
                 | "settings_ui.c"
                 | "video_ui.c"
+                | "drive_counters.c"
+                | "game_view.c"
+                | "epd_present.c"
+                | "gray_plan.c"
+                | "gray_doses.c"
+                | "ws154_power.c"
+                | "fast_display.c"
+                | "gray_recovery.c"
         ) {
             rust = true;
             menu |= module == "menu.c";
@@ -226,10 +262,22 @@ fn execute(case: &Case, fixtures: &Path, wake_early: Option<u16>) -> Result<()> 
             input_mapping,
             game_checkpoints,
             game_storage,
+            wired_pad,
+            power,
+            display_drive,
+            game_view,
+            epd_present,
+            controller,
+            gray_plan,
+            board_power,
+            fast_display,
+            gray_recovery,
+            game_audio,
         )?);
     }
     for fake in default_fakes
         .into_iter()
+        .filter(|fake| !game_audio || !matches!(*fake, "fake_wired.c" | "host_app_stubs.c"))
         .chain(case.fakes.iter().map(String::as_str))
     {
         sources.push(resolve(&[app_fakes.clone(), module_fakes.clone()], fake)?);
@@ -300,7 +348,8 @@ pub fn execute_named(name: &str, wake_early: Option<u16>) -> Result<()> {
 /// Compile the host variant of the production FFI archive.
 pub fn host_archive(root: &Path) -> Result<PathBuf> {
     host_archive_with_menu(
-        root, false, false, false, false, false, false, false, false, false,
+        root, false, false, false, false, false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
     )
 }
 
@@ -315,6 +364,17 @@ fn host_archive_with_menu(
     input_mapping: bool,
     game_checkpoints: bool,
     game_storage: bool,
+    wired_pad: bool,
+    power: bool,
+    display_drive: bool,
+    game_view: bool,
+    epd_present: bool,
+    controller: bool,
+    gray_plan: bool,
+    board_power: bool,
+    fast_display: bool,
+    gray_recovery: bool,
+    game_audio: bool,
 ) -> Result<PathBuf> {
     let mut features = vec!["app"];
     if menu {
@@ -343,6 +403,39 @@ fn host_archive_with_menu(
     }
     if game_storage {
         features.push("game-storage");
+    }
+    if wired_pad {
+        features.push("wired-pad");
+    }
+    if power {
+        features.push("power");
+    }
+    if display_drive {
+        features.push("display-drive");
+    }
+    if game_view {
+        features.push("game-view");
+    }
+    if epd_present {
+        features.push("epd-present");
+    }
+    if controller {
+        features.push("controller");
+    }
+    if gray_plan {
+        features.push("gray-plan");
+    }
+    if board_power {
+        features.push("board-power");
+    }
+    if fast_display {
+        features.push("fast-display");
+    }
+    if gray_recovery {
+        features.push("gray-recovery");
+    }
+    if game_audio {
+        features.push("game-audio");
     }
     let target = root.join(format!("target/host-ffi-{}", features.join("-")));
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());

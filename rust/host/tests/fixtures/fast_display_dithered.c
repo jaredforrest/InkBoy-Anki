@@ -1,4 +1,15 @@
-#include "fast_display.c"
+#include "fast_display.h"
+#include "drive_counters.h"
+#include "gray_plan.h"
+extern ssd1681_handle_t inkboy_test_display_owner(void);
+extern drive_counters_t *inkboy_test_display_counters(void);
+extern gray_plan_t *inkboy_test_display_gray(void);
+extern bool inkboy_test_display_hold_pending(void);
+extern const uint8_t *inkboy_test_display_mask(bool is_white);
+#define owner (inkboy_test_display_owner())
+#define drive_counters (inkboy_test_display_counters())
+#define gray_plan (inkboy_test_display_gray())
+#define hold_end_pending (inkboy_test_display_hold_pending())
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -118,7 +129,7 @@ static void every_budget(void)
         assert(host_panel.scans == s + max + 1 && host_panel.fulls == f);
         /* Completion of a budget ends with one all-HOLD scan, then no rescans. */
         assert(last_driven == 0 && !hold_end_pending);
-        for (unsigned i = 0; i < 5000; ++i) assert(!black[i] && !white[i]);
+        for (unsigned i = 0; i < 5000; ++i) assert(!inkboy_test_display_mask(false)[i] && !inkboy_test_display_mask(true)[i]);
         unsigned before = host_panel.scans, resume_before = host_panel.resumes;
         assert(fast_display_update(H, frame) == 0 && host_panel.scans == before && host_panel.resumes == resume_before);
         frame[1111] ^= 128; assert(screen_present(true));

@@ -30,3 +30,25 @@ input-mapping = ["inkboy-core/input-mapping"]
 game-checkpoints = ["inkboy-core/game-checkpoints"]
 
 game-storage = ["inkboy-core/game-storage"]
+
+wired-pad = ["inkboy-core/wired-pad"]
+
+power = ["inkboy-core/power"]
+
+display-drive = ["inkboy-core/display-drive"]
+
+game-view = ["inkboy-core/game-view"]
+
+epd-present = ["inkboy-core/epd-present"]
+
+controller = ["inkboy-core/controller"]
+
+gray-plan = ["inkboy-core/gray-plan"]
+
+board-power = ["inkboy-core/board-power"]
+
+fast-display = ["inkboy-core/fast-display","display-drive","gray-plan"]
+
+gray-recovery = ["inkboy-core/gray-recovery","gray-plan"]
+
+game-audio = ["inkboy-core/game-audio"]

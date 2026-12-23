@@ -74,3 +74,68 @@ pub mod input_mapping;
     any(target_arch = "xtensa", feature = "game-checkpoints")
 ))]
 pub mod game_checkpoints;
+
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "wired-pad")))]
+pub mod wired_pad;
+
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+pub mod anki_audio;
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "power")))]
+pub mod power;
+
+#[cfg(all(
+    feature = "app",
+    any(target_arch = "xtensa", feature = "display-drive")
+))]
+pub mod display_drive;
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "game-view")))]
+pub mod game_view;
+
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+pub mod clock;
+pub mod rtc;
+
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "epd-present")))]
+pub mod epd_present;
+pub mod viewport;
+
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "controller")))]
+pub mod controller;
+
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+pub mod ble_controller;
+
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "gray-plan")))]
+pub mod gray_plan;
+
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "gray-plan")))]
+pub mod gray_doses;
+
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+pub mod usb_storage_mode;
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+pub mod wifi;
+
+#[cfg(all(
+    feature = "app",
+    any(target_arch = "xtensa", feature = "input-mapping")
+))]
+pub mod input_sampling;
+
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "board-power")))]
+pub mod board_power;
+
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "fast-display")))]
+pub mod fast_display;
+
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "gray-plan")))]
+pub mod gray_parallel;
+
+#[cfg(all(
+    feature = "app",
+    any(target_arch = "xtensa", feature = "gray-recovery")
+))]
+pub mod gray_recovery;
+
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "game-audio")))]
+pub mod game_audio;

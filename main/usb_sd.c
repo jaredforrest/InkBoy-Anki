@@ -34,29 +34,21 @@ bool usb_sd_take_boot_request(void)
     return requested;
 }
 
-void usb_sd_request(void)
+void inkboy_usb_sd_restart_for_mode(void)
 {
-    if (!menu_confirm("USB SD CARD", "SAVE AND RESTART?", "ENTER USB MODE")) return;
-    if (!game_session_ensure_saved()) return;
-    if (game_storage_close() != ESP_OK) {
-        menu_notice("SD CARD ERROR", "COULD NOT CLOSE CARD", "TRY AGAIN");
-        return;
-    }
-    if (!screen_message("USB SD CARD", "CONNECT TO COMPUTER", "EJECT BEFORE EXIT", "HOLD BOOT TO EXIT")) return;
-    game_audio_shutdown();
     (void)gpio_hold_en(WS154_BATTERY_LATCH);
     boot_request = USB_SD_BOOT_MAGIC;
     esp_restart();
 }
 
 /* Only the USB storage task uses the card in this boot. No player services run. */
-static _Atomic bool host_active;
+extern void inkboy_usb_sd_host_active(bool active);
 static esp_pm_lock_handle_t usb_power_lock;
 static void usb_event(tinyusb_event_t *event, void *arg)
 {
     (void)arg;
-    if (event->id == TINYUSB_EVENT_ATTACHED) atomic_store(&host_active, true);
-    if (event->id == TINYUSB_EVENT_DETACHED) atomic_store(&host_active, false);
+    if (event->id == TINYUSB_EVENT_ATTACHED) inkboy_usb_sd_host_active(true);
+    if (event->id == TINYUSB_EVENT_DETACHED) inkboy_usb_sd_host_active(false);
 }
 
 static void storage_event(tinyusb_msc_storage_handle_t handle, tinyusb_msc_event_t *event, void *arg)
@@ -65,9 +57,9 @@ static void storage_event(tinyusb_msc_storage_handle_t handle, tinyusb_msc_event
     (void)arg;
     /* TinyUSB transfers ownership back on a host eject. Never use the local
      * filesystem in this boot, even if TinyUSB mounts it after an eject. */
-    if (event->id == TINYUSB_MSC_EVENT_FORMAT_REQUIRED) atomic_store(&host_active, false);
+    if (event->id == TINYUSB_MSC_EVENT_FORMAT_REQUIRED) inkboy_usb_sd_host_active(false);
     if (event->id == TINYUSB_MSC_EVENT_MOUNT_COMPLETE) {
-        atomic_store(&host_active, event->mount_point == TINYUSB_MSC_STORAGE_MOUNT_USB);
+        inkboy_usb_sd_host_active(event->mount_point == TINYUSB_MSC_STORAGE_MOUNT_USB);
     }
 }
 
@@ -88,13 +80,13 @@ static esp_err_t init_card(sdmmc_card_t *card)
     return err;
 }
 
-static void restart_normal(void)
+void inkboy_usb_sd_restart_normal(void)
 {
     (void)gpio_hold_en(WS154_BATTERY_LATCH);
     esp_restart();
 }
 
-void usb_sd_run(void)
+esp_err_t inkboy_usb_sd_initialize(void)
 {
     esp_err_t err = power_enable_battery();
     gpio_deep_sleep_hold_dis();
@@ -126,21 +118,8 @@ void usb_sd_run(void)
         config.task.size = 8192;
         err = tinyusb_driver_install(&config);
     }
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "USB SD startup failed: %s", esp_err_to_name(err));
-        (void)screen_message("USB SD ERROR", "CHECK SD CARD", "HOLD BOOT TO RESTART", "");
-    }
-    /* A long press exits after the host has ejected or disconnected.
-     * If the host never enumerated, exit is also available. */
-    unsigned held = 0;
-    for (;;) {
-        if (gpio_get_level(WS154_BTN_BOOT) == 0) {
-            if (held < 100) ++held;
-            if (held >= 100 && (err != ESP_OK || !atomic_load(&host_active))) {
-                while (gpio_get_level(WS154_BTN_BOOT) == 0) vTaskDelay(pdMS_TO_TICKS(20));
-                if (err != ESP_OK || !atomic_load(&host_active)) restart_normal();
-            }
-        } else held = 0;
-        vTaskDelay(pdMS_TO_TICKS(20));
-    }
+    return err;
 }
+void inkboy_usb_sd_log_error(esp_err_t error) { ESP_LOGE(TAG, "USB SD startup failed: %s", esp_err_to_name(error)); }
+bool inkboy_usb_sd_boot_down(void) { return gpio_get_level(WS154_BTN_BOOT) == 0; }
+void inkboy_usb_sd_delay(void) { vTaskDelay(pdMS_TO_TICKS(20)); }

@@ -25,3 +25,25 @@ input-mapping = []
 game-checkpoints = []
 
 game-storage = []
+
+wired-pad = []
+
+power = []
+
+display-drive = []
+
+game-view = []
+
+epd-present = []
+
+controller = []
+
+gray-plan = []
+
+board-power = []
+
+fast-display = ["display-drive", "gray-plan"]
+
+gray-recovery = ["gray-plan"]
+
+game-audio = []

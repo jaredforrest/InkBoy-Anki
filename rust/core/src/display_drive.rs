@@ -1,0 +1,84 @@
+//! Bit-plane counters for pending black and white e-paper pulses.
+use core::ptr;
+const WORDS: usize = 1250;
+type Plane = [u32; WORDS];
+#[repr(C)]
+pub struct DriveCounters {
+    target: Plane,
+    count: [Plane; 4],
+    pub pending_pixels: u32,
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn drive_counters_seed(c: *mut DriveCounters, clean: *const u8) {
+    unsafe {
+        ptr::copy_nonoverlapping(clean, ptr::addr_of_mut!((*c).target).cast(), WORDS * 4);
+        ptr::write_bytes(ptr::addr_of_mut!((*c).count), 0, 1);
+        (*c).pending_pixels = 0;
+    }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn drive_counters_prepare(
+    c: *mut DriveCounters,
+    target: *const u8,
+    black_pulses: u32,
+    white_pulses: u32,
+    black: *mut u8,
+    white: *mut u8,
+) -> u32 {
+    let c = unsafe { &mut *c };
+    let mut pending = 0;
+    for i in 0..WORDS {
+        let next = unsafe { target.cast::<u32>().add(i).read_unaligned() };
+        let changed = next ^ c.target[i];
+        let mut active = 0;
+        for plane in 0..4 {
+            let mut value = c.count[plane][i];
+            if changed != 0 {
+                let budget = (if black_pulses & (1 << plane) != 0 {
+                    !next
+                } else {
+                    0
+                }) | (if white_pulses & (1 << plane) != 0 {
+                    next
+                } else {
+                    0
+                });
+                value = (value & !changed) | (budget & changed);
+                c.count[plane][i] = value;
+            }
+            active |= value;
+        }
+        c.target[i] = next;
+        unsafe {
+            black.cast::<u32>().add(i).write_unaligned(active & !next);
+            white.cast::<u32>().add(i).write_unaligned(active & next);
+        }
+        pending += active.count_ones();
+    }
+    c.pending_pixels = pending;
+    pending
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn drive_counters_complete(
+    c: *mut DriveCounters,
+    black: *const u8,
+    white: *const u8,
+) {
+    let c = unsafe { &mut *c };
+    let mut pending = 0;
+    for i in 0..WORDS {
+        let b = unsafe { black.cast::<u32>().add(i).read_unaligned() };
+        let w = unsafe { white.cast::<u32>().add(i).read_unaligned() };
+        let active = c.count.iter().fold(0, |active, plane| active | plane[i]);
+        let mut borrow = active & ((b & !c.target[i]) | (w & c.target[i]));
+        let mut remaining = 0;
+        for plane in &mut c.count {
+            let old = plane[i];
+            plane[i] = old ^ borrow;
+            borrow &= !old;
+            remaining |= plane[i];
+        }
+        pending += remaining.count_ones();
+    }
+    c.pending_pixels = pending;
+}

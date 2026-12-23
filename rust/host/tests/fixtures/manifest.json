@@ -1615,5 +1615,127 @@
     "scenarios": [
       []
     ]
+  },
+  {
+    "name": "gray_plan_rust",
+    "fixture": "gray_plan_rust.c",
+    "modules": [],
+    "fakes": [],
+    "optimize": "-O2",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "fast_display_grayscale",
+    "fixture": "fast_display_grayscale.c",
+    "modules": [
+      "fast_display.c",
+      "gray_doses.c",
+      "gray_plan.c",
+      "gray_plan_parallel.c",
+      "drive_counters.c"
+    ],
+    "fakes": [
+      "host_panel.c"
+    ],
+    "optimize": "-O2",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "gray_adaptive_backend",
+    "fixture": "gray_adaptive_backend.c",
+    "modules": [
+      "fast_display.c",
+      "gray_doses.c",
+      "gray_plan.c",
+      "gray_plan_parallel.c",
+      "drive_counters.c"
+    ],
+    "fakes": [
+      "host_panel.c"
+    ],
+    "optimize": "-O2",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "gray_parallel_rust",
+    "fixture": "gray_parallel_rust.c",
+    "modules": [
+      "gray_plan.c",
+      "gray_plan_parallel.c"
+    ],
+    "fakes": [],
+    "optimize": "-O2",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "gray_recovery_rust",
+    "fixture": "gray_recovery_rust.c",
+    "modules": [],
+    "fakes": [],
+    "optimize": "-O2",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "game_audio_rust",
+    "fixture": "game_audio_rust.c",
+    "modules": [
+      "game_audio_sdk.c",
+      "game_audio_i2s_pm.c"
+    ],
+    "fakes": [
+      "fake_audio_hw.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "defaults"
+      ],
+      [
+        "configured"
+      ],
+      [
+        "rejected"
+      ],
+      [
+        "no_switches"
+      ],
+      [
+        "bus_ownership"
+      ],
+      [
+        "playback_regs"
+      ],
+      [
+        "output_ready"
+      ],
+      [
+        "rates"
+      ],
+      [
+        "submit"
+      ]
+    ]
   }
 ]

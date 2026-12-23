@@ -35,18 +35,14 @@ uint8_t input_buttons(void)
     return result;
 }
 
-typedef struct { bool raw, stable, handled; int64_t changed, pressed; } button_state_t;
-static button_state_t board_buttons[2];
-typedef struct { uint8_t raw, stable; int64_t changed; bool fault; } pad_state_t;
-static pad_state_t pad;
-/* Below the 10 ms sample step so tick jitter cannot push confirmation to the second sample. */
-enum { PAD_DEBOUNCE_US = 8000 };
 static _Atomic bool gameplay;
-static bool chord, chord_reported;
-static int64_t chord_started;
+extern void inkboy_input_reset_sampling(void);
+extern bool inkboy_input_button_raw(unsigned index);
+extern void inkboy_input_handled(void);
+extern bool inkboy_input_quiet(void);
+extern bool inkboy_input_sampling_needed(void);
 static unsigned events[32];
 static _Atomic unsigned event_read, event_write;
-static _Atomic bool board_quiet;
 static SemaphoreHandle_t waiter;
 
 void input_notify(void) { if (waiter) xSemaphoreGive(waiter); }
@@ -59,7 +55,7 @@ void input_wait(int64_t deadline)
     (void)xSemaphoreTake(waiter, deadline == INT64_MAX || ms >= 86400000 ? portMAX_DELAY : pdMS_TO_TICKS(ms));
 }
 
-static void enqueue(unsigned event)
+void inkboy_input_enqueue(unsigned event)
 {
     unsigned write = atomic_load(&event_write), read = atomic_load(&event_read);
     if (write - read < 32) { events[write % 32] = event;
@@ -88,84 +84,18 @@ void input_clear_events(void) { while (input_hardware_event()) {} }
 void input_discard_menu_events(void)
 {
     atomic_store(&event_read, atomic_load(&event_write));
-    for (unsigned i = 0; i < 2; ++i) board_buttons[i].handled = true;
+    inkboy_input_handled();
 }
 
-/* True while a debounce, the 0.7 s hold, the 2 s chord or a simulated press still needs 10 ms samples. */
-static bool sampling_needed(void)
-{
-    if (pad.raw != pad.stable || (pad.fault && read_pin(WIRED_PAD_INT) == 0)) return true;
-    for (unsigned i = 0; i < 2; ++i) {
-        const button_state_t *b = &board_buttons[i];
-        if (b->raw != b->stable || (b->stable && !b->handled)) return true;
-    }
-    if (board_buttons[0].raw && board_buttons[1].raw && !chord_reported) return true;
-    return false;
-}
+bool inkboy_input_button_down(unsigned index) { return read_pin(index ? WS154_BTN_PWR : WS154_BTN_BOOT) == 0; }
+bool inkboy_input_wired_int_low(void) { return read_pin(WIRED_PAD_INT) == 0; }
+bool inkboy_input_gameplay(void) { return atomic_load(&gameplay); }
+void inkboy_input_log_wired_failure(void) { ESP_LOGW(TAG, "PLAYER_WIRED,read,failed"); }
 
 bool input_board_idle(void)
 {
-    return atomic_load(&board_quiet) && !atomic_load(&gameplay) &&
+    return inkboy_input_quiet() && !atomic_load(&gameplay) &&
            atomic_load(&event_read) == atomic_load(&event_write);
-}
-
-/* A failed read releases the pad. INT stuck low is polled; INT high (unplugged) is armed so its next fall retries. */
-static void sample_pad(int64_t now)
-{
-    if (!wired_pad_active()) return;
-    uint8_t raw;
-    if (wired_pad_read(&raw)) {
-        if (pad.fault) return;
-        ESP_LOGW(TAG, "PLAYER_WIRED,read,failed");
-        pad.fault = true;
-        pad.raw = pad.stable = 0;
-        wired_pad_publish(0);
-        input_notify();
-        return;
-    }
-    pad.fault = false;
-    if (raw != pad.raw) { pad.raw = raw; pad.changed = now; }
-    if (now - pad.changed >= PAD_DEBOUNCE_US && pad.stable != raw) {
-        pad.stable = raw;
-        wired_pad_publish(raw);
-        input_notify();
-    }
-}
-
-void input_sample_hardware(void)
-{
-    int64_t now = esp_timer_get_time();
-    sample_pad(now);
-    bool down[2] = {read_pin(WS154_BTN_BOOT) == 0, read_pin(WS154_BTN_PWR) == 0};
-    if (down[0] && down[1]) {
-        if (!chord) {
-            if (atomic_load(&gameplay)) enqueue(INPUT_BACK);
-            chord=true;chord_reported=false;
-        }
-        if (!chord_started) chord_started=now;
-        if (!chord_reported && now-chord_started>=2000000) {
-            enqueue(INPUT_PC);chord_reported=true;
-        }
-    } else chord_started=0;
-    for (unsigned i = 0; i < 2; ++i) {
-        button_state_t *b = &board_buttons[i];
-        bool raw = down[i];
-        if (raw != b->raw) { b->raw = raw; b->changed = now; }
-        if (now - b->changed >= 30000 && b->stable != raw) {
-            b->stable = raw;
-            if (raw) { b->pressed = now; b->handled = chord; }
-            else if (!b->handled) { enqueue(i ? INPUT_NEXT : INPUT_SELECT); b->handled = true; }
-        }
-        if (chord) b->handled = true;
-        if (!b->stable || b->handled) continue;
-        if (atomic_load(&gameplay)) {
-            enqueue(i ? INPUT_NEXT : INPUT_SELECT); b->handled = true;
-        } else if (now - b->pressed >= 700000) {
-            enqueue(i ? INPUT_BACK : INPUT_PREVIOUS); b->handled = true;
-        }
-    }
-    if (!down[0] && !down[1] && !board_buttons[0].stable && !board_buttons[1].stable) chord = false;
-    atomic_store(&board_quiet, !down[0] && !down[1] && !pad.stable && !sampling_needed());
 }
 
 static TaskHandle_t watch_task;
@@ -189,7 +119,7 @@ static void arm(bool on)
     for (unsigned i = 0; i < 2; ++i) {
         const gpio_num_t pin = i ? WS154_BTN_PWR : WS154_BTN_BOOT;
         if (!on) { gpio_intr_disable(pin); continue; }
-        gpio_set_intr_type(pin, board_buttons[i].raw ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL);
+        gpio_set_intr_type(pin, inkboy_input_button_raw(i) ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL);
         gpio_intr_enable(pin);
     }
     if (!on || !wired_pad_active()) { gpio_intr_disable(WIRED_PAD_INT); return; }
@@ -241,7 +171,7 @@ static void watch_buttons(void *unused)
     for (bool woken = false;;) {
         input_sample_hardware();
         if (woken) { input_notify(); woken = false; }
-        if (!atomic_load(&interrupts) || sampling_needed()) { vTaskDelay(pdMS_TO_TICKS(10)); continue; }
+        if (!atomic_load(&interrupts) || inkboy_input_sampling_needed()) { vTaskDelay(pdMS_TO_TICKS(10)); continue; }
         arm(true);
         (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         arm(false);
@@ -255,15 +185,10 @@ esp_err_t input_start_hardware_watch(void)
         .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
     esp_err_t error = gpio_config(&buttons);
     if (error) return error;
-    pad = (pad_state_t){0};
-    for (unsigned i = 0; i < 2; ++i) {
-        bool down = read_pin(i ? WS154_BTN_PWR : WS154_BTN_BOOT) == 0;
-        board_buttons[i] = (button_state_t){.raw = down, .stable = down, .handled = true};
-    }
+    inkboy_input_reset_sampling();
 #ifdef INKBOY_DIAGNOSTICS
     diagnostics_start();
 #endif
-    atomic_store(&board_quiet, !board_buttons[0].raw && !board_buttons[1].raw);
     if (!waiter && !(waiter = xSemaphoreCreateBinary())) return ESP_ERR_NO_MEM;
     /* The panel driver tolerates an installed service and then never uninstalls it. */
     esp_err_t isr = gpio_install_isr_service(0);

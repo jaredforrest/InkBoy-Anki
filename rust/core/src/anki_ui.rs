@@ -21,13 +21,8 @@ const JOURNAL: &CStr = c"/sdcard/inkboy/reviews.log";
 const FONTS: &CStr = c"/sdcard/inkboy/fonts";
 const NONE: u32 = u32::MAX;
 const MAX_DECKS: usize = 128;
+use crate::anki_audio::Audio;
 use crate::local_config::LocalConfig;
-#[repr(C)]
-struct Audio {
-    file: *mut c_void,
-    next: i64,
-    draining: bool,
-}
 unsafe extern "C" {
     fn inkboy_anki_prepare_hardware(config: *const LocalConfig);
     fn inkboy_anki_restore_hardware();
