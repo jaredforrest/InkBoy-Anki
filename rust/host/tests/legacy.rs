@@ -20,6 +20,7 @@ case!(game_session_loading);
 case!(game_session_recovery);
 case!(game_session_slots);
 case!(game_session_timing);
+case!(game_storage);
 case!(gray_adaptive_ui);
 case!(gray_profile);
 case!(gray_settings_ui);

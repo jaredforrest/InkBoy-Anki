@@ -1599,5 +1599,21 @@
         "usb"
       ]
     ]
+  },
+  {
+    "name": "game_storage",
+    "fixture": "game_storage.c",
+    "modules": [],
+    "fakes": [],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/storage/rom_file.c",
+      "components/esp32-gameboy/src/storage/save_file.c",
+      "components/esp32-gameboy/src/storage/state_file.c"
+    ],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
   }
 ]

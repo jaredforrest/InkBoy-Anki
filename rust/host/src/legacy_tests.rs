@@ -175,7 +175,11 @@ fn execute(case: &Case, fixtures: &Path, wake_early: Option<u16>) -> Result<()> 
         module.join("game_audio"),
         module.join("ws154_power"),
     ];
-    let mut rust = false;
+    let input_mapping = modules.contains(&"input.c");
+    let game_checkpoints =
+        source.contains("#include \"game_session.c\"") || modules.contains(&"game_session.c");
+    let game_storage = case.name == "game_storage";
+    let mut rust = input_mapping || game_storage;
     let mut menu = false;
     let mut screen_draw = false;
     let mut video_ui = false;
@@ -219,6 +223,9 @@ fn execute(case: &Case, fixtures: &Path, wake_early: Option<u16>) -> Result<()> 
             video_ui,
             gray_ui,
             game_video,
+            input_mapping,
+            game_checkpoints,
+            game_storage,
         )?);
     }
     for fake in default_fakes
@@ -292,7 +299,9 @@ pub fn execute_named(name: &str, wake_early: Option<u16>) -> Result<()> {
 
 /// Compile the host variant of the production FFI archive.
 pub fn host_archive(root: &Path) -> Result<PathBuf> {
-    host_archive_with_menu(root, false, false, false, false, false, false)
+    host_archive_with_menu(
+        root, false, false, false, false, false, false, false, false, false,
+    )
 }
 
 fn host_archive_with_menu(
@@ -303,6 +312,9 @@ fn host_archive_with_menu(
     video_ui: bool,
     gray_ui: bool,
     game_video: bool,
+    input_mapping: bool,
+    game_checkpoints: bool,
+    game_storage: bool,
 ) -> Result<PathBuf> {
     let mut features = vec!["app"];
     if menu {
@@ -322,6 +334,15 @@ fn host_archive_with_menu(
     }
     if game_video {
         features.push("game-video");
+    }
+    if input_mapping {
+        features.push("input-mapping");
+    }
+    if game_checkpoints {
+        features.push("game-checkpoints");
+    }
+    if game_storage {
+        features.push("game-storage");
     }
     let target = root.join(format!("target/host-ffi-{}", features.join("-")));
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());

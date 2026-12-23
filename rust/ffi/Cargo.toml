@@ -24,3 +24,9 @@ video-ui = ["inkboy-core/video-ui"]
 gray-ui = ["inkboy-core/gray-ui"]
 
 game-video = ["inkboy-core/game-video"]
+
+input-mapping = ["inkboy-core/input-mapping"]
+
+game-checkpoints = ["inkboy-core/game-checkpoints"]
+
+game-storage = ["inkboy-core/game-storage"]

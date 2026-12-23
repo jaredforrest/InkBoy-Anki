@@ -491,50 +491,60 @@ unsigned game_session_play(void)
 
 /* Checkpoints are copied only while the emulator is paused. SD I/O never holds
  * core_lock. A failed write keeps the live state dirty for a later retry. */
-static bool save_checkpoint(void)
+/* The real-time worker owns emulator locks and PSRAM. Rust owns the menu
+ * policy and the decision to clear or preserve the dirty checkpoint. */
+bool inkboy_game_state_dirty(void) { return state_dirty; }
+void inkboy_game_mark_dirty(bool dirty) { state_dirty = dirty; }
+bool inkboy_game_persist(void) { return persist(); }
+
+esp_err_t inkboy_game_write_state(unsigned slot)
 {
-    if (!game_ready || !state_dirty) return true;
     size_t size = gb_emulator_state_size();
     uint8_t *data = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!data) return false;
+    if (!data) return ESP_ERR_NO_MEM;
     xSemaphoreTake(core_lock, portMAX_DELAY);
     bool copied = gb_emulator_state_copy(data, size);
     xSemaphoreGive(core_lock);
-    esp_err_t error = copied ? game_storage_save_state(&current_game, current_rom_crc,
-        current_rom_size, data, size) : ESP_FAIL;
+    esp_err_t error = ESP_FAIL;
+    if (copied) {
+        error = slot ? game_storage_save_slot(&current_game, slot, current_rom_crc, current_rom_size, data, size)
+                     : game_storage_save_state(&current_game, current_rom_crc, current_rom_size, data, size);
+    }
     heap_caps_free(data);
-    if (error) { ESP_LOGE(TAG, "STATE_SAVE_FAILED,error,%d", error); return false; }
-    state_dirty = false;
-    ESP_LOGI(TAG, "STATE_SAVED,game,%s,bytes,%zu", current_game.name, size);
-    return true;
+    if (!error) {
+        if (slot) ESP_LOGI(TAG, "SLOT_SAVED,slot,%u,bytes,%zu", slot, size);
+        else ESP_LOGI(TAG, "STATE_SAVED,game,%s,bytes,%zu", current_game.name, size);
+    } else if (!slot) {
+        ESP_LOGE(TAG, "STATE_SAVE_FAILED,error,%d", error);
+    }
+    return error;
 }
 
-bool game_session_load_checkpoint(void)
+esp_err_t inkboy_game_read_state(unsigned slot)
 {
-    /* A queued battery-RAM snapshot must finish before state restore changes
-     * the emulator or a later game/storage operation reuses its identity. */
-    if (!persist()) {
-        menu_notice("SAVE ERROR", "PROGRESS IS STILL IN MEMORY", "CHECK CARD / RETRY FROM HOME");
-        return false;
-    }
     size_t size = gb_emulator_state_size();
     uint8_t *data = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    esp_err_t error = data ? game_storage_load_state(&current_game, current_rom_crc,
-        current_rom_size, data, size) : ESP_ERR_NO_MEM;
+    esp_err_t error = ESP_ERR_NO_MEM;
+    if (data) {
+        error = slot ? game_storage_load_slot(&current_game, slot, current_rom_crc, current_rom_size, data, size)
+                     : game_storage_load_state(&current_game, current_rom_crc, current_rom_size, data, size);
+    }
     if (!error) {
         xSemaphoreTake(core_lock, portMAX_DELAY);
         if (!gb_emulator_state_load(data, size)) error = ESP_ERR_INVALID_STATE;
+        else if (slot && save_size) {
+            /* A manually restored cartridge RAM must replace the battery file. */
+            if (gb_emulator_save_copy(save_worker_buffer, save_worker_size)) save_worker_pending = true;
+            else error = ESP_FAIL;
+        }
         xSemaphoreGive(core_lock);
     }
     heap_caps_free(data);
-    if (error) {
-        menu_notice("LOAD ERROR", error == ESP_ERR_NOT_FOUND ? "NO SAVED STATE FOR THIS GAME" :
-               "SAVED STATE COULD NOT BE LOADED", "CURRENT GAME KEPT");
-        return false;
+    if (!error) {
+        if (slot) ESP_LOGI(TAG, "SLOT_LOADED,slot,%u,bytes,%zu", slot, size);
+        else ESP_LOGI(TAG, "STATE_LOADED,game,%s,bytes,%zu", current_game.name, size);
     }
-    state_dirty = false;
-    ESP_LOGI(TAG, "STATE_LOADED,game,%s,bytes,%zu", current_game.name, size);
-    return true;
+    return error;
 }
 
 esp_err_t game_session_slot_exists(unsigned slot, bool *exists)
@@ -544,79 +554,6 @@ esp_err_t game_session_slot_exists(unsigned slot, bool *exists)
     if (!game_ready) return ESP_ERR_INVALID_STATE;
     return game_storage_has_slot(&current_game, slot, current_rom_crc, current_rom_size,
                                  gb_emulator_state_size(), exists);
-}
-
-bool game_session_has_slot(unsigned slot)
-{
-    bool exists = false;
-    return game_session_slot_exists(slot, &exists) == ESP_OK && exists;
-}
-
-bool game_session_save_slot(unsigned slot)
-{
-    if (!game_ready || slot < 1 || slot > GAME_SESSION_SLOT_COUNT) return false;
-    if (!persist()) {
-        menu_notice("SAVE ERROR", "PROGRESS IS STILL IN MEMORY", "CHECK CARD / RETRY");
-        return false;
-    }
-    size_t size = gb_emulator_state_size();
-    uint8_t *data = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    bool copied = false;
-    if (data) {
-        xSemaphoreTake(core_lock, portMAX_DELAY);
-        copied = gb_emulator_state_copy(data, size);
-        xSemaphoreGive(core_lock);
-    }
-    esp_err_t error = copied ? game_storage_save_slot(&current_game, slot, current_rom_crc,
-                                                       current_rom_size, data, size) : ESP_FAIL;
-    heap_caps_free(data);
-    if (error) {
-        menu_notice("SAVE ERROR", "SLOT COULD NOT BE SAVED", "CHECK CARD / RETRY");
-        return false;
-    }
-    ESP_LOGI(TAG, "SLOT_SAVED,slot,%u,bytes,%zu", slot, size);
-    /* The independent automatic checkpoint remains dirty as before. */
-    return true;
-}
-
-bool game_session_load_slot(unsigned slot)
-{
-    if (!game_ready || slot < 1 || slot > GAME_SESSION_SLOT_COUNT) return false;
-    if (!persist()) {
-        menu_notice("SAVE ERROR", "PROGRESS IS STILL IN MEMORY", "CHECK CARD / RETRY FROM HOME");
-        return false;
-    }
-    size_t size = gb_emulator_state_size();
-    uint8_t *data = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    esp_err_t error = data ? game_storage_load_slot(&current_game, slot, current_rom_crc,
-                                                     current_rom_size, data, size) : ESP_ERR_NO_MEM;
-    if (!error) {
-        xSemaphoreTake(core_lock, portMAX_DELAY);
-        if (!gb_emulator_state_load(data, size)) error = ESP_ERR_INVALID_STATE;
-        else if (save_size) {
-            /* The restored cartridge RAM must replace the battery file even
-             * for clock-only cartridges which may not set the core dirty bit. */
-            if (gb_emulator_save_copy(save_worker_buffer, save_worker_size)) save_worker_pending = true;
-            else error = ESP_FAIL;
-        }
-        xSemaphoreGive(core_lock);
-    }
-    heap_caps_free(data);
-    if (error) {
-        menu_notice("LOAD ERROR", error == ESP_ERR_NOT_FOUND ? "SLOT IS EMPTY" :
-                    "SAVED STATE COULD NOT BE LOADED", "CURRENT GAME KEPT");
-        return false;
-    }
-    state_dirty = true;
-    ESP_LOGI(TAG, "SLOT_LOADED,slot,%u,bytes,%zu", slot, size);
-    return true;
-}
-
-bool game_session_ensure_saved(void)
-{
-    if (!game_ready || (persist() && save_checkpoint())) return true;
-    menu_notice("SAVE ERROR", "PROGRESS IS STILL IN MEMORY", "CHECK CARD / CHOOSE AGAIN TO RETRY");
-    return false;
 }
 
 /* A preflighted ROM is not a playable selection until the user chooses
@@ -665,31 +602,10 @@ void game_session_resume_after_anki(void)
     }
 }
 
-static bool load_game(const game_entry_t *entry)
+bool inkboy_game_install(const game_entry_t *entry, uint8_t *rom, size_t rom_size,
+                         uint8_t *candidate_save, size_t candidate_size,
+                         uint8_t *candidate_snapshot, bool have_save, size_t loaded_size)
 {
-    if (!game_session_ensure_saved()) return false;
-    uint8_t *rom = NULL, *candidate_save = NULL, *candidate_snapshot = NULL;
-    size_t rom_size = 0;
-    esp_err_t error = game_storage_read(entry, &rom, &rom_size);
-    if (error) {
-        menu_notice("ROM ERROR", error == ESP_ERR_NOT_SUPPORTED ? "UNSUPPORTED OR INVALID CARTRIDGE" : "CANNOT READ ROM FROM CARD", "DMG / DUAL MODE UP TO 2 MB");
-        return false;
-    }
-    size_t candidate_size = gb_emulator_rom_save_size(rom, rom_size);
-    bool have_save = false;
-    size_t loaded_size = 0;
-    if (candidate_size) {
-        candidate_save = heap_caps_malloc(candidate_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        candidate_snapshot = heap_caps_malloc(candidate_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        error = candidate_save && candidate_snapshot ?
-            game_storage_load_save(entry, rom, rom_size, candidate_save, candidate_size, &loaded_size) : ESP_ERR_NO_MEM;
-        have_save = error == ESP_OK;
-        if (error && error != ESP_ERR_NOT_FOUND) {
-            heap_caps_free(candidate_save); heap_caps_free(candidate_snapshot); heap_caps_free(rom);
-            menu_notice("SAVE ERROR", "EXISTING SAVE IS UNREADABLE", "SAVE FILE WAS NOT OVERWRITTEN");
-            return false;
-        }
-    }
     /* ROM/save preflight finished with the previous paused game still intact. */
     xSemaphoreTake(core_lock, portMAX_DELAY);
     bool ok = gb_emulator_init(rom, rom_size);
@@ -707,10 +623,13 @@ static bool load_game(const game_entry_t *entry)
     game_video_t game_video;
     (void)game_video_load(entry, &game_video);
     display_config_set_game_video(&game_video);
-    if (!ok) { menu_notice("ROM ERROR", "CARTRIDGE COULD NOT START", "CHOOSE ANOTHER GAME"); return false; }
+    if (!ok) return false;
     ESP_LOGI(TAG, "PLAYER_READY,game,%s,rom_bytes,%zu,save_bytes,%zu", entry->name, rom_size, save_size);
     return true;
 }
+
+extern bool inkboy_game_load(const game_entry_t *entry);
+static bool load_game(const game_entry_t *entry) { return inkboy_game_load(entry); }
 
 /* How to begin the loaded game. False when the player backs out of it. */
 extern bool inkboy_choose_game_start(const char *name, bool error, bool resumable, bool slots_present);
@@ -735,12 +654,6 @@ extern bool inkboy_select_game(game_entry_t *games, const char *current,
 bool game_session_select(void)
 {
     return inkboy_select_game(games, current_game.name, load_game, choose_start, cancel_game_selection);
-}
-
-void game_session_save_state(void)
-{
-    state_dirty = true;
-    if (game_session_ensure_saved()) menu_notice("GAME SAVED", "CHECKPOINT SAVED TO SD CARD", current_game.name);
 }
 
 bool game_session_ready(void) { return game_ready; }

@@ -280,17 +280,7 @@ esp_err_t input_start_hardware_watch(void)
 bool input_connected(void) { return controller_connected(); }
 uint32_t input_report_count(void) { return controller_reports(); }
 
-bool input_wait_controller(void)
-{
-    if (controller_connected()) return true;
-    controller_wake();
-    const bool usb = controller_transport() == CONTROLLER_USB;
-    if (!screen_message("ON / CONNECT", usb ? "PLUG IN THE USB CONTROLLER" : "TURN ON ESP32 GAMEPAD",
-                        usb ? "CONNECTING OVER USB" : "CONNECTING AUTOMATICALLY", "HOLD PWR TO RETURN")) return false;
-    while (!controller_connected()) { if ((input_hardware_event() >= INPUT_BACK)) return false;
-        (void)screen_service(); vTaskDelay(pdMS_TO_TICKS(20)); }
-    return true;
-}
+void inkboy_input_delay(unsigned ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 
 void input_wait_release(void)
 {
@@ -299,18 +289,10 @@ void input_wait_release(void)
     input_clear_events();
 }
 
-bool input_mapping_valid(void)
-{
-    uint8_t used = 0;
-    for (unsigned i=0;i<8;++i) {
-        uint8_t b = mapping[i];
-        if (!b || (b & (b-1)) || (used & b)) return false;
-        used |= b;
-    }
-    return used == 255;
-}
+extern bool inkboy_mapping_valid(const uint8_t mapping[8]);
+bool input_mapping_valid(void) { return inkboy_mapping_valid(mapping); }
 
-static bool mapping_release(void)
+bool inkboy_input_mapping_release(void)
 {
     while (controller_raw() || read_pin(WS154_BTN_BOOT) == 0 || read_pin(WS154_BTN_PWR) == 0) {
         if (!controller_connected() || (input_hardware_event() >= INPUT_BACK)) return false;
@@ -320,38 +302,16 @@ static bool mapping_release(void)
     return true;
 }
 
-bool input_calibrate(void)
+void inkboy_input_log_wait(unsigned step, const char *name) { ESP_LOGI(TAG, "MAP_WAIT,step,%u,control,%s", step, name); }
+void inkboy_input_log_button(const char *name, uint8_t raw) { ESP_LOGI(TAG, "MAP_BUTTON,control,%s,raw,%02x", name, raw); }
+
+bool inkboy_input_commit_mapping(const uint8_t candidate[8])
 {
-    static const char *names[] = {"PRESS UP", "PRESS DOWN", "PRESS LEFT", "PRESS RIGHT",
-                                  "PRESS A", "PRESS B", "PRESS START", "PRESS SELECT"};
-    static const uint8_t order[] = {6,7,5,4,0,1,3,2};
-    uint8_t used = 0;
-    uint8_t candidate[8] = {0};
-    for (unsigned step=0;step<8;++step) {
-        if (!input_wait_controller()) return false;
-        if (!mapping_release()) return false;
-        if (!screen_prompt(names[step], "PRESS ONE CONTROLLER BUTTON")) return false;
-        ESP_LOGI(TAG, "MAP_WAIT,step,%u,control,%s", step, names[step]);
-        for (;;) {
-            if (!controller_connected() || (input_hardware_event() >= INPUT_BACK)) return false;
-            if (screen_service() < 0) return false;
-            uint8_t raw = controller_raw();
-            if (raw && !(raw & (raw-1)) && !(raw & used)) {
-                candidate[order[step]] = raw;
-                used |= raw;
-                ESP_LOGI(TAG, "MAP_BUTTON,control,%s,raw,%02x", names[step], raw);
-                if (!mapping_release()) return false;
-                break;
-            }
-            vTaskDelay(pdMS_TO_TICKS(20));
-        }
-    }
-    esp_err_t error = nvs_set_blob(settings, "buttons", candidate, sizeof(candidate));
+    esp_err_t error = nvs_set_blob(settings, "buttons", candidate, sizeof(mapping));
     if (!error) error = nvs_commit(settings);
     if (error) {
         (void)nvs_set_blob(settings, "buttons", mapping, sizeof(mapping));
         (void)nvs_commit(settings);
-        screen_message("SETUP ERROR", "CANNOT SAVE BUTTON MAPPING", "PREVIOUS MAPPING KEPT", "");
         return false;
     }
     memcpy(mapping, candidate, sizeof(mapping));

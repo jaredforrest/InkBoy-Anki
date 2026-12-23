@@ -19,3 +19,9 @@ video-ui = []
 gray-ui = []
 
 game-video = []
+
+input-mapping = []
+
+game-checkpoints = []
+
+game-storage = []

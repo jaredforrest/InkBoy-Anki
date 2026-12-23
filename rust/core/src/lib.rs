@@ -59,3 +59,18 @@ pub mod local_config;
 
 #[cfg(feature = "app")]
 pub mod game_selection;
+
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "game-storage")))]
+pub mod game_storage;
+
+#[cfg(all(
+    feature = "app",
+    any(target_arch = "xtensa", feature = "input-mapping")
+))]
+pub mod input_mapping;
+
+#[cfg(all(
+    feature = "app",
+    any(target_arch = "xtensa", feature = "game-checkpoints")
+))]
+pub mod game_checkpoints;

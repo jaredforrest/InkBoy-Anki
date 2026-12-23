@@ -153,8 +153,11 @@ use disposable collections and an official local Anki sync server. Run the
 existing InkBoy tests from the root with `sh tools/run_tests.sh`. For standalone
 tests, set `INKBOY_FONT_DIR` to a prepared font directory and run
 `sh standalone/run_host_tests.sh`. The script builds and runs the Rust
-renderer and journal tests, then calls the independent Anki compatibility
-oracle using a Python environment with the official Anki package installed.
+renderer and journal tests, checks scheduling against synthetic reference
+values captured from official Anki 26.11, and runs the review protocol against the official sync server. Set
+`ANKI_SYNC_SERVER` to a standalone server executable, or set `PYTHON` to the
+interpreter with the official Anki package installed. The standalone reviewer
+tests and their runner are written in Rust.
 
 Physical measurements on a Waveshare V2 with the original integrated build
 showed 59.7 emulated fps before and after Anki, and approximately 29 display
