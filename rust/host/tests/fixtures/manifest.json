@@ -1,0 +1,1603 @@
+[
+  {
+    "name": "anki_review_controls",
+    "fixture": "anki_review_controls.c",
+    "modules": [
+      "anki_review_controls.c"
+    ],
+    "fakes": [],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "controller",
+    "fixture": "controller.c",
+    "modules": [
+      "controller.c"
+    ],
+    "fakes": [
+      "fake_ble_gamepad.c",
+      "fake_usb_gamepad.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "manual_toggle"
+      ],
+      [
+        "boot_console"
+      ],
+      [
+        "saved_ble"
+      ],
+      [
+        "saved_usb"
+      ],
+      [
+        "range"
+      ],
+      [
+        "fallback"
+      ],
+      [
+        "ble_to_usb"
+      ],
+      [
+        "usb_to_ble"
+      ],
+      [
+        "stop_timeout"
+      ],
+      [
+        "start_failure"
+      ],
+      [
+        "save_failure"
+      ],
+      [
+        "console"
+      ],
+      [
+        "reports"
+      ]
+    ]
+  },
+  {
+    "name": "display_preset",
+    "fixture": "display_preset.c",
+    "modules": [
+      "gray_profile_store.c",
+      "display_preset.c"
+    ],
+    "fakes": [],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "defaults"
+      ],
+      [
+        "fresh"
+      ],
+      [
+        "persist"
+      ],
+      [
+        "immutable"
+      ],
+      [
+        "damaged"
+      ],
+      [
+        "labels"
+      ],
+      [
+        "update"
+      ],
+      [
+        "previous"
+      ],
+      [
+        "failures"
+      ],
+      [
+        "names"
+      ]
+    ]
+  },
+  {
+    "name": "display_preset_2",
+    "fixture": "display_preset_2.c",
+    "modules": [
+      "gray_profile_store.c",
+      "display_preset.c"
+    ],
+    "fakes": [],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "defaults"
+      ],
+      [
+        "fresh"
+      ],
+      [
+        "persist"
+      ],
+      [
+        "immutable"
+      ],
+      [
+        "damaged"
+      ],
+      [
+        "labels"
+      ],
+      [
+        "update"
+      ],
+      [
+        "previous"
+      ],
+      [
+        "failures"
+      ],
+      [
+        "names"
+      ]
+    ]
+  },
+  {
+    "name": "fast_display_dithered",
+    "fixture": "fast_display_dithered.c",
+    "modules": [
+      "game_view.c",
+      "gray_plan.c",
+      "gray_plan_parallel.c",
+      "drive_counters.c",
+      "screen_draw.c",
+      "screen.c",
+      "display_config.c",
+      "orientation.c"
+    ],
+    "fakes": [
+      "host_panel.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "arguments"
+      ],
+      [
+        "budgets"
+      ],
+      [
+        "endings"
+      ],
+      [
+        "modes"
+      ]
+    ]
+  },
+  {
+    "name": "game_session_autosave",
+    "fixture": "game_session_autosave.c",
+    "modules": [
+      "fast_display.c",
+      "game_view.c",
+      "gray_plan.c",
+      "gray_plan_parallel.c",
+      "drive_counters.c",
+      "screen_draw.c",
+      "screen.c",
+      "display_config.c",
+      "latest_frame.c",
+      "orientation.c"
+    ],
+    "fakes": [
+      "host_panel.c",
+      "fake_input.c",
+      "fake_menu.c",
+      "fake_game_audio.c",
+      "fake_gb_emulator.c",
+      "fake_game_storage.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/gb_core/gb_video.c"
+    ],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "game_session_checkpoints",
+    "fixture": "game_session_checkpoints.c",
+    "modules": [
+      "fast_display.c",
+      "game_view.c",
+      "gray_plan.c",
+      "gray_plan_parallel.c",
+      "drive_counters.c",
+      "screen_draw.c",
+      "screen.c",
+      "display_config.c",
+      "latest_frame.c",
+      "orientation.c"
+    ],
+    "fakes": [
+      "host_panel.c",
+      "fake_input.c",
+      "fake_menu.c",
+      "fake_game_audio.c",
+      "fake_gb_emulator.c",
+      "fake_game_storage.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/gb_core/gb_video.c"
+    ],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "game_session_loading",
+    "fixture": "game_session_loading.c",
+    "modules": [
+      "fast_display.c",
+      "game_view.c",
+      "gray_plan.c",
+      "gray_plan_parallel.c",
+      "drive_counters.c",
+      "screen_draw.c",
+      "screen.c",
+      "display_config.c",
+      "latest_frame.c",
+      "orientation.c"
+    ],
+    "fakes": [
+      "host_panel.c",
+      "fake_input.c",
+      "fake_menu.c",
+      "fake_game_audio.c",
+      "fake_gb_emulator.c",
+      "fake_game_storage.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/gb_core/gb_video.c"
+    ],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "0"
+      ],
+      [
+        "1"
+      ],
+      [
+        "2"
+      ],
+      [
+        "3"
+      ],
+      [
+        "4"
+      ],
+      [
+        "5"
+      ],
+      [
+        "6"
+      ]
+    ]
+  },
+  {
+    "name": "game_session_recovery",
+    "fixture": "game_session_recovery.c",
+    "modules": [
+      "fast_display.c",
+      "game_view.c",
+      "gray_plan.c",
+      "gray_plan_parallel.c",
+      "drive_counters.c",
+      "screen_draw.c",
+      "screen.c",
+      "display_config.c",
+      "latest_frame.c",
+      "orientation.c"
+    ],
+    "fakes": [
+      "host_panel.c",
+      "fake_input.c",
+      "fake_menu.c",
+      "fake_game_audio.c",
+      "fake_gb_emulator.c",
+      "fake_game_storage.c"
+    ],
+    "optimize": "-O2",
+    "extra_sources": [
+      "components/esp32-gameboy/src/gb_core/gb_video.c"
+    ],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "game_session_slots",
+    "fixture": "game_session_slots.c",
+    "modules": [
+      "fast_display.c",
+      "game_view.c",
+      "gray_plan.c",
+      "gray_plan_parallel.c",
+      "drive_counters.c",
+      "screen_draw.c",
+      "screen.c",
+      "display_config.c",
+      "latest_frame.c",
+      "orientation.c",
+      "save_ui.c"
+    ],
+    "fakes": [
+      "host_panel.c",
+      "fake_input.c",
+      "fake_menu.c",
+      "fake_game_audio.c",
+      "fake_gb_emulator.c",
+      "fake_game_storage.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/gb_core/gb_video.c"
+    ],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "game_session_timing",
+    "fixture": "game_session_timing.c",
+    "modules": [
+      "fast_display.c",
+      "game_view.c",
+      "gray_plan.c",
+      "gray_plan_parallel.c",
+      "drive_counters.c",
+      "screen_draw.c",
+      "screen.c",
+      "display_config.c",
+      "latest_frame.c",
+      "orientation.c"
+    ],
+    "fakes": [
+      "host_panel.c",
+      "fake_input.c",
+      "fake_menu.c",
+      "fake_game_audio.c",
+      "fake_gb_emulator.c",
+      "fake_game_storage.c"
+    ],
+    "optimize": "-O2",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "0",
+        "0",
+        "0",
+        "1"
+      ],
+      [
+        "0",
+        "0",
+        "0",
+        "2"
+      ],
+      [
+        "0",
+        "0",
+        "0",
+        "3"
+      ],
+      [
+        "0",
+        "0",
+        "0",
+        "4"
+      ],
+      [
+        "0",
+        "0",
+        "0",
+        "5"
+      ],
+      [
+        "0",
+        "0",
+        "0",
+        "6"
+      ],
+      [
+        "0",
+        "0",
+        "0",
+        "7"
+      ],
+      [
+        "0",
+        "0",
+        "0",
+        "8"
+      ],
+      [
+        "0",
+        "0",
+        "1",
+        "1"
+      ],
+      [
+        "0",
+        "0",
+        "1",
+        "2"
+      ],
+      [
+        "0",
+        "0",
+        "1",
+        "3"
+      ],
+      [
+        "0",
+        "0",
+        "1",
+        "4"
+      ],
+      [
+        "0",
+        "0",
+        "1",
+        "5"
+      ],
+      [
+        "0",
+        "0",
+        "1",
+        "6"
+      ],
+      [
+        "0",
+        "0",
+        "1",
+        "7"
+      ],
+      [
+        "0",
+        "0",
+        "1",
+        "8"
+      ],
+      [
+        "0",
+        "0",
+        "2",
+        "1"
+      ],
+      [
+        "0",
+        "0",
+        "2",
+        "2"
+      ],
+      [
+        "0",
+        "0",
+        "2",
+        "3"
+      ],
+      [
+        "0",
+        "0",
+        "2",
+        "4"
+      ],
+      [
+        "0",
+        "0",
+        "2",
+        "5"
+      ],
+      [
+        "0",
+        "0",
+        "2",
+        "6"
+      ],
+      [
+        "0",
+        "0",
+        "2",
+        "7"
+      ],
+      [
+        "0",
+        "0",
+        "2",
+        "8"
+      ],
+      [
+        "0",
+        "0",
+        "3",
+        "1"
+      ],
+      [
+        "0",
+        "0",
+        "3",
+        "2"
+      ],
+      [
+        "0",
+        "0",
+        "3",
+        "3"
+      ],
+      [
+        "0",
+        "0",
+        "3",
+        "4"
+      ],
+      [
+        "0",
+        "0",
+        "3",
+        "5"
+      ],
+      [
+        "0",
+        "0",
+        "3",
+        "6"
+      ],
+      [
+        "0",
+        "0",
+        "3",
+        "7"
+      ],
+      [
+        "0",
+        "0",
+        "3",
+        "8"
+      ],
+      [
+        "0",
+        "0",
+        "4",
+        "1"
+      ],
+      [
+        "0",
+        "0",
+        "4",
+        "2"
+      ],
+      [
+        "0",
+        "0",
+        "4",
+        "3"
+      ],
+      [
+        "0",
+        "0",
+        "4",
+        "4"
+      ],
+      [
+        "0",
+        "0",
+        "4",
+        "5"
+      ],
+      [
+        "0",
+        "0",
+        "4",
+        "6"
+      ],
+      [
+        "0",
+        "0",
+        "4",
+        "7"
+      ],
+      [
+        "0",
+        "0",
+        "4",
+        "8"
+      ],
+      [
+        "0",
+        "1",
+        "0",
+        "1"
+      ],
+      [
+        "0",
+        "1",
+        "0",
+        "2"
+      ],
+      [
+        "0",
+        "1",
+        "0",
+        "3"
+      ],
+      [
+        "0",
+        "1",
+        "0",
+        "4"
+      ],
+      [
+        "0",
+        "1",
+        "0",
+        "5"
+      ],
+      [
+        "0",
+        "1",
+        "0",
+        "6"
+      ],
+      [
+        "0",
+        "1",
+        "0",
+        "7"
+      ],
+      [
+        "0",
+        "1",
+        "0",
+        "8"
+      ],
+      [
+        "0",
+        "1",
+        "1",
+        "1"
+      ],
+      [
+        "0",
+        "1",
+        "1",
+        "2"
+      ],
+      [
+        "0",
+        "1",
+        "1",
+        "3"
+      ],
+      [
+        "0",
+        "1",
+        "1",
+        "4"
+      ],
+      [
+        "0",
+        "1",
+        "1",
+        "5"
+      ],
+      [
+        "0",
+        "1",
+        "1",
+        "6"
+      ],
+      [
+        "0",
+        "1",
+        "1",
+        "7"
+      ],
+      [
+        "0",
+        "1",
+        "1",
+        "8"
+      ],
+      [
+        "0",
+        "1",
+        "2",
+        "1"
+      ],
+      [
+        "0",
+        "1",
+        "2",
+        "2"
+      ],
+      [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      [
+        "0",
+        "1",
+        "2",
+        "4"
+      ],
+      [
+        "0",
+        "1",
+        "2",
+        "5"
+      ],
+      [
+        "0",
+        "1",
+        "2",
+        "6"
+      ],
+      [
+        "0",
+        "1",
+        "2",
+        "7"
+      ],
+      [
+        "0",
+        "1",
+        "2",
+        "8"
+      ],
+      [
+        "0",
+        "1",
+        "3",
+        "1"
+      ],
+      [
+        "0",
+        "1",
+        "3",
+        "2"
+      ],
+      [
+        "0",
+        "1",
+        "3",
+        "3"
+      ],
+      [
+        "0",
+        "1",
+        "3",
+        "4"
+      ],
+      [
+        "0",
+        "1",
+        "3",
+        "5"
+      ],
+      [
+        "0",
+        "1",
+        "3",
+        "6"
+      ],
+      [
+        "0",
+        "1",
+        "3",
+        "7"
+      ],
+      [
+        "0",
+        "1",
+        "3",
+        "8"
+      ],
+      [
+        "0",
+        "1",
+        "4",
+        "1"
+      ],
+      [
+        "0",
+        "1",
+        "4",
+        "2"
+      ],
+      [
+        "0",
+        "1",
+        "4",
+        "3"
+      ],
+      [
+        "0",
+        "1",
+        "4",
+        "4"
+      ],
+      [
+        "0",
+        "1",
+        "4",
+        "5"
+      ],
+      [
+        "0",
+        "1",
+        "4",
+        "6"
+      ],
+      [
+        "0",
+        "1",
+        "4",
+        "7"
+      ],
+      [
+        "0",
+        "1",
+        "4",
+        "8"
+      ],
+      [
+        "0",
+        "0",
+        "5",
+        "1"
+      ],
+      [
+        "0",
+        "0",
+        "6",
+        "1"
+      ],
+      [
+        "0",
+        "1",
+        "5",
+        "1"
+      ],
+      [
+        "0",
+        "1",
+        "6",
+        "1"
+      ],
+      [
+        "0",
+        "2",
+        "7",
+        "1"
+      ]
+    ]
+  },
+  {
+    "name": "gray_adaptive_ui",
+    "fixture": "gray_adaptive_ui.c",
+    "modules": [
+      "gray_profile_store.c",
+      "gray_motion.c",
+      "screen_draw.c",
+      "display_config.c",
+      "display_preset.c"
+    ],
+    "fakes": [
+      "fake_menu.c",
+      "fake_screen.c",
+      "fake_input.c",
+      "fake_gray_backend.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/gb_core/gb_video.c"
+    ],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "gray_profile",
+    "fixture": "gray_profile.c",
+    "modules": [
+      "gray_profile_store.c"
+    ],
+    "fakes": [],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "gray_settings_ui",
+    "fixture": "gray_settings_ui.c",
+    "modules": [
+      "gray_profile_store.c",
+      "gray_motion.c",
+      "screen_draw.c",
+      "display_config.c",
+      "display_preset.c"
+    ],
+    "fakes": [
+      "fake_menu.c",
+      "fake_screen.c",
+      "fake_input.c",
+      "fake_gray_backend.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/gb_core/gb_video.c"
+    ],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "load"
+      ],
+      [
+        "dose"
+      ],
+      [
+        "restart"
+      ],
+      [
+        "failure"
+      ],
+      [
+        "controls"
+      ]
+    ]
+  },
+  {
+    "name": "hardware_input",
+    "fixture": "hardware_input.c",
+    "modules": [
+      "input.c",
+      "screen.c",
+      "display_config.c"
+    ],
+    "fakes": [],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "gestures"
+      ],
+      [
+        "console"
+      ],
+      [
+        "console_continuous"
+      ],
+      [
+        "map"
+      ],
+      [
+        "cancel"
+      ],
+      [
+        "failure"
+      ],
+      [
+        "irq_tap"
+      ],
+      [
+        "irq_hold"
+      ],
+      [
+        "irq_chord"
+      ],
+      [
+        "irq_gameplay"
+      ],
+      [
+        "irq_queue"
+      ],
+      [
+        "irq_broken"
+      ]
+    ]
+  },
+  {
+    "name": "input",
+    "fixture": "input.c",
+    "modules": [
+      "input.c",
+      "controller.c"
+    ],
+    "fakes": [
+      "fake_screen.c",
+      "fake_ble_gamepad.c",
+      "fake_usb_gamepad.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "default"
+      ],
+      [
+        "saved"
+      ],
+      [
+        "fallback"
+      ],
+      [
+        "usb"
+      ],
+      [
+        "wait"
+      ]
+    ]
+  },
+  {
+    "name": "menu",
+    "fixture": "menu.c",
+    "modules": [
+      "menu.c",
+      "screen.c",
+      "display_config.c"
+    ],
+    "fakes": [
+      "fake_input.c",
+      "fake_menu_idle.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "confirm"
+      ],
+      [
+        "hardware"
+      ],
+      [
+        "navigation"
+      ],
+      [
+        "display_failure"
+      ],
+      [
+        "long_titles"
+      ],
+      [
+        "mode_change"
+      ],
+      [
+        "waits"
+      ]
+    ]
+  },
+  {
+    "name": "menu_idle",
+    "fixture": "menu_idle.c",
+    "modules": [
+      "input.c",
+      "controller.c"
+    ],
+    "fakes": [
+      "fake_screen.c",
+      "fake_ble_gamepad.c",
+      "fake_usb_gamepad.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "usb_tap"
+      ],
+      [
+        "usb_hold"
+      ],
+      [
+        "dp_asleep"
+      ],
+      [
+        "dp_missed"
+      ],
+      [
+        "dp_awake"
+      ],
+      [
+        "dp_no_controller"
+      ],
+      [
+        "disconnect"
+      ],
+      [
+        "gameplay"
+      ],
+      [
+        "deadline"
+      ],
+      [
+        "pc_mode"
+      ],
+      [
+        "pc_connected"
+      ],
+      [
+        "bluetooth"
+      ],
+      [
+        "select"
+      ],
+      [
+        "saving"
+      ],
+      [
+        "held"
+      ],
+      [
+        "already_light"
+      ],
+      [
+        "press_during_stop"
+      ],
+      [
+        "pm_error"
+      ],
+      [
+        "usb_stop_fails"
+      ],
+      [
+        "detach_fails"
+      ],
+      [
+        "missed_interrupt"
+      ]
+    ]
+  },
+  {
+    "name": "menu_layout",
+    "fixture": "menu_layout.c",
+    "modules": [
+      "screen_draw.c",
+      "gray_motion.c"
+    ],
+    "fakes": [],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "orientation",
+    "fixture": "orientation.c",
+    "modules": [
+      "screen_draw.c",
+      "gray_motion.c"
+    ],
+    "fakes": [],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "player_fps",
+    "fixture": "player_fps.c",
+    "modules": [
+      "screen_draw.c"
+    ],
+    "fakes": [],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "power",
+    "fixture": "power.c",
+    "modules": [
+      "power.c"
+    ],
+    "fakes": [
+      "fake_screen.c",
+      "fake_menu.c",
+      "fake_game_storage.c",
+      "fake_game_audio.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "preset_json",
+    "fixture": "preset_json.c",
+    "modules": [
+      "display_preset.c",
+      "gray_profile_store.c",
+      "preset_json.c"
+    ],
+    "fakes": [],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [
+      "managed_components/espressif__cjson/cJSON/cJSON.c"
+    ],
+    "scenarios": [
+      [
+        "decode"
+      ],
+      [
+        "text"
+      ],
+      [
+        "limits"
+      ]
+    ]
+  },
+  {
+    "name": "preset_store",
+    "fixture": "preset_store.c",
+    "modules": [
+      "display_preset.c",
+      "gray_profile_store.c",
+      "preset_json.c",
+      "preset_store.c"
+    ],
+    "fakes": [
+      "fake_game_storage.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/storage/save_file.c"
+    ],
+    "vendor_sources": [
+      "managed_components/espressif__cjson/cJSON/cJSON.c"
+    ],
+    "scenarios": [
+      [
+        "missing"
+      ],
+      [
+        "list"
+      ],
+      [
+        "cap"
+      ],
+      [
+        "cap_reversed"
+      ],
+      [
+        "save_new"
+      ],
+      [
+        "overwrite"
+      ],
+      [
+        "write_failure"
+      ],
+      [
+        "load"
+      ],
+      [
+        "nocard"
+      ]
+    ]
+  },
+  {
+    "name": "preset_ui",
+    "fixture": "preset_ui.c",
+    "modules": [
+      "settings_ui.c",
+      "controller.c",
+      "preset_ui.c",
+      "display_config.c",
+      "gray_settings_ui.c",
+      "gray_motion.c",
+      "screen_draw.c",
+      "display_preset.c",
+      "gray_profile_store.c",
+      "preset_json.c",
+      "preset_store.c"
+    ],
+    "fakes": [
+      "fake_menu.c",
+      "fake_screen.c",
+      "fake_input.c",
+      "fake_gray_backend.c",
+      "fake_game_audio.c",
+      "fake_game_storage.c",
+      "fake_ble_gamepad.c",
+      "fake_usb_gamepad.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/gb_core/gb_video.c",
+      "components/esp32-gameboy/src/storage/save_file.c"
+    ],
+    "vendor_sources": [
+      "managed_components/espressif__cjson/cJSON/cJSON.c"
+    ],
+    "scenarios": [
+      [
+        "dithered"
+      ],
+      [
+        "restart"
+      ],
+      [
+        "grayscale"
+      ],
+      [
+        "apply_failure"
+      ],
+      [
+        "no_card"
+      ],
+      [
+        "invalid"
+      ],
+      [
+        "write_failure"
+      ],
+      [
+        "full"
+      ]
+    ]
+  },
+  {
+    "name": "save_ui",
+    "fixture": "save_ui.c",
+    "modules": [
+      "save_ui.c"
+    ],
+    "fakes": [
+      "fake_menu.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "settings_ui",
+    "fixture": "settings_ui.c",
+    "modules": [
+      "settings_ui.c",
+      "preset_ui.c",
+      "controller.c",
+      "display_config.c",
+      "display_preset.c",
+      "gray_profile_store.c",
+      "preset_json.c",
+      "preset_store.c"
+    ],
+    "fakes": [
+      "fake_menu.c",
+      "fake_input.c",
+      "fake_screen.c",
+      "fake_game_audio.c",
+      "fake_game_storage.c",
+      "fake_ble_gamepad.c",
+      "fake_usb_gamepad.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/storage/save_file.c"
+    ],
+    "vendor_sources": [
+      "managed_components/espressif__cjson/cJSON/cJSON.c"
+    ],
+    "scenarios": [
+      [
+        "groups"
+      ],
+      [
+        "transports"
+      ],
+      [
+        "failures"
+      ],
+      [
+        "usb-failure"
+      ],
+      [
+        "startup"
+      ],
+      [
+        "commit"
+      ],
+      [
+        "transport-failures"
+      ],
+      [
+        "wired"
+      ],
+      [
+        "wired-fallback"
+      ],
+      [
+        "standard"
+      ],
+      [
+        "usb-sd"
+      ]
+    ]
+  },
+  {
+    "name": "standard_display",
+    "fixture": "standard_display.c",
+    "modules": [
+      "fast_display.c",
+      "game_view.c",
+      "gray_plan.c",
+      "gray_plan_parallel.c",
+      "drive_counters.c",
+      "screen_draw.c",
+      "screen.c",
+      "display_config.c",
+      "latest_frame.c",
+      "orientation.c"
+    ],
+    "fakes": [
+      "host_panel.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
+    "name": "video_settings",
+    "fixture": "video_settings.c",
+    "modules": [
+      "settings_ui.c",
+      "game_video.c",
+      "preset_ui.c",
+      "controller.c",
+      "display_config.c",
+      "display_preset.c",
+      "gray_profile_store.c",
+      "preset_json.c",
+      "preset_store.c"
+    ],
+    "fakes": [
+      "fake_menu.c",
+      "fake_input.c",
+      "fake_screen.c",
+      "fake_game_audio.c",
+      "fake_game_storage.c",
+      "fake_ble_gamepad.c",
+      "fake_usb_gamepad.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [
+      "components/esp32-gameboy/src/storage/save_file.c",
+      "components/esp32-gameboy/src/storage/rom_file.c"
+    ],
+    "vendor_sources": [
+      "managed_components/espressif__cjson/cJSON/cJSON.c"
+    ],
+    "scenarios": [
+      [
+        "profiles"
+      ],
+      [
+        "global"
+      ],
+      [
+        "custom"
+      ],
+      [
+        "overrides"
+      ],
+      [
+        "files"
+      ]
+    ]
+  },
+  {
+    "name": "wired_pad",
+    "fixture": "wired_pad.c",
+    "modules": [
+      "input.c",
+      "controller.c"
+    ],
+    "fakes": [
+      "fake_screen.c",
+      "fake_ble_gamepad.c",
+      "fake_usb_gamepad.c"
+    ],
+    "optimize": "-O1",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      [
+        "decoding"
+      ],
+      [
+        "setup"
+      ],
+      [
+        "missing"
+      ],
+      [
+        "saved"
+      ],
+      [
+        "restart"
+      ],
+      [
+        "debounce"
+      ],
+      [
+        "bounce"
+      ],
+      [
+        "failure"
+      ],
+      [
+        "unplug"
+      ],
+      [
+        "sleep"
+      ],
+      [
+        "others"
+      ],
+      [
+        "usb"
+      ]
+    ]
+  }
+]

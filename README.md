@@ -32,12 +32,12 @@ The larger GDEM0189T61 1.89-inch panel (200×152) also works on this board with 
 
 ### 1. Build and flash
 
-Install ESP-IDF v6.1 with [Espressif Installation Manager](https://docs.espressif.com/projects/idf-im-ui/en/latest/index.html) and open its **IDF Terminal**. Navigate to where you want the project saved (no spaces in the path), connect the board with a USB-C data cable, then run:
+Install ESP-IDF v6.1 with [Espressif Installation Manager](https://docs.espressif.com/projects/idf-im-ui/en/latest/index.html) and open its **IDF Terminal**. Install a host Rust toolchain via rustup and install the ESP32-S3 Rust toolchain with [espup](https://github.com/esp-rs/espup). On Linux, run `cargo install espup --locked`, `espup install`, then `source ~/export-esp.sh`. Install the native C toolchain and zlib development headers for the host font generator. Navigate to where you want the project saved (no spaces in the path), connect the board with a USB-C data cable, then run:
 
 ```sh
 git clone --recursive --branch main https://github.com/jaredforrest/InkBoy-Anki.git
 cd InkBoy-Anki
-python standalone/fetch_native_dependencies.py
+cargo run --locked -p inkboy-tools -- fetch-dependencies
 idf.py set-target esp32s3
 idf.py build
 idf.py flash

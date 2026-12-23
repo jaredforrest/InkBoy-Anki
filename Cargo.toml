@@ -1,0 +1,9 @@
+[workspace]
+resolver = "2"
+members = ["rust/host", "rust/core", "rust/ffi"]
+default-members = ["rust/host", "rust/core", "rust/ffi"]
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1

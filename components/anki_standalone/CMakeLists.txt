@@ -2,7 +2,7 @@ set(native "${CMAKE_CURRENT_LIST_DIR}/../../standalone/native")
 set(sqlite "${CMAKE_CURRENT_LIST_DIR}/../../standalone/vendor/sqlite")
 set(zstd "${CMAKE_CURRENT_LIST_DIR}/../../standalone/vendor/zstd")
 file(GLOB zstd_sources "${zstd}/common/*.c" "${zstd}/compress/*.c" "${zstd}/decompress/*.c")
-set(native_names collection deck_config deck_wire esp_transport font_atlas card_layout media_name fsrs protobuf review_journal review_record scheduler snapshot_vfs study_session study_time template_layout sync_client sync_wire)
+set(native_names esp_transport)
 set(native_sources "")
 foreach(name IN LISTS native_names)
     list(APPEND native_sources "${native}/${name}.c")
@@ -16,3 +16,6 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGA
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=deprecated-declarations)
 
 set_source_files_properties("${sqlite}/sqlite3.c" PROPERTIES COMPILE_OPTIONS "-Wno-error=empty-body;-Wno-error=unused-value;-Os")
+
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/inkboy_rust.cmake")
+inkboy_link_rust(${COMPONENT_LIB})

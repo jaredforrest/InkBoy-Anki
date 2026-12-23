@@ -200,7 +200,7 @@ The folders are created the first time you use SAVE AS NEW. The name `Default` i
 
 A preset is one small text file. To share one, send the file. To use one from someone else, put it in the folder of its mode on the card and pick it in LOAD PRESET. You can also edit a file by hand. Copy `presets/grayscale/default.json` from this repository, change its `"name"` and the values, and save it under a new file name. Files that cannot be used are ignored and logged when USB serial is available. Unknown keys are ignored.
 
-`presets/dithered/default.json` and `presets/grayscale/default.json` are exactly what the firmware writes for its Defaults. They are regenerated with `python3 tools/export_default_presets.py`, and a test fails if they drift from the firmware.
+`presets/dithered/default.json` and `presets/grayscale/default.json` are exactly what the firmware writes for its Defaults. They are regenerated with `cargo run --locked -p inkboy-tools -- export-default-presets`, and a test fails if they drift from the firmware.
 
 ### File format
 

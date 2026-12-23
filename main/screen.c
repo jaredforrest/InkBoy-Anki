@@ -5,6 +5,7 @@
 #include "fast_display.h"
 #include "screen_draw.h"
 #include "esp_attr.h"
+#include "esp_log.h"
 #include <stdatomic.h>
 
 static DMA_ATTR uint8_t panel[SSD1681_FRAME_BYTES];
@@ -63,4 +64,10 @@ bool screen_message(const char *title, const char *line1, const char *line2, con
     if (!screen_close()) return false;
     screen_draw_message(panel, title, line1, line2, footer);
     return epd_present_once(&presenter, title);
+}
+
+/* Keep ESP-IDF's native log formatting at the hardware boundary. */
+void inkboy_menu_log_selection(const char *title, unsigned selected, const char *item)
+{
+    ESP_LOGI("player", "PLAYER_MENU,%s,selected,%u,item,%s", title, selected, item);
 }

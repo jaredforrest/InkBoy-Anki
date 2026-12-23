@@ -40,3 +40,5 @@ sync-key
 
 /standalone/vendor/sqlite/
 /standalone/vendor/zstd/
+
+/target/

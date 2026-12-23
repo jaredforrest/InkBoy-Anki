@@ -60,12 +60,12 @@ The client never performs a full collection upload.
 
 ## Build and install
 
-Clone with submodules and use ESP-IDF 6.1:
+Clone with submodules and use ESP-IDF 6.1 and the Espressif Rust toolchain described in the [quick start](../README.md#1-build-and-flash):
 
 ```sh
 git clone --recurse-submodules --branch main https://github.com/jaredforrest/InkBoy-Anki.git
 cd InkBoy-Anki
-python standalone/fetch_native_dependencies.py
+cargo run --locked -p inkboy-tools -- fetch-dependencies
 idf.py set-target esp32s3
 idf.py build
 ```
@@ -77,19 +77,17 @@ installed InkBoy, only flash the app to preserve settings.
 
 ## SD card setup
 
-Use a FAT32 SD card and generate the bitmap font assets locally. Install Python
-dependencies `Pillow`, `fonttools` and `anki` (matching the Anki version used
-with your collection). Choose a licensed font covering Chinese and pinyin,
+Use a FAT32 SD card and generate the bitmap font assets locally with the Rust host tools. Install Cargo, a native C toolchain, and zlib development headers for the bundled font library. Choose a licensed font covering Chinese and pinyin,
 such as Source Han Sans or Noto Sans CJK. To limit the generated glyphs, supply
 a read-only copy of your collection.
 
 ```sh
-python standalone/build_fonts.py assets/inkboy/fonts \
+cargo run --locked -p inkboy-tools -- build-fonts assets/inkboy/fonts \
     --font /path/to/licensed-cjk-font.otf \
     --collection /path/to/collection.anki2 \
     --license /path/to/OFL.txt
 (cd assets && zip -r ../sd-assets.zip inkboy/fonts)
-python standalone/provision.py /path/to/sd --assets sd-assets.zip
+cargo run --locked -p inkboy-tools -- provision /path/to/sd --assets sd-assets.zip
 ```
 
 When setup asks for AnkiWeb credentials they are used for authentication and
@@ -126,12 +124,12 @@ The speaker uses the existing mono 31,250 Hz PCM output. Copy recordings from
 a read-only Anki collection and media directory using FFmpeg:
 
 ```sh
-python standalone/prepare_audio.py /path/to/collection.anki2 /path/to/collection.media /path/to/sd
+cargo run --locked -p inkboy-tools -- prepare-audio /path/to/collection.anki2 /path/to/collection.media /path/to/sd
 ```
 
 If the notes have no sound tags, install [Piper](https://github.com/OHF-Voice/piper1-gpl)
 with a compatible voice for the language and add
-`--tts-model /path/to/voice.onnx`. The script generates the missing clips declared by the templates without
+`--tts-model /path/to/voice.onnx`. The tool generates the missing clips declared by the templates without
 editing the Anki collection. Synthesized speech can mispronounce polyphonic
 characters. The audio cache is optional and private. A section with a recorded
 audio or speech-source field plays its clip when first displayed. BOOT replays
@@ -153,8 +151,10 @@ The repository contains native scheduling, journal, wire protocol,
 renderer, safe button-state, and game/display host tests. Native tests
 use disposable collections and an official local Anki sync server. Run the
 existing InkBoy tests from the root with `sh tools/run_tests.sh`. For standalone
-tests, build the native shared library and run `standalone/run_host_tests.sh`
-with a font directory prepared as above.
+tests, set `INKBOY_FONT_DIR` to a prepared font directory and run
+`sh standalone/run_host_tests.sh`. The script builds and runs the Rust
+renderer and journal tests, then calls the independent Anki compatibility
+oracle using a Python environment with the official Anki package installed.
 
 Physical measurements on a Waveshare V2 with the original integrated build
 showed 59.7 emulated fps before and after Anki, and approximately 29 display

@@ -5,19 +5,10 @@ if [ ! -f ../managed_components/espressif__cjson/cJSON/cJSON.c ]; then
     echo "    idf.py reconfigure" >&2
     exit 1
 fi
+cargo test --locked -p inkboy-tools -p inkboy-core -- --test-threads=2 || exit 1
 pass=0
 fail=0
 failed=""
-for test in test_*.py; do
-    if python3 "$test" >/dev/null 2>&1; then
-        echo "PASS $test"
-        pass=$((pass + 1))
-    else
-        echo "FAIL $test"
-        fail=$((fail + 1))
-        failed="$failed $test"
-    fi
-done
 for check in ../components/esp32-ws154/check-host.sh; do
     module=$(basename "$(dirname "$check")")
     output=$(sh "$check" 2>&1) && status=0 || status=$?

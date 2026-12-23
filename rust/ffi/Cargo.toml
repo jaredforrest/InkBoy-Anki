@@ -1,0 +1,26 @@
+[package]
+name = "inkboy-ffi"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+crate-type = ["staticlib"]
+test = false
+
+[dependencies]
+inkboy-core = { path = "../core" }
+
+[features]
+default = ["snapshot"]
+snapshot = ["inkboy-core/snapshot"]
+menu = ["inkboy-core/menu"]
+app = ["inkboy-core/app"]
+gdem = ["inkboy-core/gdem"]
+
+screen-draw = ["inkboy-core/screen-draw"]
+
+video-ui = ["inkboy-core/video-ui"]
+gray-ui = ["inkboy-core/gray-ui"]
+
+game-video = ["inkboy-core/game-video"]

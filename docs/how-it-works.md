@@ -94,7 +94,7 @@ If internal RAM is too short for the worker, the planner falls back to doing eve
 
 ## What the safety check guards
 
-The display controller has commands that burn waveforms into one-time memory. Those commands can permanently alter the controller. The driver deliberately excludes them, and the checker guards that reviewed command surface. `tools/check_safety.py` fails the build if any of this changes:
+The display controller has commands that burn waveforms into one-time memory. Those commands can permanently alter the controller. The driver deliberately excludes them, and the checker guards that reviewed command surface. `inkboy-tools check-safety` fails the build if any of this changes:
 
 - The driver sends only a reviewed list of commands. Command 0x30, which programs waveform memory, is not in the list and does not appear in the source.
 - All waveforms go through the volatile LUT command 0x32, from one fixed loader. There is no general call that takes a LUT, and no call that takes a raw voltage.

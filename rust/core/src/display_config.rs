@@ -1,0 +1,217 @@
+//! Global and per-game display settings.
+use core::{ffi::c_char, ptr};
+#[repr(C)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Recovery {
+    pub black_pulses: u8,
+    pub light_halves: u8,
+    pub dark_halves: u8,
+    pub groups: u8,
+    pub tile_edge: u8,
+    pub keep_paths: bool,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct DisplayConfig {
+    pub mode: u32,
+    pub dither_black_pulses: u8,
+    pub dither_white_pulses: u8,
+    pub show_fps: bool,
+    pub border: u32,
+    pub graphics: u32,
+    pub scene_refresh: bool,
+    pub custom_saved: bool,
+    pub custom_base: u32,
+    pub custom: Recovery,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GameVideo {
+    pub overrides: u32,
+    pub mode: u32,
+    pub border: u32,
+    pub graphics: u32,
+    pub scene_refresh: bool,
+}
+const EMPTY_RECOVERY: Recovery = Recovery {
+    black_pulses: 0,
+    light_halves: 0,
+    dark_halves: 0,
+    groups: 0,
+    tile_edge: 0,
+    keep_paths: false,
+};
+static mut CURRENT: DisplayConfig = DisplayConfig {
+    mode: 1,
+    dither_black_pulses: 8,
+    dither_white_pulses: 8,
+    show_fps: false,
+    border: 0,
+    graphics: 1,
+    scene_refresh: false,
+    custom_saved: false,
+    custom_base: 1,
+    custom: EMPTY_RECOVERY,
+};
+static mut GAME: GameVideo = GameVideo {
+    overrides: 0,
+    mode: 0,
+    border: 0,
+    graphics: 0,
+    scene_refresh: false,
+};
+static mut PLAYING: bool = false;
+static QUALITY: Recovery = if cfg!(feature = "gdem") {
+    Recovery {
+        black_pulses: 6,
+        light_halves: 6,
+        dark_halves: 4,
+        groups: 8,
+        tile_edge: 8,
+        keep_paths: false,
+    }
+} else {
+    Recovery {
+        black_pulses: 4,
+        light_halves: 7,
+        dark_halves: 3,
+        groups: 8,
+        tile_edge: 8,
+        keep_paths: false,
+    }
+};
+static BALANCED: Recovery = Recovery {
+    black_pulses: 2,
+    light_halves: 5,
+    dark_halves: 2,
+    groups: 8,
+    tile_edge: 8,
+    keep_paths: false,
+};
+
+fn fit_panel(mut config: DisplayConfig) -> DisplayConfig {
+    if cfg!(feature = "gdem") {
+        if config.border != 0 {
+            config.border = 1;
+        }
+        config.show_fps = false;
+    }
+    config
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn display_config_get() -> DisplayConfig {
+    if unsafe { PLAYING } {
+        display_config_for_game()
+    } else {
+        fit_panel(unsafe { CURRENT })
+    }
+}
+/// # Safety
+/// Config points to an initialized value, called on the display settings owner task.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn display_config_set(config: *const DisplayConfig) {
+    if !config.is_null() {
+        unsafe {
+            CURRENT = config.read();
+        }
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn display_config_game_video() -> GameVideo {
+    unsafe { GAME }
+}
+/// # Safety
+/// Video points to an initialized value, called on the display settings owner task.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn display_config_set_game_video(video: *const GameVideo) {
+    if !video.is_null() {
+        unsafe {
+            GAME = video.read();
+        }
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn display_config_set_playing(value: bool) {
+    unsafe {
+        PLAYING = value;
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn display_config_for_game() -> DisplayConfig {
+    let mut config = unsafe { CURRENT };
+    let game = unsafe { GAME };
+    if game.overrides & 1 != 0 {
+        config.mode = game.mode;
+    }
+    if game.overrides & 2 != 0 {
+        config.border = game.border;
+    }
+    if game.overrides & 4 != 0 {
+        config.graphics = game.graphics;
+    }
+    if game.overrides & 8 != 0 {
+        config.scene_refresh = game.scene_refresh;
+    }
+    fit_panel(config)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn display_config_profile(graphics: u32) -> *const Recovery {
+    match graphics {
+        0 => &QUALITY,
+        1 => &BALANCED,
+        _ => ptr::null(),
+    }
+}
+/// # Safety
+/// Config must point to an initialized value and remain valid while the result is used.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn display_config_recovery(config: *const DisplayConfig) -> *const Recovery {
+    let Some(config) = (unsafe { config.as_ref() }) else {
+        return ptr::null();
+    };
+    if config.mode != 1 {
+        return ptr::null();
+    }
+    if config.graphics != 3 {
+        return display_config_profile(config.graphics);
+    }
+    if config.custom_saved {
+        &config.custom
+    } else {
+        &BALANCED
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn display_config_mode_label(mode: u32) -> *const c_char {
+    match mode {
+        2 => c"STANDARD WAVESHARE",
+        0 => c"FAST DITHERED",
+        _ => c"FAST GRAYSCALE",
+    }
+    .as_ptr()
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn display_config_mode_name() -> *const c_char {
+    display_config_mode_label(unsafe { CURRENT.mode })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn display_config_border_name(border: u32) -> *const c_char {
+    match border {
+        0 if cfg!(feature = "gdem") => c"BLACK",
+        0 => c"BLACK LOGO",
+        2 => c"WHITE LOGO",
+        3 => c"FILL SCREEN",
+        _ => c"WHITE",
+    }
+    .as_ptr()
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn display_config_graphics_name(graphics: u32) -> *const c_char {
+    match graphics {
+        0 => c"QUALITY",
+        2 => c"PERFORMANCE",
+        3 => c"CUSTOM",
+        _ => c"BALANCED",
+    }
+    .as_ptr()
+}

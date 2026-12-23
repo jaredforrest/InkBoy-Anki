@@ -25,15 +25,7 @@ fi
 
 $idf_py build
 tools/run_tests.sh
-python3 tools/check_safety.py --config sdkconfig
-
-if python -m esptool merge-bin --help >/dev/null 2>&1; then
-    merge=merge-bin
-elif python -m esptool merge_bin --help >/dev/null 2>&1; then
-    merge=merge_bin
-else
-    die "esptool is not available in the active ESP-IDF environment"
-fi
+cargo run --locked -p inkboy-tools -- check-safety --config sdkconfig
 
 image=dist/inkboy-$version.bin
 app_image=dist/inkboy-$version-app.bin
@@ -41,16 +33,7 @@ app_image=dist/inkboy-$version-app.bin
 mkdir -p dist
 rm -f "$image" "$app_image"
 cp build/inkboy.bin "$app_image"
-(
-    cd build
-    python -m esptool --chip esp32s3 $merge -o "../$image" $(python3 -c '
-import json
-args = json.load(open("flasher_args.json"))
-print(*args["write_flash_args"])
-for offset, path in sorted(args["flash_files"].items(), key=lambda item: int(item[0], 16)):
-    print(offset, path)
-' | tr '\n' ' ')
-)
+cargo run --locked -p inkboy-tools -- merge-image build "$image"
 
 if command -v sha256sum >/dev/null 2>&1; then sha256="sha256sum"; else sha256="shasum -a 256"; fi
 (cd dist && $sha256 inkboy-*.bin > SHA256SUMS)

@@ -1,0 +1,141 @@
+//! Parse the native component layout grammar shared by all decks.
+use core::{ffi::c_char, slice};
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Text,
+    Compare,
+    Precision,
+    Hero,
+    Detail,
+    Context,
+    Voice,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Section {
+    pub(crate) kind: Kind,
+    pub(crate) fields: [u32; 6],
+    pub(crate) count: u32,
+    pub(crate) labels: [[u8; 48]; 4],
+}
+
+pub(crate) fn parse(
+    input: &[u8],
+    fields_count: u32,
+    metadata_index: u32,
+) -> Option<(Section, usize)> {
+    let open = input.iter().position(|&b| b == b'(')?;
+    let (kind, required, labels) = match &input[..open] {
+        b"text" => (Kind::Text, 0, 0),
+        b"compare" => (Kind::Compare, 4, 0),
+        b"precision" => (Kind::Precision, 3, 0),
+        b"hero" => (Kind::Hero, 1, 2),
+        b"detail" => (Kind::Detail, 6, 1),
+        b"context" => (Kind::Context, 5, 4),
+        b"voice" => (Kind::Voice, 3, 0),
+        _ => return None,
+    };
+    let mut section = Section {
+        kind,
+        fields: [0; 6],
+        count: 0,
+        labels: [[0; 48]; 4],
+    };
+    let mut pos = open + 1;
+    let mut arguments = 0;
+    loop {
+        let end = pos
+            + input[pos..]
+                .iter()
+                .position(|&b| matches!(b, b',' | b')'))?;
+        if pos == end {
+            return None;
+        }
+        let argument = &input[pos..end];
+        if matches!(kind, Kind::Text) || arguments < required {
+            if section.count == 6 {
+                return None;
+            }
+            let value = if argument == b"-" {
+                u32::MAX
+            } else {
+                let mut value = 0;
+                for &digit in argument {
+                    if !digit.is_ascii_digit() {
+                        return None;
+                    }
+                    value = value * 10 + u32::from(digit - b'0');
+                    if value >= 32 {
+                        return None;
+                    }
+                }
+                if value >= fields_count || value == metadata_index {
+                    return None;
+                }
+                value
+            };
+            section.fields[section.count as usize] = value;
+            section.count += 1;
+        } else {
+            let label = arguments - required;
+            if label >= labels || argument.len() >= 48 {
+                return None;
+            }
+            section.labels[label][..argument.len()].copy_from_slice(argument);
+        }
+        arguments += 1;
+        pos = end + 1;
+        if input[end] == b')' {
+            break;
+        }
+    }
+    if if matches!(kind, Kind::Text) {
+        section.count == 0
+    } else {
+        arguments != required + labels
+    } {
+        return None;
+    }
+    if pos < input.len() {
+        if input[pos] != b'|' || pos + 1 == input.len() {
+            return None;
+        }
+        pos += 1;
+    }
+    Some((section, pos))
+}
+
+/// # Safety
+/// Cursor and end must delimit an accessible byte range, output must be writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn inkboy_parse_section(
+    cursor: *mut *const c_char,
+    end: *const c_char,
+    section: *mut Section,
+    fields_count: u32,
+    metadata_index: u32,
+) -> bool {
+    if cursor.is_null() || section.is_null() {
+        return false;
+    }
+    let start = unsafe { *cursor };
+    if start.is_null() || end.is_null() {
+        return false;
+    }
+    let length = unsafe { end.offset_from(start) };
+    if length <= 0 {
+        return false;
+    }
+    let input = unsafe { slice::from_raw_parts(start.cast::<u8>(), length as usize) };
+    let Some((parsed, used)) = parse(input, fields_count, metadata_index) else {
+        return false;
+    };
+    unsafe {
+        section.write(parsed);
+        cursor.write(start.add(used));
+    }
+    true
+}

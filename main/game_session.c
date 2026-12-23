@@ -713,6 +713,8 @@ static bool load_game(const game_entry_t *entry)
 }
 
 /* How to begin the loaded game. False when the player backs out of it. */
+extern bool inkboy_choose_game_start(const char *name, bool error, bool resumable, bool slots_present);
+
 static bool choose_start(void)
 {
     bool resumable = false, slots_present = false;
@@ -723,63 +725,16 @@ static bool choose_start(void)
         /* An unreadable slot still needs to be reachable for inspection. */
         if (game_session_slot_exists(slot, &present) || present) slots_present = true;
     }
-    if (!error && !resumable && !slots_present) return true;
-
-    enum { BACK, CONTINUE, START_NEW, LOAD_STATE, VIDEO, ROWS };
-    static const char *const labels[ROWS] = {MENU_BACK, "CONTINUE SAVED", "START NEW", "LOAD STATE", "VIDEO SETTINGS"};
-    const char *items[ROWS];
-    unsigned rows[ROWS], count = 0, selected = 0;
-    /* Starting new would replace a save that could not be read, so leaving comes first then. */
-    if (error) rows[count++] = BACK;
-    else if (resumable) rows[count++] = CONTINUE;
-    if (slots_present && !resumable) rows[count++] = LOAD_STATE;
-    rows[count++] = START_NEW;
-    if (slots_present && resumable) rows[count++] = LOAD_STATE;
-    rows[count++] = VIDEO;
-    if (!error) rows[count++] = BACK;
-    for (unsigned i = 0; i < count; ++i) items[i] = labels[rows[i]];
-
-    for (;;) {
-        int choice = menu_choose(error ? "SAVE UNAVAILABLE" : "SAVED GAME",
-                                 error ? "OLD FILE KEPT UNTIL YOU PLAY" : current_game.name,
-                                 items, count, &selected, NULL);
-        if (choice < 0) return false;
-        switch (rows[choice]) {
-        case BACK: return false;
-        case START_NEW: return true;
-        case CONTINUE: if (game_session_load_checkpoint()) return true; break;
-        case LOAD_STATE: if (save_ui_open_load()) return true; break;
-        case VIDEO: video_ui_open_game(); break;
-        }
-    }
+    return inkboy_choose_game_start(current_game.name, error != ESP_OK, resumable, slots_present);
 }
+
+extern bool inkboy_select_game(game_entry_t *games, const char *current,
+                               bool (*load)(const game_entry_t *), bool (*choose)(void),
+                               void (*cancel)(void));
 
 bool game_session_select(void)
 {
-    size_t count = 0; bool truncated = false;
-    esp_err_t error = game_storage_list(games, GAME_CATALOG_MAX, &count, &truncated);
-    if (error || !count) {
-        menu_notice(error ? "CARD ERROR" : "NO GAMES", "PUT GB FILES IN CARD /ROMS", "POWER OFF BEFORE REMOVING CARD");
-        return false;
-    }
-    const char *items[GAME_CATALOG_MAX + 1];
-    items[0] = MENU_BACK;
-    for (size_t i = 0; i < count; ++i) items[i + 1] = games[i].name;
-    unsigned selected = 1;
-    for (size_t i = 0; i < count; ++i)
-        if (!strcmp(current_game.name, games[i].name)) selected = (unsigned)i + 1;
-    for (;;) {
-        int choice = menu_choose("GAMES", truncated ? "FIRST 64 FILES /ROMS" : "SD CARD /ROMS", items, count + 1, &selected, NULL);
-        if (choice <= 0) return false;
-        if (!input_wait_controller()) return false;
-        if (!input_mapping_valid() && !input_calibrate()) return false;
-        if (load_game(&games[choice - 1])) {
-            if (choose_start()) return true;
-            cancel_game_selection();
-            continue;
-        }
-        if (screen_failed()) return false;
-    }
+    return inkboy_select_game(games, current_game.name, load_game, choose_start, cancel_game_selection);
 }
 
 void game_session_save_state(void)

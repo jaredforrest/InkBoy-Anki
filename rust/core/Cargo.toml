@@ -1,0 +1,21 @@
+[package]
+name = "inkboy-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+menu = []
+app = []
+gdem = []
+snapshot = []
+
+screen-draw = []
+
+video-ui = []
+gray-ui = []
+
+game-video = []

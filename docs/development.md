@@ -4,12 +4,12 @@ Host tests compile the real firmware sources against fakes and need no hardware.
 
 ```sh
 tools/run_tests.sh
-python3 tools/check_safety.py --config sdkconfig
+cargo run --locked -p inkboy-tools -- check-safety --config sdkconfig
 ```
 
-`check_safety.py` fails if the display driver's command set changes. See [display command checks](how-it-works.md#what-the-safety-check-guards).
+`inkboy-tools check-safety` fails if the display driver's command set changes. See [display command checks](how-it-works.md#what-the-safety-check-guards).
 
-`tools/run_tests.sh` also runs `components/esp32-ws154/check-host.sh`. The module's tests need only `cc` and `python3`, and `check_safety.py` here wraps `components/esp32-ws154/tools/check_safety.py` over every source in the tree.
+`tools/run_tests.sh` also runs `components/esp32-ws154/check-host.sh`. The module's tests need only `cc` and `python3`, and the Cargo safety command independently audits the application and component command surface.
 
 ## Release images
 

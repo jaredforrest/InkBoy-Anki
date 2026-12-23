@@ -4,4 +4,4 @@
 
 The format, every field and how to use presets on the device are in [docs/tuning.md](../docs/tuning.md#presets).
 
-Regenerate these files with `python3 tools/export_default_presets.py`. A test fails if they drift from the firmware.
+Regenerate these files with `cargo run --locked -p inkboy-tools -- export-default-presets`. A test fails if they drift from the firmware.

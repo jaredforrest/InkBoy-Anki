@@ -7,32 +7,18 @@
 #include <strings.h>
 #include <ctype.h>
 
-static bool trusted_endpoint(const char *url, char *output, size_t capacity)
-{
-    const char *prefix = "https://sync";
-    const char *suffix = ".ankiweb.net";
-    if (strncmp(url, prefix, strlen(prefix))) return false;
-    const char *cursor = url + strlen(prefix);
-    while (isdigit((unsigned char)*cursor)) cursor++;
-    if (strncmp(cursor, suffix, strlen(suffix))) return false;
-    cursor += strlen(suffix);
-    if (*cursor && strcmp(cursor, "/")) return false;
-    size_t length = (size_t)(cursor - url);
-    if (length >= capacity) return false;
-    memcpy(output, url, length); output[length] = 0;
-    return true;
-}
+extern bool inkboy_trusted_endpoint(const char *url, char *output, size_t capacity);
 
 static esp_err_t on_event(esp_http_client_event_t *event)
 {
     anki_esp_context_t *context = event->user_data;
     if (event->event_id == HTTP_EVENT_ON_HEADER && event->header_key && event->header_value &&
         !strcasecmp(event->header_key, "Location"))
-        (void)trusted_endpoint(event->header_value, context->redirect, sizeof(context->redirect));
+        (void)inkboy_trusted_endpoint(event->header_value, context->redirect, sizeof(context->redirect));
     return ESP_OK;
 }
 
-static int open_once(void *opaque, const char *method, const char *header,
+int inkboy_http_open_once(void *opaque, const char *method, const char *header,
                      const void *payload, size_t length)
 {
     anki_esp_context_t *context = opaque;
@@ -61,24 +47,13 @@ static int open_once(void *opaque, const char *method, const char *header,
     return esp_http_client_get_status_code(context->client);
 }
 
-static int open_post(void *opaque, const char *method, const char *header,
-                     const void *payload, size_t length)
+void inkboy_http_log(const char *method, int status, bool redirect, bool shard)
 {
-    anki_esp_context_t *context = opaque;
-    if (!context->active_endpoint[0] && (!context->endpoint ||
-        !trusted_endpoint(context->endpoint, context->active_endpoint, sizeof(context->active_endpoint)))) return -1;
-    int status = open_once(opaque, method, header, payload, length);
-    ESP_LOGI("anki-https", "%s HTTP %d redirect=%d", method, status, context->redirect[0] != 0);
-    if (status == 308 && context->redirect[0] && (!strcmp(method, "meta") || !strcmp(method, "hostKey"))) {
-        esp_http_client_cleanup(context->client); context->client = NULL;
-        memcpy(context->active_endpoint, context->redirect, strlen(context->redirect) + 1);
-        status = open_once(opaque, method, header, payload, length);
-        ESP_LOGI("anki-https", "%s shard HTTP %d", method, status);
-    }
-    return status;
+    if (shard) ESP_LOGI("anki-https", "%s shard HTTP %d", method, status);
+    else ESP_LOGI("anki-https", "%s HTTP %d redirect=%d", method, status, redirect);
 }
 
-static int read_response(void *opaque, void *buffer, size_t capacity)
+int inkboy_http_read(void *opaque, void *buffer, size_t capacity)
 {
     anki_esp_context_t *context = opaque;
     if (!context->client || capacity > INT_MAX) return -1;
@@ -87,16 +62,11 @@ static int read_response(void *opaque, void *buffer, size_t capacity)
     return count;
 }
 
-static void close_post(void *opaque)
+void inkboy_http_close(void *opaque)
 {
     anki_esp_context_t *context = opaque;
     if (context->client) {
         esp_http_client_cleanup(context->client);
         context->client = NULL;
     }
-}
-
-anki_transport_t anki_esp_transport(anki_esp_context_t *context)
-{
-    return (anki_transport_t){context, open_post, read_response, close_post};
 }
