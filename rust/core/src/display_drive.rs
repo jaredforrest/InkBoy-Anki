@@ -8,6 +8,11 @@ pub struct DriveCounters {
     count: [Plane; 4],
     pub pending_pixels: u32,
 }
+crate::target_abi::layout!(DriveCounters, DRIVE_COUNTERS_T_SIZE, DRIVE_COUNTERS_T_ALIGN,
+    target => DRIVE_COUNTERS_T_target,
+    count => DRIVE_COUNTERS_T_count,
+    pending_pixels => DRIVE_COUNTERS_T_pending_pixels,
+);
 /// # Safety
 /// c is writable and clean points to a distinct 5000-byte frame.
 #[unsafe(no_mangle)]

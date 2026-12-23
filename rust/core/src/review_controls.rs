@@ -75,6 +75,14 @@ pub struct ReviewControls {
     pub clicks: u32,
     pub deadline: i64,
 }
+crate::target_abi::layout!(ReviewControls, ANKI_REVIEW_CONTROLS_T_SIZE, ANKI_REVIEW_CONTROLS_T_ALIGN,
+    answer => ANKI_REVIEW_CONTROLS_T_answer,
+    page => ANKI_REVIEW_CONTROLS_T_page,
+    pages => ANKI_REVIEW_CONTROLS_T_pages,
+    rating => ANKI_REVIEW_CONTROLS_T_rating,
+    clicks => ANKI_REVIEW_CONTROLS_T_clicks,
+    deadline => ANKI_REVIEW_CONTROLS_T_deadline,
+);
 
 impl Default for ReviewControls {
     fn default() -> Self {

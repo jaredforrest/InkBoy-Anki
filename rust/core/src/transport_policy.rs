@@ -50,6 +50,12 @@ mod esp {
         redirect: [c_char; 128],
         active_endpoint: [c_char; 128],
     }
+    crate::target_abi::layout!(Context, ANKI_ESP_CONTEXT_T_SIZE, ANKI_ESP_CONTEXT_T_ALIGN,
+        endpoint => ANKI_ESP_CONTEXT_T_endpoint,
+        client => ANKI_ESP_CONTEXT_T_client,
+        redirect => ANKI_ESP_CONTEXT_T_redirect,
+        active_endpoint => ANKI_ESP_CONTEXT_T_active_endpoint,
+    );
     unsafe extern "C" {
         fn inkboy_http_open_once(
             context: *mut c_void,

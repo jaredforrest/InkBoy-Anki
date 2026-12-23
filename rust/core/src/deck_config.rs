@@ -24,6 +24,20 @@ pub struct DeckConfig {
     pub review_studied: u32,
     pub milliseconds_studied: u32,
 }
+crate::target_abi::layout!(DeckConfig, ANKI_DECK_CONFIG_T_SIZE, ANKI_DECK_CONFIG_T_ALIGN,
+    scheduler => ANKI_DECK_CONFIG_T_scheduler,
+    new_per_day => ANKI_DECK_CONFIG_T_new_per_day,
+    reviews_per_day => ANKI_DECK_CONFIG_T_reviews_per_day,
+    bury_new => ANKI_DECK_CONFIG_T_bury_new,
+    bury_reviews => ANKI_DECK_CONFIG_T_bury_reviews,
+    bury_learning => ANKI_DECK_CONFIG_T_bury_learning,
+    cap_answer_seconds => ANKI_DECK_CONFIG_T_cap_answer_seconds,
+    config_id => ANKI_DECK_CONFIG_T_config_id,
+    last_day_studied => ANKI_DECK_CONFIG_T_last_day_studied,
+    new_studied => ANKI_DECK_CONFIG_T_new_studied,
+    review_studied => ANKI_DECK_CONFIG_T_review_studied,
+    milliseconds_studied => ANKI_DECK_CONFIG_T_milliseconds_studied,
+);
 pub(crate) fn reader(bytes: &[u8]) -> Reader {
     Reader {
         cursor: bytes.as_ptr(),

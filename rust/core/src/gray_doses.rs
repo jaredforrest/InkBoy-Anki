@@ -9,6 +9,14 @@ pub struct Doses {
     pub light_halves: u8,
     pub dark_halves: u8,
 }
+crate::target_abi::layout!(Doses, GRAY_DOSES_T_SIZE, GRAY_DOSES_T_ALIGN,
+    launched => GRAY_DOSES_T_launched,
+    released => GRAY_DOSES_T_released,
+    returning => GRAY_DOSES_T_returning,
+    black => GRAY_DOSES_T_black,
+    light_halves => GRAY_DOSES_T_light_halves,
+    dark_halves => GRAY_DOSES_T_dark_halves,
+);
 #[repr(C)]
 pub struct Scans {
     pub black: *mut u8,
@@ -16,6 +24,12 @@ pub struct Scans {
     pub follow_black: *mut u8,
     pub follow_white: *mut u8,
 }
+crate::target_abi::layout!(Scans, GRAY_SCANS_T_SIZE, GRAY_SCANS_T_ALIGN,
+    black => GRAY_SCANS_T_black,
+    white => GRAY_SCANS_T_white,
+    follow_black => GRAY_SCANS_T_follow_black,
+    follow_white => GRAY_SCANS_T_follow_white,
+);
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Launch,

@@ -2,8 +2,6 @@
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
 #include <limits.h>
-#include <fcntl.h>
-#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -71,13 +69,4 @@ void inkboy_http_close(void *opaque)
         esp_http_client_cleanup(context->client);
         context->client = NULL;
     }
-}
-
-/* ESP-IDF's Picolibc and Newlib use different O_CREAT values. Compile
- * against the active SDK headers so exclusive creation works with either. */
-int inkboy_open_download(const char *path)
-{
-    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
-    if (fd < 0) ESP_LOGE("anki-storage", "Download file open failed: errno=%d", errno);
-    return fd;
 }

@@ -18,6 +18,10 @@ pub struct Memory {
     pub stability: f32,
     pub difficulty: f32,
 }
+crate::target_abi::layout!(Memory, FSRS_MEMORY_T_SIZE, FSRS_MEMORY_T_ALIGN,
+    stability => FSRS_MEMORY_T_stability,
+    difficulty => FSRS_MEMORY_T_difficulty,
+);
 
 // Keep the platform's single-precision libm during migration: using the same
 // functions as the reference guarantees the same rounding at review boundaries.

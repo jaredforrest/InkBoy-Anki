@@ -27,12 +27,26 @@ pub struct Session {
     time: Time,
     offset_minutes_west: c_int,
 }
+crate::target_abi::layout!(Session, ANKI_STUDY_SESSION_T_SIZE, ANKI_STUDY_SESSION_T_ALIGN,
+    db => ANKI_STUDY_SESSION_T_db,
+    pending => ANKI_STUDY_SESSION_T_pending,
+    time => ANKI_STUDY_SESSION_T_time,
+    offset_minutes_west => ANKI_STUDY_SESSION_T_offset_minutes_west,
+);
 #[repr(C)]
 struct Node {
     next: *mut Node,
     previous: *mut Node,
     child: *mut Node,
 }
+#[cfg(target_arch = "xtensa")]
+const _: () = {
+    use crate::target_abi::sdk;
+    assert!(core::mem::offset_of!(Node, next) == sdk::CJSON_next);
+    assert!(core::mem::offset_of!(Node, previous) == sdk::CJSON_prev);
+    assert!(core::mem::offset_of!(Node, child) == sdk::CJSON_child);
+};
+
 pub(crate) struct Entries(*mut Node);
 impl Entries {
     pub(crate) unsafe fn new(array: RawJson) -> Self {

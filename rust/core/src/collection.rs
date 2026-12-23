@@ -36,6 +36,29 @@ pub struct Card {
     pub flags: c_int,
     pub layout: [c_char; 1024],
 }
+crate::target_abi::layout!(Card, ANKI_CARD_T_SIZE, ANKI_CARD_T_ALIGN,
+    id => ANKI_CARD_T_id,
+    note_id => ANKI_CARD_T_note_id,
+    deck_id => ANKI_CARD_T_deck_id,
+    ordinal => ANKI_CARD_T_ordinal,
+    kind => ANKI_CARD_T_type,
+    queue => ANKI_CARD_T_queue,
+    due => ANKI_CARD_T_due,
+    interval => ANKI_CARD_T_interval,
+    factor => ANKI_CARD_T_factor,
+    reps => ANKI_CARD_T_reps,
+    lapses => ANKI_CARD_T_lapses,
+    remaining => ANKI_CARD_T_remaining,
+    data => ANKI_CARD_T_data,
+    fields => ANKI_CARD_T_fields,
+    deck_name => ANKI_CARD_T_deck_name,
+    modified => ANKI_CARD_T_modified,
+    original_deck_id => ANKI_CARD_T_original_deck_id,
+    usn => ANKI_CARD_T_usn,
+    original_due => ANKI_CARD_T_original_due,
+    flags => ANKI_CARD_T_flags,
+    layout => ANKI_CARD_T_layout,
+);
 
 type ExecCallback =
     unsafe extern "C" fn(*mut c_void, c_int, *mut *mut c_char, *mut *mut c_char) -> c_int;

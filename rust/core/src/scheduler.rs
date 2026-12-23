@@ -34,6 +34,27 @@ pub struct Config {
     pub minimum_lapse_interval: u32,
     pub leech_suspend: bool,
 }
+crate::target_abi::layout!(Config, ANKI_SCHEDULE_CONFIG_T_SIZE, ANKI_SCHEDULE_CONFIG_T_ALIGN,
+    weights => ANKI_SCHEDULE_CONFIG_T_weights,
+    desired_retention => ANKI_SCHEDULE_CONFIG_T_desired_retention,
+    maximum_interval => ANKI_SCHEDULE_CONFIG_T_maximum_interval,
+    learning_steps => ANKI_SCHEDULE_CONFIG_T_learning_steps,
+    relearning_steps => ANKI_SCHEDULE_CONFIG_T_relearning_steps,
+    learning_count => ANKI_SCHEDULE_CONFIG_T_learning_count,
+    relearning_count => ANKI_SCHEDULE_CONFIG_T_relearning_count,
+    leech_threshold => ANKI_SCHEDULE_CONFIG_T_leech_threshold,
+    allow_short_term => ANKI_SCHEDULE_CONFIG_T_allow_short_term,
+    fsrs_enabled => ANKI_SCHEDULE_CONFIG_T_fsrs_enabled,
+    initial_ease => ANKI_SCHEDULE_CONFIG_T_initial_ease,
+    hard_multiplier => ANKI_SCHEDULE_CONFIG_T_hard_multiplier,
+    easy_multiplier => ANKI_SCHEDULE_CONFIG_T_easy_multiplier,
+    lapse_multiplier => ANKI_SCHEDULE_CONFIG_T_lapse_multiplier,
+    interval_multiplier => ANKI_SCHEDULE_CONFIG_T_interval_multiplier,
+    graduating_good => ANKI_SCHEDULE_CONFIG_T_graduating_good,
+    graduating_easy => ANKI_SCHEDULE_CONFIG_T_graduating_easy,
+    minimum_lapse_interval => ANKI_SCHEDULE_CONFIG_T_minimum_lapse_interval,
+    leech_suspend => ANKI_SCHEDULE_CONFIG_T_leech_suspend,
+);
 
 impl Default for Config {
     fn default() -> Self {
@@ -80,6 +101,18 @@ pub struct Card {
     pub has_memory: bool,
     pub memory: Memory,
 }
+crate::target_abi::layout!(Card, ANKI_SCHEDULED_CARD_T_SIZE, ANKI_SCHEDULED_CARD_T_ALIGN,
+    kind => ANKI_SCHEDULED_CARD_T_type,
+    queue => ANKI_SCHEDULED_CARD_T_queue,
+    due => ANKI_SCHEDULED_CARD_T_due,
+    interval => ANKI_SCHEDULED_CARD_T_interval,
+    ease => ANKI_SCHEDULED_CARD_T_ease,
+    reps => ANKI_SCHEDULED_CARD_T_reps,
+    lapses => ANKI_SCHEDULED_CARD_T_lapses,
+    remaining => ANKI_SCHEDULED_CARD_T_remaining,
+    has_memory => ANKI_SCHEDULED_CARD_T_has_memory,
+    memory => ANKI_SCHEDULED_CARD_T_memory,
+);
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -89,6 +122,12 @@ pub struct Time {
     pub seconds_until_rollover: u32,
     pub elapsed_days: u32,
 }
+crate::target_abi::layout!(Time, ANKI_SCHEDULE_TIME_T_SIZE, ANKI_SCHEDULE_TIME_T_ALIGN,
+    now => ANKI_SCHEDULE_TIME_T_now,
+    today => ANKI_SCHEDULE_TIME_T_today,
+    seconds_until_rollover => ANKI_SCHEDULE_TIME_T_seconds_until_rollover,
+    elapsed_days => ANKI_SCHEDULE_TIME_T_elapsed_days,
+);
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -101,6 +140,15 @@ pub struct Review {
     pub delay_seconds: u32,
     pub leech: bool,
 }
+crate::target_abi::layout!(Review, ANKI_REVIEW_RESULT_T_SIZE, ANKI_REVIEW_RESULT_T_ALIGN,
+    card => ANKI_REVIEW_RESULT_T_card,
+    interval => ANKI_REVIEW_RESULT_T_interval,
+    last_interval => ANKI_REVIEW_RESULT_T_last_interval,
+    review_kind => ANKI_REVIEW_RESULT_T_review_kind,
+    factor => ANKI_REVIEW_RESULT_T_factor,
+    delay_seconds => ANKI_REVIEW_RESULT_T_delay_seconds,
+    leech => ANKI_REVIEW_RESULT_T_leech,
+);
 
 fn rounded_days(interval: f32, minimum: u32, maximum: u32) -> u32 {
     (round(interval) as u32).max(1).max(minimum).min(maximum)

@@ -9,6 +9,12 @@ struct AudioBlock {
     generation: u32,
     samples: [i16; BLOCK],
 }
+crate::target_abi::layout!(AudioBlock, AUDIO_BLOCK_T_SIZE, AUDIO_BLOCK_T_ALIGN,
+    count => AUDIO_BLOCK_T_count,
+    nonzero_count => AUDIO_BLOCK_T_nonzero_count,
+    generation => AUDIO_BLOCK_T_generation,
+    samples => AUDIO_BLOCK_T_samples,
+);
 impl AudioBlock {
     fn empty() -> Self {
         Self {

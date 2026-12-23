@@ -19,6 +19,12 @@ pub struct Transport {
     pub(crate) read: Option<Read>,
     pub(crate) close: Option<Close>,
 }
+crate::target_abi::layout!(Transport, ANKI_TRANSPORT_T_SIZE, ANKI_TRANSPORT_T_ALIGN,
+    context => ANKI_TRANSPORT_T_context,
+    open => ANKI_TRANSPORT_T_open,
+    read => ANKI_TRANSPORT_T_read,
+    close => ANKI_TRANSPORT_T_close,
+);
 
 #[repr(C)]
 struct Input {
@@ -26,12 +32,22 @@ struct Input {
     size: usize,
     pos: usize,
 }
+crate::target_abi::layout!(Input, ZSTD_INBUFFER_SIZE, ZSTD_INBUFFER_ALIGN,
+    source => ZSTD_INBUFFER_src,
+    size => ZSTD_INBUFFER_size,
+    pos => ZSTD_INBUFFER_pos,
+);
 #[repr(C)]
 struct Output {
     destination: *mut c_void,
     size: usize,
     pos: usize,
 }
+crate::target_abi::layout!(Output, ZSTD_OUTBUFFER_SIZE, ZSTD_OUTBUFFER_ALIGN,
+    destination => ZSTD_OUTBUFFER_dst,
+    size => ZSTD_OUTBUFFER_size,
+    pos => ZSTD_OUTBUFFER_pos,
+);
 
 unsafe extern "C" {
     fn malloc(bytes: usize) -> *mut c_void;

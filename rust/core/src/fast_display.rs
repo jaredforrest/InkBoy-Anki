@@ -48,6 +48,12 @@ struct Timing {
     upload: i64,
     bytes: u32,
 }
+crate::target_abi::layout!(Timing, SSD1681_TIMING_T_SIZE, SSD1681_TIMING_T_ALIGN,
+    busy => SSD1681_TIMING_T_busy_us,
+    activation => SSD1681_TIMING_T_activation_us,
+    upload => SSD1681_TIMING_T_upload_us,
+    bytes => SSD1681_TIMING_T_upload_bytes,
+);
 #[repr(align(4))]
 struct FrameBuffer(UnsafeCell<[u8; FRAME]>);
 

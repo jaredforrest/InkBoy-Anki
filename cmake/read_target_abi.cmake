@@ -1,0 +1,36 @@
+# Compile the ABI probe with the same command and SDK headers as the Anki
+# transport. Extract compile-time values without attempting to run Xtensa code.
+file(READ "${BUILD_DIR}/compile_commands.json" commands)
+string(REGEX MATCH "{[^{}]*\"file\"[ \t\r\n]*:[ \t\r\n]*\"[^\"]*/standalone/native/esp_transport\\.c\"[^{}]*}" entry "${commands}")
+if(NOT entry)
+    message(FATAL_ERROR "Cannot find the ESP-IDF transport compilation command")
+endif()
+string(JSON command GET "${entry}" command)
+string(JSON source GET "${entry}" file)
+string(JSON directory GET "${entry}" directory)
+separate_arguments(args NATIVE_COMMAND "${command}")
+list(REMOVE_ITEM args "${source}")
+list(FIND args "-o" index)
+if(index LESS 0)
+    message(FATAL_ERROR "No output argument in ESP-IDF compilation command")
+endif()
+list(REMOVE_AT args ${index})
+list(REMOVE_AT args ${index})
+execute_process(COMMAND ${args} "${PROBE}" -o "${OUTPUT}.o"
+    -MD -MF "${OUTPUT}.d" -MT "${OUTPUT}"
+    WORKING_DIRECTORY "${directory}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${NM}" -S --format=posix "${OUTPUT}.o"
+    OUTPUT_VARIABLE symbols COMMAND_ERROR_IS_FATAL ANY)
+string(REGEX MATCHALL "inkboy_abi_[A-Za-z0-9_]+ [A-Za-z] [0-9a-fA-F]+ [0-9a-fA-F]+" matches "${symbols}")
+if(NOT matches)
+    message(FATAL_ERROR "No target ABI constants extracted")
+endif()
+set(content "// Generated from the actual ESP-IDF compiler and headers.\n")
+foreach(symbol IN LISTS matches)
+    string(REGEX MATCH "inkboy_abi_([A-Za-z0-9_]+) [A-Za-z] [0-9a-fA-F]+ ([0-9a-fA-F]+)" _ "${symbol}")
+    math(EXPR value "0x${CMAKE_MATCH_2} - 1")
+    string(APPEND content "pub const ${CMAKE_MATCH_1}: usize = ${value};\n")
+endforeach()
+file(WRITE "${OUTPUT}.tmp" "${content}")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${OUTPUT}.tmp" "${OUTPUT}"
+    COMMAND_ERROR_IS_FATAL ANY)

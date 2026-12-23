@@ -1,4 +1,7 @@
 #![no_std]
+#![deny(clashing_extern_declarations)]
+
+mod target_abi;
 
 #[cfg(all(feature = "app", target_arch = "xtensa"))]
 pub mod anki_ui;

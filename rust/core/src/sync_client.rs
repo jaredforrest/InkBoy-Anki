@@ -10,6 +10,7 @@ use crate::{
     },
     study_session::{Entries, get, integer, item, number},
     sync_wire::{Transport, anki_wire_request},
+    target_abi::posix::{ENOENT, F_OK, O_CREAT, O_EXCL, O_WRONLY},
 };
 use core::{
     ffi::{CStr, c_char, c_int, c_void},
@@ -21,17 +22,17 @@ const JSON_LIMIT: usize = 1024 * 1024;
 const DATABASE_LIMIT: usize = 128 * 1024 * 1024;
 const BATCH: usize = 100;
 const MAX_REVIEWS: u32 = 256;
-#[cfg(all(not(target_arch = "xtensa"), target_os = "linux"))]
-const CREATE_NEW: c_int = 1 | 64 | 128;
-#[cfg(target_os = "macos")]
-const CREATE_NEW: c_int = 1 | 0x200 | 0x800;
-
 #[repr(C)]
 pub struct Client {
     transport: Transport,
     key: *const c_char,
     session: *const c_char,
 }
+crate::target_abi::layout!(Client, ANKI_SYNC_CLIENT_T_SIZE, ANKI_SYNC_CLIENT_T_ALIGN,
+    transport => ANKI_SYNC_CLIENT_T_transport,
+    key => ANKI_SYNC_CLIENT_T_key,
+    session => ANKI_SYNC_CLIENT_T_session,
+);
 
 unsafe extern "C" {
     fn cJSON_ParseWithLength(bytes: *const c_char, length: usize) -> RawJson;
@@ -71,10 +72,7 @@ unsafe extern "C" {
     fn fflush(file: *mut c_void) -> c_int;
     fn fclose(file: *mut c_void) -> c_int;
     fn fsync(fd: c_int) -> c_int;
-    #[cfg(not(target_arch = "xtensa"))]
     fn open(path: *const c_char, flags: c_int, ...) -> c_int;
-    #[cfg(target_arch = "xtensa")]
-    fn inkboy_open_download(path: *const c_char) -> c_int;
     fn close(fd: c_int) -> c_int;
     fn unlink(path: *const c_char) -> c_int;
     fn rename(from: *const c_char, to: *const c_char) -> c_int;
@@ -317,10 +315,7 @@ pub unsafe extern "C" fn anki_sync_download(client: *mut Client, new_path: *cons
     let Some(header) = make_header(client) else {
         return false;
     };
-    #[cfg(target_arch = "xtensa")]
-    let fd = unsafe { inkboy_open_download(new_path) };
-    #[cfg(not(target_arch = "xtensa"))]
-    let fd = unsafe { open(new_path, CREATE_NEW, 0o600 as c_int) };
+    let fd = unsafe { open(new_path, O_WRONLY | O_CREAT | O_EXCL, 0o600 as c_int) };
     if fd < 0 {
         return false;
     }
@@ -875,7 +870,7 @@ pub unsafe extern "C" fn anki_sync_recover_snapshot(
     remove(snapshot) && unsafe { rename(backup, snapshot) == 0 }
 }
 fn remove(path: *const c_char) -> bool {
-    (unsafe { unlink(path) == 0 }) || journal::errno() == 2
+    (unsafe { unlink(path) == 0 }) || journal::errno() == ENOENT
 }
 /// # Safety
 /// Client must be valid, all paths distinct valid C strings, uploaded writable.
@@ -910,7 +905,7 @@ pub unsafe extern "C" fn anki_sync_refresh(
     }
     // Try the local recovery first. If neither copy is usable, downloading
     // a fresh server snapshot remains possible, including with a pending journal.
-    let snapshot_ok = if unsafe { access(backup, 0) } == 0 {
+    let snapshot_ok = if unsafe { access(backup, F_OK) } == 0 {
         unsafe { anki_sync_recover_snapshot(snapshot, backup) }
     } else {
         snapshot_valid(snapshot)

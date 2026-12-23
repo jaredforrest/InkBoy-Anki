@@ -405,6 +405,9 @@ dependencies = [
 [[package]]
 name = "inkboy-core"
 version = "0.1.0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "inkboy-ffi"

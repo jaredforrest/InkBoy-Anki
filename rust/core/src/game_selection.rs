@@ -126,6 +126,9 @@ pub unsafe extern "C" fn inkboy_choose_game_start(
 pub struct GameEntry {
     name: [c_char; 256],
 }
+crate::target_abi::layout!(GameEntry, GAME_ENTRY_T_SIZE, GAME_ENTRY_T_ALIGN,
+    name => GAME_ENTRY_T_name,
+);
 
 /// # Safety
 /// The names and callback functions must remain valid for the selection loop.

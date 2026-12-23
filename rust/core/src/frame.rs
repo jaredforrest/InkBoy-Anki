@@ -48,6 +48,12 @@ pub struct LatestFrame {
     front: u32,
     back: u32,
 }
+crate::target_abi::layout!(LatestFrame, LATEST_FRAME_T_SIZE, LATEST_FRAME_T_ALIGN,
+    pixels => LATEST_FRAME_T_pixels,
+    middle => LATEST_FRAME_T_middle,
+    front => LATEST_FRAME_T_front,
+    back => LATEST_FRAME_T_back,
+);
 
 // Raw field access is deliberate: producer and consumer own different slots,
 // so creating an exclusive reference to the complete shared struct would be

@@ -39,9 +39,6 @@
 #define LAST_SYNC ROOT "/last-sync"
 
 static const char *TAG = "anki-local";
-typedef struct {
-    char ssid[33], password[65], key[129], timezone[96];
-} local_config_t;
 
 int inkboy_anki_minutes_west(int64_t seconds)
 {

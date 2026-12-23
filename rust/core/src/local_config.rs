@@ -11,6 +11,12 @@ pub struct LocalConfig {
     pub key: [c_char; 129],
     pub timezone: [c_char; 96],
 }
+crate::target_abi::layout!(LocalConfig, LOCAL_CONFIG_T_SIZE, LOCAL_CONFIG_T_ALIGN,
+    ssid => LOCAL_CONFIG_T_ssid,
+    password => LOCAL_CONFIG_T_password,
+    key => LOCAL_CONFIG_T_key,
+    timezone => LOCAL_CONFIG_T_timezone,
+);
 
 impl LocalConfig {
     fn empty() -> Self {

@@ -1,5 +1,6 @@
 /* ESP-IDF and ES8311 hardware bridge derived from the pinned ws154 component. */
 #include "game_audio.h"
+#include "game_audio_sdk.h"
 
 #include <inttypes.h>
 #include <stdlib.h>
@@ -26,13 +27,6 @@
 
 static const char *TAG = "game_audio";
 static game_audio_config_t s_config = GAME_AUDIO_CONFIG_DEFAULT;
-
-typedef struct {
-    size_t count;
-    size_t nonzero_count;
-    uint32_t generation;
-    int16_t samples[GAME_AUDIO_BLOCK_SAMPLES];
-} audio_block_t;
 
 typedef struct {
     audio_codec_ctrl_if_t iface;

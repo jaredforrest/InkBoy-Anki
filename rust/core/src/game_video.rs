@@ -226,7 +226,9 @@ pub unsafe extern "C" fn game_video_save(game: *const c_void, video: *const Game
         return 0x103;
     }
     if video.overrides == 0 {
-        return if unsafe { remove(path.as_ptr()) } == 0 || errno() == 2 {
+        return if unsafe { remove(path.as_ptr()) } == 0
+            || errno() == crate::target_abi::posix::ENOENT
+        {
             0
         } else {
             -1

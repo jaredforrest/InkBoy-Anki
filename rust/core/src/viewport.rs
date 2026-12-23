@@ -7,6 +7,12 @@ pub struct View {
     pub width: u8,
     pub height: u8,
 }
+crate::target_abi::layout!(View, GAME_VIEW_T_SIZE, GAME_VIEW_T_ALIGN,
+    x => GAME_VIEW_T_x,
+    y => GAME_VIEW_T_y,
+    width => GAME_VIEW_T_width,
+    height => GAME_VIEW_T_height,
+);
 pub const FILL: View = View {
     x: 0,
     y: 10,

@@ -176,7 +176,7 @@ unsafe fn inkboy_anki_setup(config: *mut LocalConfig) -> bool {
         notice(c"ANKI SD ERROR", c"CHECK SD CARD", c"THEN TRY AGAIN");
         return false;
     }
-    if unsafe { access(CONFIG.as_ptr(), 0) } != 0 {
+    if unsafe { access(CONFIG.as_ptr(), crate::target_abi::posix::F_OK) } != 0 {
         notice(
             c"ANKI SETUP REQUIRED",
             c"PREPARE STANDALONE.CFG",
@@ -207,7 +207,9 @@ unsafe fn inkboy_anki_setup(config: *mut LocalConfig) -> bool {
     true
 }
 fn inkboy_anki_finish(config: &mut LocalConfig) {
-    if !unsafe { screen_failed() } && unsafe { access(JOURNAL.as_ptr(), 0) } == 0 {
+    if !unsafe { screen_failed() }
+        && unsafe { access(JOURNAL.as_ptr(), crate::target_abi::posix::F_OK) } == 0
+    {
         inkboy_anki_sync_now(config, false);
     }
     // Explicitly clear the credentials before returning to the player.
@@ -554,7 +556,7 @@ pub extern "C" fn anki_standalone_open() {
                 selected = (menu.count + 1) as u32;
                 continue;
             }
-            if unsafe { access(SNAPSHOT.as_ptr(), 0) } != 0 {
+            if unsafe { access(SNAPSHOT.as_ptr(), crate::target_abi::posix::F_OK) } != 0 {
                 notice(
                     c"NO COLLECTION",
                     c"SYNC ON WIFI FIRST",

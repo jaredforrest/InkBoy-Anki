@@ -9,6 +9,10 @@ pub struct Reader {
     pub(crate) cursor: *const u8,
     pub(crate) end: *const u8,
 }
+crate::target_abi::layout!(Reader, PROTO_READER_T_SIZE, PROTO_READER_T_ALIGN,
+    cursor => PROTO_READER_T_cursor,
+    end => PROTO_READER_T_end,
+);
 
 #[repr(C)]
 pub struct Field {
@@ -18,6 +22,13 @@ pub struct Field {
     pub(crate) bytes: *const u8,
     pub(crate) length: usize,
 }
+crate::target_abi::layout!(Field, PROTO_FIELD_T_SIZE, PROTO_FIELD_T_ALIGN,
+    field => PROTO_FIELD_T_field,
+    wire => PROTO_FIELD_T_wire,
+    integer => PROTO_FIELD_T_integer,
+    bytes => PROTO_FIELD_T_bytes,
+    length => PROTO_FIELD_T_length,
+);
 
 impl Reader {
     unsafe fn varint(&mut self) -> Option<u64> {

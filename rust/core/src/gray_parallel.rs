@@ -18,6 +18,15 @@ pub struct Policy {
     budget: [[[u8; 4]; 193]; 2],
     scaled: [[u8; MAX_DOSE + 1]; 7],
 }
+crate::target_abi::layout!(Policy, TARGET_POLICY_T_SIZE, TARGET_POLICY_T_ALIGN,
+    config => TARGET_POLICY_T_config,
+    adaptive => TARGET_POLICY_T_adaptive,
+    adaptive_configured => TARGET_POLICY_T_adaptive_configured,
+    weak_enabled => TARGET_POLICY_T_weak_enabled,
+    origin_targets => TARGET_POLICY_T_origin_targets,
+    budget => TARGET_POLICY_T_budget,
+    scaled => TARGET_POLICY_T_scaled,
+);
 #[repr(C)]
 #[derive(Default)]
 pub struct ResultRow {
@@ -26,6 +35,12 @@ pub struct ResultRow {
     reversals: u32,
     active_count: u32,
 }
+crate::target_abi::layout!(ResultRow, PARALLEL_RESULT_T_SIZE, PARALLEL_RESULT_T_ALIGN,
+    pending_delta => PARALLEL_RESULT_T_pending_delta,
+    returns => PARALLEL_RESULT_T_returns,
+    reversals => PARALLEL_RESULT_T_reversals,
+    active_count => PARALLEL_RESULT_T_active_count,
+);
 #[repr(C)]
 pub struct Job {
     plan: *mut Plan,
@@ -44,6 +59,23 @@ pub struct Job {
     do_masks: bool,
     do_complete: bool,
 }
+crate::target_abi::layout!(Job, PARALLEL_JOB_T_SIZE, PARALLEL_JOB_T_ALIGN,
+    plan => PARALLEL_JOB_T_plan,
+    binary => PARALLEL_JOB_T_binary,
+    game => PARALLEL_JOB_T_game,
+    follow_black_in => PARALLEL_JOB_T_follow_black_in,
+    follow_white_in => PARALLEL_JOB_T_follow_white_in,
+    black_out => PARALLEL_JOB_T_black_out,
+    white_out => PARALLEL_JOB_T_white_out,
+    follow_black_out => PARALLEL_JOB_T_follow_black_out,
+    follow_white_out => PARALLEL_JOB_T_follow_white_out,
+    black_in => PARALLEL_JOB_T_black_in,
+    white_in => PARALLEL_JOB_T_white_in,
+    hold_mask => PARALLEL_JOB_T_hold_mask,
+    do_target => PARALLEL_JOB_T_do_target,
+    do_masks => PARALLEL_JOB_T_do_masks,
+    do_complete => PARALLEL_JOB_T_do_complete,
+);
 /// # Safety
 /// policy is writable, plan is initialized with valid tuning and geometry, and no worker is using policy.
 #[unsafe(no_mangle)]

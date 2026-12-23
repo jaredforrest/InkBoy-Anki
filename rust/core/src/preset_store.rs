@@ -3,6 +3,7 @@ use crate::{
     display_preset::{Preset, display_preset_is_default_name, display_preset_valid},
     journal::errno,
     preset_json::{preset_json_decode, preset_json_encode, preset_json_status_name},
+    target_abi::posix::{DIRENT_NAME_OFFSET, EEXIST, ENOENT, F_OK, Mode},
 };
 use core::{
     ffi::{CStr, c_char, c_int, c_void},
@@ -24,6 +25,10 @@ pub struct Entry {
     pub file: [c_char; 32],
     pub name: [c_char; 21],
 }
+crate::target_abi::layout!(Entry, PRESET_ENTRY_T_SIZE, PRESET_ENTRY_T_ALIGN,
+    file => PRESET_ENTRY_T_file,
+    name => PRESET_ENTRY_T_name,
+);
 unsafe extern "C" {
     fn game_storage_root() -> *const c_char;
     fn game_storage_mount() -> c_int;
@@ -37,7 +42,7 @@ unsafe extern "C" {
     fn opendir(path: *const c_char) -> *mut c_void;
     fn readdir(dir: *mut c_void) -> *mut c_void;
     fn closedir(dir: *mut c_void) -> c_int;
-    fn mkdir(path: *const c_char, mode: u32) -> c_int;
+    fn mkdir(path: *const c_char, mode: Mode) -> c_int;
     fn access(path: *const c_char, mode: c_int) -> c_int;
     #[cfg(target_arch = "xtensa")]
     fn esp_log_write(level: c_int, tag: *const c_char, format: *const c_char, ...);
@@ -169,7 +174,7 @@ fn log_reserved(path: *const c_char) {
 fn read_preset(path: &Path<192>, mode: u32, scratch: &Buffer, preset: *mut Preset) -> u32 {
     let file = unsafe { fopen(path.ptr(), c"rb".as_ptr()) };
     if file.is_null() {
-        return if errno() == 2 { NOT_FOUND } else { IO };
+        return if errno() == ENOENT { NOT_FOUND } else { IO };
     }
     let length = unsafe { fread(scratch.0.cast(), 1, FILE_MAX + 1, file) };
     let failed = unsafe { ferror(file) } != 0;
@@ -190,14 +195,6 @@ fn read_preset(path: &Path<192>, mode: u32, scratch: &Buffer, preset: *mut Prese
         INVALID
     }
 }
-// POSIX dirent ABI offsets: the ESP-IDF newlib header uses ino_t(2) and
-// d_type(1); the Linux host has ino_t, off_t, reclen and d_type.
-#[cfg(target_arch = "xtensa")]
-const NAME_OFFSET: usize = 3;
-#[cfg(all(not(target_arch = "xtensa"), target_os = "linux"))]
-const NAME_OFFSET: usize = 19;
-#[cfg(target_os = "macos")]
-const NAME_OFFSET: usize = 21;
 fn scan(mode: u32, mut visit: impl FnMut(&[u8], &Preset)) -> u32 {
     let Some(directory) = mode_directory(mode) else {
         return IO;
@@ -207,7 +204,7 @@ fn scan(mode: u32, mut visit: impl FnMut(&[u8], &Preset)) -> u32 {
     }
     let dir = unsafe { opendir(directory.ptr()) };
     if dir.is_null() {
-        return if errno() == 2 { OK } else { IO };
+        return if errno() == ENOENT { OK } else { IO };
     }
     let dir = Dir(dir);
     let Some(scratch) = Buffer::new(FILE_MAX + 1) else {
@@ -218,7 +215,8 @@ fn scan(mode: u32, mut visit: impl FnMut(&[u8], &Preset)) -> u32 {
         if entry.is_null() {
             break;
         }
-        let file = unsafe { CStr::from_ptr(entry.cast::<c_char>().add(NAME_OFFSET)) }.to_bytes();
+        let file =
+            unsafe { CStr::from_ptr(entry.cast::<c_char>().add(DIRENT_NAME_OFFSET)) }.to_bytes();
         if !file_valid(file) {
             continue;
         }
@@ -319,7 +317,7 @@ pub unsafe extern "C" fn preset_store_load(
     read_preset(&path, mode, &scratch, preset)
 }
 fn make_directory(path: *const c_char) -> bool {
-    (unsafe { mkdir(path, 0o777) == 0 }) || errno() == 17
+    (unsafe { mkdir(path, 0o777) == 0 }) || errno() == EEXIST
 }
 fn directories(mode: u32) -> bool {
     for parent in [b"/inkboy".as_slice(), b"/inkboy/presets"] {
@@ -378,7 +376,7 @@ pub unsafe extern "C" fn preset_store_save_new(source: *const Preset, saved: *mu
         let Some(path) = file_path(source.mode, &file.bytes[..file.used]) else {
             return IO;
         };
-        if unsafe { access(path.ptr(), 0) } == 0 {
+        if unsafe { access(path.ptr(), F_OK) } == 0 {
             continue;
         }
         let mut name = Path::<21>::new();

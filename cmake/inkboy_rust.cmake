@@ -16,12 +16,22 @@ function(inkboy_link_rust component)
         endif()
         set(target_dir "${CMAKE_BINARY_DIR}/inkboy-rust")
         set(archive "${target_dir}/${rust_target}/release/libinkboy_ffi.a")
+        set(target_abi "${CMAKE_BINARY_DIR}/inkboy-target-abi.rs")
+        add_custom_command(OUTPUT "${target_abi}"
+            COMMAND "${CMAKE_COMMAND}" "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
+                "-DPROBE=${repo}/cmake/target_abi.c" "-DOUTPUT=${target_abi}"
+                "-DNM=${CMAKE_NM}" -P "${repo}/cmake/read_target_abi.cmake"
+            DEPENDS "${repo}/cmake/target_abi.c" "${repo}/cmake/read_target_abi.cmake"
+                "${CMAKE_BINARY_DIR}/compile_commands.json"
+            DEPFILE "${target_abi}.d"
+            VERBATIM)
         file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${repo}/rust/core/src/*.rs" "${repo}/rust/ffi/src/*.rs")
         add_custom_command(OUTPUT "${archive}"
-            COMMAND "${INKBOY_RUST_CARGO}" ${toolchain_args} build --locked -Z build-std=core
+            COMMAND "${CMAKE_COMMAND}" -E env "INKBOY_TARGET_ABI=${target_abi}"
+                "${INKBOY_RUST_CARGO}" ${toolchain_args} build --locked -Z build-std=core
                 --release --package inkboy-ffi --features "${rust_features}" --target "${rust_target}" --target-dir "${target_dir}"
                 --manifest-path "${repo}/Cargo.toml"
-            DEPENDS ${rust_sources} "${repo}/Cargo.toml" "${repo}/Cargo.lock"
+            DEPENDS ${rust_sources} "${target_abi}" "${repo}/Cargo.toml" "${repo}/Cargo.lock"
                 "${repo}/rust/core/Cargo.toml" "${repo}/rust/ffi/Cargo.toml"
             WORKING_DIRECTORY "${repo}" VERBATIM)
         add_custom_target(inkboy_rust_build DEPENDS "${archive}")

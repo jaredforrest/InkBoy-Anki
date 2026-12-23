@@ -1,14 +1,13 @@
 //! Durable, versioned review journal, compatible with existing SD cards.
+use crate::target_abi::posix::{ENOENT, O_WRONLY, Offset};
 use core::{
-    ffi::{c_char, c_int, c_long, c_void},
+    ffi::{c_char, c_int, c_void},
     ptr, slice,
 };
 
 const MAX_RECORD: usize = 16384;
 const HEADER_SIZE: usize = 12;
 const MAGIC: [u8; 4] = *b"IBR\x01";
-const ENOENT: c_int = 2;
-const O_WRONLY: c_int = 1;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +32,7 @@ unsafe extern "C" {
     fn fsync(fd: c_int) -> c_int;
     fn open(path: *const c_char, flags: c_int, ...) -> c_int;
     fn close(fd: c_int) -> c_int;
-    fn ftruncate(fd: c_int, length: c_long) -> c_int;
+    fn ftruncate(fd: c_int, length: Offset) -> c_int;
     fn malloc(size: usize) -> *mut c_void;
     fn free(memory: *mut c_void);
 }
@@ -191,7 +190,7 @@ pub unsafe extern "C" fn anki_journal_recover_tail(path: *const c_char) -> State
     if state != State::TornTail {
         return state;
     }
-    let Ok(length) = c_long::try_from(valid) else {
+    let Ok(length) = Offset::try_from(valid) else {
         return State::Io;
     };
     let fd = unsafe { open(path, O_WRONLY) };

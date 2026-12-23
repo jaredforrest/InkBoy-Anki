@@ -17,6 +17,12 @@ pub struct GrayConfig {
     retarget_gain: u8,
     scan_policy: u8,
 }
+crate::target_abi::layout!(GrayConfig, GRAY_CONFIG_T_SIZE, GRAY_CONFIG_T_ALIGN,
+    version => GRAY_CONFIG_T_version,
+    dose => GRAY_CONFIG_T_dose,
+    retarget_gain => GRAY_CONFIG_T_retarget_gain,
+    scan_policy => GRAY_CONFIG_T_scan_policy,
+);
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Adaptive {
@@ -25,6 +31,12 @@ pub struct Adaptive {
     return_delta: [i8; 6],
     reverse_percent: [u8; 6],
 }
+crate::target_abi::layout!(Adaptive, GRAY_ADAPTIVE_T_SIZE, GRAY_ADAPTIVE_T_ALIGN,
+    history_mode => GRAY_ADAPTIVE_T_history_mode,
+    weak_wl => GRAY_ADAPTIVE_T_weak_wl,
+    return_delta => GRAY_ADAPTIVE_T_return_delta,
+    reverse_percent => GRAY_ADAPTIVE_T_reverse_percent,
+);
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Profile {
@@ -36,6 +48,15 @@ pub struct Profile {
     holds_hi: u8,
     adaptive: Adaptive,
 }
+crate::target_abi::layout!(Profile, GRAY_PROFILE_T_SIZE, GRAY_PROFILE_T_ALIGN,
+    version => GRAY_PROFILE_T_version,
+    tuning => GRAY_PROFILE_T_tuning,
+    strength => GRAY_PROFILE_T_strength,
+    immediate => GRAY_PROFILE_T_immediate,
+    holds_lo => GRAY_PROFILE_T_holds_lo,
+    holds_hi => GRAY_PROFILE_T_holds_hi,
+    adaptive => GRAY_PROFILE_T_adaptive,
+);
 const DEFAULT_CONFIG: GrayConfig = GrayConfig {
     version: 1,
     dose: if cfg!(feature = "gdem") {

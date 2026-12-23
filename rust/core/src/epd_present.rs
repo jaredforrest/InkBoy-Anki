@@ -14,6 +14,11 @@ struct Mode {
     dither_black: u8,
     dither_white: u8,
 }
+crate::target_abi::layout!(Mode, EPD_PRESENT_MODE_T_SIZE, EPD_PRESENT_MODE_T_ALIGN,
+    mode => EPD_PRESENT_MODE_T_mode,
+    dither_black => EPD_PRESENT_MODE_T_dither_black,
+    dither_white => EPD_PRESENT_MODE_T_dither_white,
+);
 #[repr(C)]
 struct Config {
     frame: *mut u8,
@@ -21,6 +26,12 @@ struct Config {
     on_fail: unsafe extern "C" fn(),
     log_tag: *const c_char,
 }
+crate::target_abi::layout!(Config, EPD_PRESENT_CONFIG_T_SIZE, EPD_PRESENT_CONFIG_T_ALIGN,
+    frame => EPD_PRESENT_CONFIG_T_frame,
+    mode => EPD_PRESENT_CONFIG_T_mode,
+    on_fail => EPD_PRESENT_CONFIG_T_on_fail,
+    log_tag => EPD_PRESENT_CONFIG_T_log_tag,
+);
 #[repr(C)]
 pub struct Presenter {
     config: Config,
@@ -35,6 +46,19 @@ pub struct Presenter {
     gray_source: *const u8,
     gray_view: View,
 }
+crate::target_abi::layout!(Presenter, EPD_PRESENT_T_SIZE, EPD_PRESENT_T_ALIGN,
+    config => EPD_PRESENT_T_config,
+    display => EPD_PRESENT_T_display,
+    analog => EPD_PRESENT_T_analog,
+    mode => EPD_PRESENT_T_mode,
+    dither_black => EPD_PRESENT_T_dither_black,
+    dither_white => EPD_PRESENT_T_dither_white,
+    updates => EPD_PRESENT_T_updates,
+    settling => EPD_PRESENT_T_settling,
+    last_drive => EPD_PRESENT_T_last_drive,
+    gray_source => EPD_PRESENT_T_gray_source,
+    gray_view => EPD_PRESENT_T_gray_view,
+);
 #[repr(C)]
 struct Timing {
     busy: i64,
@@ -42,6 +66,12 @@ struct Timing {
     upload: i64,
     bytes: u32,
 }
+crate::target_abi::layout!(Timing, SSD1681_TIMING_T_SIZE, SSD1681_TIMING_T_ALIGN,
+    busy => SSD1681_TIMING_T_busy_us,
+    activation => SSD1681_TIMING_T_activation_us,
+    upload => SSD1681_TIMING_T_upload_us,
+    bytes => SSD1681_TIMING_T_upload_bytes,
+);
 unsafe extern "C" {
     fn fast_display_set_dither_pulses(black: u32, white: u32) -> i32;
     fn fast_display_full(display: Handle, frame: *const u8, mode: u32) -> i32;

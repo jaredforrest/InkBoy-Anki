@@ -19,6 +19,13 @@ pub struct Preset {
     pub white_pulses: u8,
     pub gray: [u8; 38],
 }
+crate::target_abi::layout!(Preset, DISPLAY_PRESET_T_SIZE, DISPLAY_PRESET_T_ALIGN,
+    mode => DISPLAY_PRESET_T_mode,
+    name => DISPLAY_PRESET_T_name,
+    black_pulses => DISPLAY_PRESET_T_black_pulses,
+    white_pulses => DISPLAY_PRESET_T_white_pulses,
+    gray => DISPLAY_PRESET_T_gray,
+);
 const NAME_DEFAULT: [c_char; 21] = [
     68, 101, 102, 97, 117, 108, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];

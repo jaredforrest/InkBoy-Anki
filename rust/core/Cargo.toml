@@ -47,3 +47,6 @@ fast-display = ["display-drive", "gray-plan"]
 gray-recovery = ["gray-plan"]
 
 game-audio = []
+
+[target.'cfg(not(target_arch = "xtensa"))'.dependencies]
+libc = { version = "0.2", default-features = false }

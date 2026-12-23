@@ -19,6 +19,14 @@ sh standalone/run_host_tests.sh
 
 This exercises the renderer, scheduling, persistent review journal and the official Anki sync protocol with disposable collections. The Python interpreter is needed only when using the official Anki server via its Python package.
 
+## Target ABI checks
+
+ESP-IDF compiles `cmake/target_abi.c` with the exact compiler options and headers it uses for the Anki transport. CMake extracts compile-time values from the resulting object and generates Rust constants in the build directory. The probe object is excluded from the firmware. A normal `idf.py build` performs this step automatically before Cargo builds the target archive.
+
+The checks cover file flags, error numbers, directory entries, scalar and offset types, shared structure sizes, alignments and field offsets, and native function signatures. The Rust compiler also rejects inconsistent extern declarations. This guards against host/target and SDK configuration differences. For example, ESP-IDF's Picolibc uses an `O_CREAT` value of 64, while Newlib uses 512. The Rust download code uses the build's generated value for exclusive file creation.
+
+The host runner tests native scheduling, rendering, review journals and the actual Anki synchronization protocol with disposable collections. These checks cannot measure real Wi-Fi, USB, Bluetooth, FATFS or e-paper behavior. Use the separately configured physical test build for those checks before releasing a new production firmware.
+
 ## Release images
 
 Activate ESP-IDF and use a clean tree with the submodule at its committed revision. Explicitly disable diagnostics first: the release script builds with the existing build configuration.

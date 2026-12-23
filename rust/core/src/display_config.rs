@@ -11,6 +11,14 @@ pub struct Recovery {
     pub tile_edge: u8,
     pub keep_paths: bool,
 }
+crate::target_abi::layout!(Recovery, GRAY_RECOVERY_TUNING_T_SIZE, GRAY_RECOVERY_TUNING_T_ALIGN,
+    black_pulses => GRAY_RECOVERY_TUNING_T_black_pulses,
+    light_halves => GRAY_RECOVERY_TUNING_T_light_halves,
+    dark_halves => GRAY_RECOVERY_TUNING_T_dark_halves,
+    groups => GRAY_RECOVERY_TUNING_T_groups,
+    tile_edge => GRAY_RECOVERY_TUNING_T_tile_edge,
+    keep_paths => GRAY_RECOVERY_TUNING_T_keep_paths,
+);
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DisplayConfig {
@@ -25,6 +33,18 @@ pub struct DisplayConfig {
     pub custom_base: u32,
     pub custom: Recovery,
 }
+crate::target_abi::layout!(DisplayConfig, DISPLAY_CONFIG_T_SIZE, DISPLAY_CONFIG_T_ALIGN,
+    mode => DISPLAY_CONFIG_T_mode,
+    dither_black_pulses => DISPLAY_CONFIG_T_dither_black_pulses,
+    dither_white_pulses => DISPLAY_CONFIG_T_dither_white_pulses,
+    show_fps => DISPLAY_CONFIG_T_show_fps,
+    border => DISPLAY_CONFIG_T_border,
+    graphics => DISPLAY_CONFIG_T_graphics,
+    scene_refresh => DISPLAY_CONFIG_T_scene_refresh,
+    custom_saved => DISPLAY_CONFIG_T_custom_saved,
+    custom_base => DISPLAY_CONFIG_T_custom_base,
+    custom => DISPLAY_CONFIG_T_custom,
+);
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct GameVideo {
@@ -34,6 +54,13 @@ pub struct GameVideo {
     pub graphics: u32,
     pub scene_refresh: bool,
 }
+crate::target_abi::layout!(GameVideo, GAME_VIDEO_T_SIZE, GAME_VIDEO_T_ALIGN,
+    overrides => GAME_VIDEO_T_overrides,
+    mode => GAME_VIDEO_T_mode,
+    border => GAME_VIDEO_T_border,
+    graphics => GAME_VIDEO_T_graphics,
+    scene_refresh => GAME_VIDEO_T_scene_refresh,
+);
 const EMPTY_RECOVERY: Recovery = Recovery {
     black_pulses: 0,
     light_halves: 0,

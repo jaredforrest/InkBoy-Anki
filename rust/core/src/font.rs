@@ -1,4 +1,5 @@
 //! Reader and rasterizer for the stable IBF1 SD-card font format.
+use crate::target_abi::posix::{SEEK_END, SEEK_SET};
 use core::{
     ffi::{CStr, c_char, c_int, c_long, c_void},
     ptr, slice,
@@ -27,6 +28,14 @@ pub struct Font {
     file_size: c_long,
     directory: *const c_char,
 }
+crate::target_abi::layout!(Font, INK_FONT_T_SIZE, INK_FONT_T_ALIGN,
+    file => INK_FONT_T_file,
+    index => INK_FONT_T_index,
+    count => INK_FONT_T_count,
+    size => INK_FONT_T_size,
+    file_size => INK_FONT_T_file_size,
+    directory => INK_FONT_T_directory,
+);
 
 fn word(bytes: &[u8]) -> u32 {
     u32::from_le_bytes(bytes[..4].try_into().unwrap())
@@ -100,13 +109,13 @@ impl Font {
         if self.file.is_null() {
             return false;
         }
-        if unsafe { fseek(self.file, 0, 2) } != 0 {
+        if unsafe { fseek(self.file, 0, SEEK_END) } != 0 {
             return false;
         }
         self.file_size = unsafe { ftell(self.file) };
         let mut header = [0; HEADER];
         if self.file_size < HEADER as c_long
-            || unsafe { fseek(self.file, 0, 0) } != 0
+            || unsafe { fseek(self.file, 0, SEEK_SET) } != 0
             || !self.read(&mut header)
             || header[..4] != *b"IBF1"
             || word(&header[4..]) != size
@@ -198,7 +207,7 @@ impl Font {
             let (width, height) = (entry[10] as usize, entry[11] as usize);
             let stride = width.div_ceil(8);
             let offset = HEADER + self.count as usize * ENTRY + word(&entry[4..]) as usize;
-            if unsafe { fseek(self.file, offset as c_long, 0) } != 0 {
+            if unsafe { fseek(self.file, offset as c_long, SEEK_SET) } != 0 {
                 return false;
             }
             for row in 0..height {

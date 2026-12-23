@@ -1,7 +1,8 @@
 //! SQLite's read-only VFS for an immutable collection snapshot.
+use crate::target_abi::posix::{EINTR, F_OK, O_RDONLY, Offset, SEEK_CUR, SEEK_END, SEEK_SET};
 use core::{
     cell::UnsafeCell,
-    ffi::{CStr, c_char, c_int, c_long, c_void},
+    ffi::{CStr, c_char, c_int, c_void},
     mem, ptr,
 };
 const OK: c_int = 0;
@@ -15,6 +16,14 @@ struct File {
     methods: *const Io,
     fd: c_int,
 }
+#[cfg(target_arch = "xtensa")]
+const _: () = {
+    use crate::target_abi::sdk;
+    assert!(core::mem::offset_of!(File, methods) == sdk::SQLITE_FILE_pMethods);
+    assert!(core::mem::offset_of!(File, fd) >= sdk::SQLITE_FILE_SIZE);
+    assert!(core::mem::align_of::<File>() >= sdk::SQLITE_FILE_ALIGN);
+};
+
 #[repr(C)]
 struct Io {
     version: c_int,
@@ -32,6 +41,22 @@ struct Io {
     characteristics: unsafe extern "C" fn(*mut File) -> c_int,
     extensions: [Placeholder; 6],
 }
+crate::target_abi::layout!(Io, SQLITE3_IO_METHODS_SIZE, SQLITE3_IO_METHODS_ALIGN,
+    version => SQLITE3_IO_METHODS_iVersion,
+    close => SQLITE3_IO_METHODS_xClose,
+    read => SQLITE3_IO_METHODS_xRead,
+    write => SQLITE3_IO_METHODS_xWrite,
+    truncate => SQLITE3_IO_METHODS_xTruncate,
+    sync => SQLITE3_IO_METHODS_xSync,
+    size => SQLITE3_IO_METHODS_xFileSize,
+    lock => SQLITE3_IO_METHODS_xLock,
+    unlock => SQLITE3_IO_METHODS_xUnlock,
+    reserved => SQLITE3_IO_METHODS_xCheckReservedLock,
+    control => SQLITE3_IO_METHODS_xFileControl,
+    sector => SQLITE3_IO_METHODS_xSectorSize,
+    characteristics => SQLITE3_IO_METHODS_xDeviceCharacteristics,
+    extensions => SQLITE3_IO_METHODS_xShmMap,
+);
 #[repr(C)]
 struct Vfs {
     version: c_int,
@@ -50,11 +75,28 @@ struct Vfs {
     current_time: unsafe extern "C" fn(*mut Vfs, *mut f64) -> c_int,
     extensions: [Placeholder; 5],
 }
+crate::target_abi::layout!(Vfs, SQLITE3_VFS_SIZE, SQLITE3_VFS_ALIGN,
+    version => SQLITE3_VFS_iVersion,
+    file_size => SQLITE3_VFS_szOsFile,
+    pathname => SQLITE3_VFS_mxPathname,
+    next => SQLITE3_VFS_pNext,
+    name => SQLITE3_VFS_zName,
+    app_data => SQLITE3_VFS_pAppData,
+    open => SQLITE3_VFS_xOpen,
+    delete => SQLITE3_VFS_xDelete,
+    access => SQLITE3_VFS_xAccess,
+    full_path => SQLITE3_VFS_xFullPathname,
+    dynamic => SQLITE3_VFS_xDlOpen,
+    randomness => SQLITE3_VFS_xRandomness,
+    sleep => SQLITE3_VFS_xSleep,
+    current_time => SQLITE3_VFS_xCurrentTime,
+    extensions => SQLITE3_VFS_xGetLastError,
+);
 unsafe extern "C" {
     fn open(name: *const c_char, flags: c_int, ...) -> c_int;
     fn close(fd: c_int) -> c_int;
     fn read(fd: c_int, buffer: *mut c_void, amount: usize) -> isize;
-    fn lseek(fd: c_int, offset: c_long, whence: c_int) -> c_long;
+    fn lseek(fd: c_int, offset: Offset, whence: c_int) -> Offset;
     fn access(name: *const c_char, mode: c_int) -> c_int;
     fn sqlite3_vfs_register(vfs: *mut Vfs, default: c_int) -> c_int;
 }
@@ -71,19 +113,19 @@ unsafe extern "C" fn read_file(
     amount: c_int,
     offset: i64,
 ) -> c_int {
-    let position = offset as c_long;
+    let position = offset as Offset;
     if position as i64 != offset {
         return IOERR | (22 << 8);
     }
     let fd = unsafe { (*file).fd };
-    if offset < 0 || amount < 0 || unsafe { lseek(fd, position, 0) } != position {
+    if offset < 0 || amount < 0 || unsafe { lseek(fd, position, SEEK_SET) } != position {
         return IOERR | (22 << 8);
     }
     let mut remaining = amount as usize;
     let mut cursor = buffer.cast::<u8>();
     while remaining != 0 {
         let bytes = unsafe { read(fd, cursor.cast(), remaining) };
-        if bytes < 0 && crate::journal::errno() == 4 {
+        if bytes < 0 && crate::journal::errno() == EINTR {
             continue;
         }
         if bytes < 0 {
@@ -112,12 +154,12 @@ unsafe extern "C" fn sync_file(_: *mut File, _: c_int) -> c_int {
 unsafe extern "C" fn file_size(file: *mut File, size: *mut i64) -> c_int {
     // All reads seek explicitly, but restore the offset to retain the stat-like contract.
     let fd = unsafe { (*file).fd };
-    let previous = unsafe { lseek(fd, 0, 1) };
+    let previous = unsafe { lseek(fd, 0, SEEK_CUR) };
     if previous < 0 {
         return IOERR | (7 << 8);
     }
-    let end = unsafe { lseek(fd, 0, 2) };
-    if unsafe { lseek(fd, previous, 0) } != previous || end < 0 {
+    let end = unsafe { lseek(fd, 0, SEEK_END) };
+    if unsafe { lseek(fd, previous, SEEK_SET) } != previous || end < 0 {
         return IOERR | (7 << 8);
     }
     unsafe {
@@ -175,7 +217,7 @@ unsafe extern "C" fn open_file(
     if name.is_null() || flags & 0x100 == 0 || flags & 1 == 0 {
         return CANTOPEN;
     }
-    let fd = unsafe { open(name, 0) };
+    let fd = unsafe { open(name, O_RDONLY) };
     if fd < 0 {
         return CANTOPEN;
     }
@@ -200,7 +242,7 @@ unsafe extern "C" fn access_file(
     result: *mut c_int,
 ) -> c_int {
     unsafe {
-        result.write(c_int::from(flags != 1 && access(name, 0) == 0));
+        result.write(c_int::from(flags != 1 && access(name, F_OK) == 0));
     }
     OK
 }
@@ -283,6 +325,16 @@ mod allocator {
         shutdown: unsafe extern "C" fn(*mut c_void),
         data: *mut c_void,
     }
+    crate::target_abi::layout!(Methods, SQLITE3_MEM_METHODS_SIZE, SQLITE3_MEM_METHODS_ALIGN,
+        alloc => SQLITE3_MEM_METHODS_xMalloc,
+        free => SQLITE3_MEM_METHODS_xFree,
+        realloc => SQLITE3_MEM_METHODS_xRealloc,
+        size => SQLITE3_MEM_METHODS_xSize,
+        round => SQLITE3_MEM_METHODS_xRoundup,
+        init => SQLITE3_MEM_METHODS_xInit,
+        shutdown => SQLITE3_MEM_METHODS_xShutdown,
+        data => SQLITE3_MEM_METHODS_pAppData,
+    );
     unsafe extern "C" fn alloc(size: c_int) -> *mut c_void {
         if size > 0 {
             unsafe { heap_caps_malloc(size as usize, CAPS) }

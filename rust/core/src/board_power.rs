@@ -8,6 +8,13 @@ struct GpioConfig {
     pulldown: i32,
     interrupt: i32,
 }
+crate::target_abi::layout!(GpioConfig, GPIO_CONFIG_T_SIZE, GPIO_CONFIG_T_ALIGN,
+    mask => GPIO_CONFIG_T_pin_bit_mask,
+    mode => GPIO_CONFIG_T_mode,
+    pullup => GPIO_CONFIG_T_pull_up_en,
+    pulldown => GPIO_CONFIG_T_pull_down_en,
+    interrupt => GPIO_CONFIG_T_intr_type,
+);
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct PmConfig {
@@ -15,6 +22,11 @@ struct PmConfig {
     min_freq_mhz: i32,
     light_sleep_enable: bool,
 }
+crate::target_abi::layout!(PmConfig, ESP_PM_CONFIG_T_SIZE, ESP_PM_CONFIG_T_ALIGN,
+    max_freq_mhz => ESP_PM_CONFIG_T_max_freq_mhz,
+    min_freq_mhz => ESP_PM_CONFIG_T_min_freq_mhz,
+    light_sleep_enable => ESP_PM_CONFIG_T_light_sleep_enable,
+);
 type Test = unsafe extern "C" fn(*mut c_void) -> bool;
 #[repr(C)]
 pub struct IdleConfig {
@@ -32,6 +44,21 @@ pub struct IdleConfig {
     asleep: Option<unsafe extern "C" fn(*mut c_void)>,
     waking: Option<unsafe extern "C" fn(*mut c_void)>,
 }
+crate::target_abi::layout!(IdleConfig, WS154_IDLE_CONFIG_T_SIZE, WS154_IDLE_CONFIG_T_ALIGN,
+    held => WS154_IDLE_CONFIG_T_held,
+    held_count => WS154_IDLE_CONFIG_T_held_count,
+    latch => WS154_IDLE_CONFIG_T_latch,
+    backstop_us => WS154_IDLE_CONFIG_T_backstop_us,
+    user => WS154_IDLE_CONFIG_T_user,
+    can_sleep => WS154_IDLE_CONFIG_T_can_sleep,
+    arm => WS154_IDLE_CONFIG_T_arm,
+    idle => WS154_IDLE_CONFIG_T_idle,
+    woken => WS154_IDLE_CONFIG_T_woken,
+    wait => WS154_IDLE_CONFIG_T_wait,
+    poll => WS154_IDLE_CONFIG_T_poll,
+    asleep => WS154_IDLE_CONFIG_T_asleep,
+    waking => WS154_IDLE_CONFIG_T_waking,
+);
 #[repr(C)]
 #[derive(Default)]
 pub struct IdleResult {
@@ -42,6 +69,14 @@ pub struct IdleResult {
     restored: i32,
     began_us: i64,
 }
+crate::target_abi::layout!(IdleResult, WS154_IDLE_RESULT_T_SIZE, WS154_IDLE_RESULT_T_ALIGN,
+    tried => WS154_IDLE_RESULT_T_tried,
+    slept => WS154_IDLE_RESULT_T_slept,
+    polled => WS154_IDLE_RESULT_T_polled,
+    error => WS154_IDLE_RESULT_T_error,
+    restored => WS154_IDLE_RESULT_T_restored,
+    began_us => WS154_IDLE_RESULT_T_began_us,
+);
 unsafe extern "C" {
     fn gpio_set_level(pin: i32, level: u32) -> i32;
     fn gpio_config(config: *const GpioConfig) -> i32;

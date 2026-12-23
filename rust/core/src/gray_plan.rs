@@ -14,6 +14,12 @@ pub struct Config {
     pub retarget_gain: u8,
     pub scan_policy: u8,
 }
+crate::target_abi::layout!(Config, GRAY_CONFIG_T_SIZE, GRAY_CONFIG_T_ALIGN,
+    version => GRAY_CONFIG_T_version,
+    dose => GRAY_CONFIG_T_dose,
+    retarget_gain => GRAY_CONFIG_T_retarget_gain,
+    scan_policy => GRAY_CONFIG_T_scan_policy,
+);
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Adaptive {
@@ -22,6 +28,12 @@ pub struct Adaptive {
     pub return_delta: [i8; 6],
     pub reverse_percent: [u8; 6],
 }
+crate::target_abi::layout!(Adaptive, GRAY_ADAPTIVE_T_SIZE, GRAY_ADAPTIVE_T_ALIGN,
+    history_mode => GRAY_ADAPTIVE_T_history_mode,
+    weak_wl => GRAY_ADAPTIVE_T_weak_wl,
+    return_delta => GRAY_ADAPTIVE_T_return_delta,
+    reverse_percent => GRAY_ADAPTIVE_T_reverse_percent,
+);
 pub const DEFAULT_CONFIG: Config = Config {
     version: 1,
     dose: if cfg!(feature = "gdem") {
@@ -39,6 +51,11 @@ pub struct History {
     pub black_steps: u8,
     pub white_steps: u8,
 }
+crate::target_abi::layout!(History, GRAY_HISTORY_T_SIZE, GRAY_HISTORY_T_ALIGN,
+    origin => GRAY_HISTORY_T_origin,
+    black_steps => GRAY_HISTORY_T_black_steps,
+    white_steps => GRAY_HISTORY_T_white_steps,
+);
 #[repr(C)]
 pub struct Plan {
     pub pixel: [u16; PIXELS],
@@ -58,6 +75,24 @@ pub struct Plan {
     pub adaptive_configured: bool,
     pub weak_wl: [u8; BYTES],
 }
+crate::target_abi::layout!(Plan, GRAY_PLAN_T_SIZE, GRAY_PLAN_T_ALIGN,
+    pixel => GRAY_PLAN_T_pixel,
+    active => GRAY_PLAN_T_active,
+    previous_binary => GRAY_PLAN_T_previous_binary,
+    previous_game => GRAY_PLAN_T_previous_game,
+    pending => GRAY_PLAN_T_pending,
+    config => GRAY_PLAN_T_config,
+    had_game => GRAY_PLAN_T_had_game,
+    view => GRAY_PLAN_T_view,
+    had_view => GRAY_PLAN_T_had_view,
+    history => GRAY_PLAN_T_history,
+    history_mode => GRAY_PLAN_T_history_mode,
+    history_returns => GRAY_PLAN_T_history_returns,
+    history_reversals => GRAY_PLAN_T_history_reversals,
+    adaptive => GRAY_PLAN_T_adaptive,
+    adaptive_configured => GRAY_PLAN_T_adaptive_configured,
+    weak_wl => GRAY_PLAN_T_weak_wl,
+);
 // The motion is symmetric around the target shade. Store only the
 // unsigned distance traversed, independent of the absolute shade.
 type StepTable = [[[u8; 2]; MAX_DOSE + 1]; 193];
