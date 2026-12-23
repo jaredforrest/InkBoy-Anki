@@ -355,7 +355,7 @@ pub fn host_archive(root: &Path) -> Result<PathBuf> {
     build_host_archive(root, std::iter::empty())
 }
 
-fn build_host_archive<'a>(
+pub(crate) fn build_host_archive<'a>(
     root: &Path,
     features: impl IntoIterator<Item = &'a str>,
 ) -> Result<PathBuf> {

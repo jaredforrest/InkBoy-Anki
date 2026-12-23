@@ -4,6 +4,8 @@ members = ["rust/host", "rust/core", "rust/ffi"]
 default-members = ["rust/host", "rust/core", "rust/ffi"]
 
 [profile.release]
+# O2 preserves the measured gray-planner throughput while avoiding O3 code growth.
+opt-level = 2
 panic = "abort"
 lto = true
 codegen-units = 1

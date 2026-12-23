@@ -27,7 +27,12 @@ fn baseline(root: &Path, revision: &str, name: &str) -> Result<Vec<u8>> {
             .current_dir(root)
             .args(["show", &format!("{revision}:{path}")])
             .output()?;
-        if output.status.success() {
+        if output.status.success()
+            && !output
+                .stdout
+                .windows(b"inkboy_gray_parallel_run".len())
+                .any(|window| window == b"inkboy_gray_parallel_run")
+        {
             return Ok(output.stdout);
         }
     }
@@ -62,25 +67,41 @@ fn build(root: &Path, work: &Path, label: &str, source: &Path) -> Result<PathBuf
     Ok(exe)
 }
 
+fn build_rust(root: &Path, work: &Path, headers: &Path) -> Result<PathBuf> {
+    let archive = crate::legacy_tests::build_host_archive(root, ["gray-plan"])?;
+    let exe = work.join("rust");
+    let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
+    run(Command::new(cc)
+        .args(["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-O2", "-I"])
+        .arg(headers)
+        .arg(root.join("rust/host/tests/fixtures/gray_plan_bench.c"))
+        .arg(root.join("main/gray_plan_parallel.c"))
+        .arg(archive)
+        .args(["-Wl,--gc-sections", "-lm", "-ldl", "-pthread", "-o"])
+        .arg(&exe))?;
+    Ok(exe)
+}
+
 pub fn compare(revision: &str) -> Result<()> {
     let root = root();
     let work = tempfile::tempdir()?;
     let old = work.path().join("old-sources");
-    let new = work.path().join("new-sources");
+    let headers = work.path().join("headers");
     fs::create_dir(&old)?;
-    fs::create_dir(&new)?;
+    fs::create_dir(&headers)?;
     for name in ["gray_plan.c", "gray_plan_parallel.c"] {
         fs::write(old.join(name), baseline(&root, revision, name)?)?;
     }
-    let display = root.join("components/esp32-ws154/components/epd_fast");
-    copy_files(&display, &new, "c")?;
-    for dir in [&old, &new] {
+    let display = root.join("components/esp32-ws154/components/epd_fast/include");
+    for dir in [&old, &headers] {
         copy_files(&root.join("main"), dir, "h")?;
-        copy_files(&display.join("include"), dir, "h")?;
+        copy_files(&display, dir, "h")?;
     }
+    // Both builds use the same deterministic workload and sequential worker
+    // dispatch on the host. The current image links the Rust pixel planner.
     let bins = [
         build(&root, work.path(), "old", &old)?,
-        build(&root, work.path(), "new", &new)?,
+        build_rust(&root, work.path(), &headers)?,
     ];
     let mut results: BTreeMap<(usize, String), Vec<f64>> = BTreeMap::new();
     for _ in 0..5 {
@@ -104,7 +125,7 @@ pub fn compare(revision: &str) -> Result<()> {
     }
     println!(
         "{:<14}{:<10}{:>14}{:>14}{:>10}",
-        "sequence", "pass", "old us/frame", "new us/frame", "speed-up"
+        "sequence", "pass", "C us/frame", "Rust us/frame", "speed-up"
     );
     for sequence in [
         "static_sprite",

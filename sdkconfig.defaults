@@ -29,6 +29,11 @@ CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=12
 CONFIG_ESP_WIFI_RX_BA_WIN=6
 CONFIG_ESP_WIFI_STATIC_TX_BUFFER=y
 CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=6
+# InkBoy only joins existing networks.
+# CONFIG_ESP_WIFI_SOFTAP_SUPPORT is not set
+# Configuration supports ordinary password-authenticated networks, not enterprise EAP.
+# CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT is not set
+# CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_SOFTAP is not set
 
 CONFIG_GAMEBOY_USB_SERIAL_HOST=y
 # The 30 fps grayscale path needs internal-RAM speed for the emulator graphics.
@@ -38,6 +43,10 @@ CONFIG_BT_ENABLED=y
 CONFIG_BT_BLUEDROID_ENABLED=y
 CONFIG_BT_BLE_ENABLED=y
 CONFIG_BT_GATTC_ENABLE=y
+# The controller connection is GATT client-only; disable server and radio test APIs.
+# CONFIG_BT_GATTS_ENABLE is not set
+# CONFIG_BT_BLE_50_DTM_TEST_EN is not set
+# CONFIG_BT_BLE_42_DTM_TEST_EN is not set
 CONFIG_BT_BLE_42_FEATURES_SUPPORTED=y
 CONFIG_BT_GATTC_NOTIF_REG_MAX=16
 # Keeps internal RAM free for the display and emulator.
@@ -55,6 +64,8 @@ CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP=n
 # Standalone Anki HTTPS requires certificate time validation and PSRAM headroom.
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 CONFIG_MBEDTLS_HAVE_TIME_DATE=y
+# HTTPS is outbound only; retain the full client trust bundle and cipher support.
+CONFIG_MBEDTLS_TLS_CLIENT_ONLY=y
 
 # Put ordinary allocations in PSRAM to preserve internal Wi-Fi DMA headroom.
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=64

@@ -58,28 +58,26 @@ pub struct Plan {
     pub adaptive_configured: bool,
     pub weak_wl: [u8; BYTES],
 }
-type StepTable = [[[[u8; 2]; MAX_DOSE + 1]; 193]; 4];
+// The motion is symmetric around the target shade. Store only the
+// unsigned distance traversed, independent of the absolute shade.
+type StepTable = [[[u8; 2]; MAX_DOSE + 1]; 193];
 
 const fn step_table() -> StepTable {
-    let mut steps = [[[[0; 2]; MAX_DOSE + 1]; 193]; 4];
-    let mut target = 0;
-    while target < 4 {
-        let mut level = 0;
-        while level < 193 {
-            let mut n = 1;
-            while n <= MAX_DOSE {
-                let first = level as i32 + (target as i32 * 64 - level as i32) / n as i32;
-                let second = if n > 1 {
-                    first + (target as i32 * 64 - first) / (n as i32 - 1)
-                } else {
-                    first
-                };
-                steps[target][level][n] = [first as u8, second as u8];
-                n += 1;
-            }
-            level += 1;
+    let mut steps = [[[0; 2]; MAX_DOSE + 1]; 193];
+    let mut distance = 0;
+    while distance < 193 {
+        let mut n = 1;
+        while n <= MAX_DOSE {
+            let first = distance / n;
+            let second = if n > 1 {
+                first + (distance - first) / (n - 1)
+            } else {
+                first
+            };
+            steps[distance][n] = [first as u8, second as u8];
+            n += 1;
         }
-        target += 1;
+        distance += 1;
     }
     steps
 }
@@ -162,7 +160,13 @@ pub(crate) fn delivered_level(
     remaining: usize,
     delivered: usize,
 ) -> usize {
-    usize::from(STEPS[shade][level][remaining][delivered - 1])
+    let goal = shade * 64;
+    let step = usize::from(STEPS[goal.abs_diff(level)][remaining][delivered - 1]);
+    if goal >= level {
+        level + step
+    } else {
+        level - step
+    }
 }
 
 fn level(pixel: u16) -> usize {
