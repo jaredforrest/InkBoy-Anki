@@ -29,7 +29,7 @@ const display_preset_t *display_preset_default(display_mode_t mode);
 /* Active state lives in NVS namespace "inkboy", so no card is needed at boot. Always leaves valid
  * state; returns the first storage error other than a fresh device. */
 esp_err_t display_preset_load_active(void);
-const display_preset_t *display_preset_active(display_mode_t mode);
+bool display_preset_copy_active(display_mode_t mode, display_preset_t *out);
 bool display_preset_active_modified(display_mode_t mode);
 bool display_preset_active_is_user(display_mode_t mode);
 /* Persists values, name and flag together; memory changes only on success. */

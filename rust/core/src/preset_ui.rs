@@ -2,7 +2,7 @@
 use crate::{
     display_config::{display_config_get, display_config_set},
     display_preset::{
-        Preset, display_preset_active, display_preset_active_is_user, display_preset_active_label,
+        Preset, active_preset, display_preset_active_is_user, display_preset_active_label,
         display_preset_active_modified, display_preset_default, display_preset_set_active,
     },
     preset_store::{
@@ -216,7 +216,10 @@ fn load(mode: u32, status: &mut Label) {
 }
 fn save_new(mode: u32, status: &mut Label) {
     let mut saved = MaybeUninit::<Preset>::uninit();
-    let result = unsafe { preset_store_save_new(display_preset_active(mode), saved.as_mut_ptr()) };
+    let Some(preset) = active_preset(mode) else {
+        return;
+    };
+    let result = unsafe { preset_store_save_new(&preset, saved.as_mut_ptr()) };
     if result != 0 {
         report(result, None, true);
         return;
@@ -227,7 +230,7 @@ fn save_new(mode: u32, status: &mut Label) {
     }
 }
 fn save_over(mode: u32, status: &mut Label) {
-    let Some(preset) = (unsafe { display_preset_active(mode).as_ref() }).copied() else {
+    let Some(preset) = active_preset(mode) else {
         return;
     };
     let mut question = Label::new();
@@ -256,10 +259,10 @@ fn restore(mode: u32, status: &mut Label) {
     ) {
         return;
     }
-    if let Some(preset) = unsafe { display_preset_default(mode).as_ref() } {
-        if activate(preset, false) {
-            let _ = write!(status, "RESTORED DEFAULT");
-        }
+    if let Some(preset) = unsafe { display_preset_default(mode).as_ref() }
+        && activate(preset, false)
+    {
+        let _ = write!(status, "RESTORED DEFAULT");
     }
 }
 #[unsafe(no_mangle)]

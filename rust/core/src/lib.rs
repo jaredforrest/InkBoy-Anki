@@ -12,6 +12,8 @@ pub mod deck_wire;
 pub mod display_config;
 #[cfg(feature = "app")]
 pub mod display_preset;
+#[cfg(feature = "app")]
+mod exclusive;
 pub mod font;
 pub mod frame;
 pub mod fsrs;

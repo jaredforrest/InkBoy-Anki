@@ -35,7 +35,7 @@ pub fn valid(p: &[u8; SIZE]) -> bool {
     for i in 0..6 {
         let gain = p[32 + i];
         if !(-3..=3).contains(&(p[26 + i] as i8))
-            || (gain != 0 && (!(50..=200).contains(&gain) || gain % 25 != 0))
+            || (gain != 0 && (!(50..=200).contains(&gain) || !gain.is_multiple_of(25)))
         {
             return false;
         }

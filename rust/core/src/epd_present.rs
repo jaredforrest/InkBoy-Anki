@@ -194,18 +194,26 @@ impl Presenter {
         }
     }
 }
+/// # Safety
+/// p is an initialized presenter, its frame and callbacks are valid, and d is a live display handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_full_refresh(p: *mut Presenter, d: Handle) -> i32 {
     unsafe { (&*p).full(d) }
 }
+/// # Safety
+/// p points to an initialized presenter owned by the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_partial_activations(p: *const Presenter) -> u32 {
     unsafe { (&*p).activations() }
 }
+/// # Safety
+/// p points to an initialized presenter owned by the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_lifetime_reached(p: *const Presenter) -> bool {
     unsafe { (&*p).lifetime() }
 }
+/// # Safety
+/// p points to an initialized, uniquely borrowed presenter with a live or null display handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_extend(p: *mut Presenter) {
     let p = unsafe { &mut *p };
@@ -213,26 +221,36 @@ pub unsafe extern "C" fn epd_present_extend(p: *mut Presenter) {
         p.updates = 0;
     }
 }
+/// # Safety
+/// p points to an initialized presenter.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_updates(p: *const Presenter) -> u32 {
     unsafe { (*p).updates }
 }
+/// # Safety
+/// p points to an initialized presenter owned by the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_pending(p: *const Presenter) -> u32 {
     unsafe { (&*p).pending() }
 }
+/// # Safety
+/// p points to an initialized presenter owned by the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_wait_slot(p: *const Presenter, deadline: i64) {
     unsafe {
         fast_display_wait_slot((*p).display, deadline);
     }
 }
+/// # Safety
+/// p is uniquely borrowed. packed is null or valid for the classic packed frame until replaced.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_set_gray_source(p: *mut Presenter, packed: *const u8) {
     unsafe {
         epd_present_set_gray_view(p, packed, CLASSIC);
     }
 }
+/// # Safety
+/// p is uniquely borrowed. packed is null or valid for view.width * view.height / 4 bytes until replaced, and view fits the panel.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_set_gray_view(
     p: *mut Presenter,
@@ -244,10 +262,14 @@ pub unsafe extern "C" fn epd_present_set_gray_view(
         (*p).gray_view = view;
     }
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed presenter with a live or null display handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_close(p: *mut Presenter) -> bool {
     unsafe { (&mut *p).close() }
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed presenter and display is a live handle transferred to it.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_take(
     p: *mut Presenter,
@@ -276,6 +298,8 @@ pub unsafe extern "C" fn epd_present_take(
     p.gray_view = CLASSIC;
     true
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed presenter; frame has 5000 readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_adopt(p: *mut Presenter, frame: *const u8) -> i32 {
     let p = unsafe { &mut *p };
@@ -302,10 +326,14 @@ pub unsafe extern "C" fn epd_present_adopt(p: *mut Presenter, frame: *const u8) 
     p.update_config(config);
     0
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed presenter with valid configured frame and callbacks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present(p: *mut Presenter, changed: bool) -> bool {
     unsafe { (&mut *p).present(changed) }
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed presenter with valid configured frame and callbacks; label is a valid C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_once(p: *mut Presenter, label: *const c_char) -> bool {
     let p = unsafe { &mut *p };
@@ -333,10 +361,14 @@ pub unsafe extern "C" fn epd_present_once(p: *mut Presenter, label: *const c_cha
     }
     error == 0
 }
+/// # Safety
+/// p is an initialized presenter accessed exclusively by its display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_service_deadline(p: *const Presenter) -> i64 {
     unsafe { (&*p).deadline() }
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed presenter with a live or null display handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_service(p: *mut Presenter) -> i32 {
     let p = unsafe { &mut *p };
@@ -356,6 +388,8 @@ pub unsafe extern "C" fn epd_present_service(p: *mut Presenter) -> i32 {
     }
     i32::from(p.settling != 0)
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed presenter with valid frame, callbacks and live display handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_clean(p: *mut Presenter) -> i32 {
     let p = unsafe { &mut *p };

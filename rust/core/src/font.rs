@@ -130,7 +130,7 @@ impl Font {
         }
         let index = unsafe { slice::from_raw_parts(self.index, bytes) };
         let mut previous = None;
-        for entry in index.chunks_exact(ENTRY) {
+        for entry in index.as_chunks::<ENTRY>().0 {
             let code = word(entry);
             if previous.is_some_and(|prev| code <= prev) {
                 return false;

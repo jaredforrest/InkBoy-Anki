@@ -1,4 +1,5 @@
 //! Level-button debounce, hold and chord recognition in the input watcher.
+use crate::exclusive::Exclusive;
 use core::sync::atomic::{AtomicBool, Ordering::SeqCst};
 const SELECT: u32 = 2;
 const NEXT: u32 = 1;
@@ -31,12 +32,22 @@ const PAD: Pad = Pad {
     changed: 0,
     fault: false,
 };
-static mut BOARD: [Button; 2] = [BUTTON; 2];
-static mut WIRED: Pad = PAD;
+struct Sampler {
+    board: [Button; 2],
+    wired: Pad,
+    chord: bool,
+    chord_reported: bool,
+    chord_started: i64,
+}
+
+static SAMPLER: Exclusive<Sampler> = Exclusive::new(Sampler {
+    board: [BUTTON; 2],
+    wired: PAD,
+    chord: false,
+    chord_reported: false,
+    chord_started: 0,
+});
 static HANDLED: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
-static mut CHORD: bool = false;
-static mut CHORD_REPORTED: bool = false;
-static mut CHORD_STARTED: i64 = 0;
 static QUIET: AtomicBool = AtomicBool::new(false);
 unsafe extern "C" {
     fn inkboy_input_button_down(index: u32) -> bool;
@@ -52,24 +63,32 @@ unsafe extern "C" {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_input_reset_sampling() {
-    unsafe {
-        WIRED = PAD;
-        for i in 0..2 {
-            let down = inkboy_input_button_down(i as u32);
-            BOARD[i] = Button {
-                raw: down,
-                stable: down,
-                changed: 0,
-                pressed: 0,
-            };
-            HANDLED[i].store(true, SeqCst);
-        }
-        QUIET.store(!BOARD[0].raw && !BOARD[1].raw, SeqCst);
+    let Some(mut sampler) = SAMPLER.try_lock() else {
+        return;
+    };
+    sampler.wired = PAD;
+    sampler.chord = false;
+    sampler.chord_reported = false;
+    sampler.chord_started = 0;
+    for (i, button) in sampler.board.iter_mut().enumerate() {
+        // SAFETY: GPIO sampling is provided by the platform bridge.
+        let down = unsafe { inkboy_input_button_down(i as u32) };
+        *button = Button {
+            raw: down,
+            stable: down,
+            ..BUTTON
+        };
+        HANDLED[i].store(true, SeqCst);
     }
+    QUIET.store(!sampler.board[0].raw && !sampler.board[1].raw, SeqCst);
 }
+
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_input_button_raw(index: u32) -> bool {
-    unsafe { BOARD[index as usize].raw }
+    SAMPLER
+        .try_lock()
+        .and_then(|s| s.board.get(index as usize).map(|b| b.raw))
+        .unwrap_or(false)
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_input_handled() {
@@ -81,46 +100,50 @@ pub extern "C" fn inkboy_input_handled() {
 pub extern "C" fn inkboy_input_quiet() -> bool {
     QUIET.load(SeqCst)
 }
-#[unsafe(no_mangle)]
-pub extern "C" fn inkboy_input_sampling_needed() -> bool {
-    unsafe {
-        if WIRED.raw != WIRED.stable || (WIRED.fault && inkboy_input_wired_int_low()) {
+impl Sampler {
+    fn sampling_needed(&self, wired_int_low: bool, handled: &[AtomicBool; 2]) -> bool {
+        if self.wired.raw != self.wired.stable || (self.wired.fault && wired_int_low) {
             return true;
         }
-        for i in 0..2 {
-            let b = BOARD[i];
-            if b.raw != b.stable || (b.stable && !HANDLED[i].load(SeqCst)) {
-                return true;
-            }
-        }
-        BOARD[0].raw && BOARD[1].raw && !CHORD_REPORTED
+        self.board
+            .iter()
+            .zip(handled)
+            .any(|(b, h)| b.raw != b.stable || (b.stable && !h.load(SeqCst)))
+            || (self.board[0].raw && self.board[1].raw && !self.chord_reported)
     }
 }
-fn sample_pad(now: i64) {
+
+#[unsafe(no_mangle)]
+pub extern "C" fn inkboy_input_sampling_needed() -> bool {
+    SAMPLER
+        .try_lock()
+        .is_none_or(|s| s.sampling_needed(unsafe { inkboy_input_wired_int_low() }, &HANDLED))
+}
+fn sample_pad(sampler: &mut Sampler, now: i64) {
     unsafe {
         if !wired_pad_active() {
             return;
         }
         let mut raw = 0;
         if wired_pad_read(&mut raw) != 0 {
-            if WIRED.fault {
+            if sampler.wired.fault {
                 return;
             }
             inkboy_input_log_wired_failure();
-            WIRED.fault = true;
-            WIRED.raw = 0;
-            WIRED.stable = 0;
+            sampler.wired.fault = true;
+            sampler.wired.raw = 0;
+            sampler.wired.stable = 0;
             wired_pad_publish(0);
             input_notify();
             return;
         }
-        WIRED.fault = false;
-        if raw != WIRED.raw {
-            WIRED.raw = raw;
-            WIRED.changed = now;
+        sampler.wired.fault = false;
+        if raw != sampler.wired.raw {
+            sampler.wired.raw = raw;
+            sampler.wired.changed = now;
         }
-        if now - WIRED.changed >= 8000 && WIRED.stable != raw {
-            WIRED.stable = raw;
+        if now - sampler.wired.changed >= 8000 && sampler.wired.stable != raw {
+            sampler.wired.stable = raw;
             wired_pad_publish(raw);
             input_notify();
         }
@@ -128,30 +151,54 @@ fn sample_pad(now: i64) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn input_sample_hardware() {
-    unsafe {
-        let now = esp_timer_get_time();
-        sample_pad(now);
-        let down = [inkboy_input_button_down(0), inkboy_input_button_down(1)];
+    let Some(mut sampler) = SAMPLER.try_lock() else {
+        return;
+    };
+    let now = unsafe { esp_timer_get_time() };
+    sample_pad(&mut sampler, now);
+    let down = unsafe { [inkboy_input_button_down(0), inkboy_input_button_down(1)] };
+    let gameplay = unsafe { inkboy_input_gameplay() };
+    sampler.sample_buttons(now, down, gameplay, &HANDLED, |event| unsafe {
+        inkboy_input_enqueue(event)
+    });
+    QUIET.store(
+        !down[0]
+            && !down[1]
+            && sampler.wired.stable == 0
+            && !sampler.sampling_needed(unsafe { inkboy_input_wired_int_low() }, &HANDLED),
+        SeqCst,
+    );
+}
+
+impl Sampler {
+    fn sample_buttons(
+        &mut self,
+        now: i64,
+        down: [bool; 2],
+        gameplay: bool,
+        handled: &[AtomicBool; 2],
+        mut emit: impl FnMut(u32),
+    ) {
         if down[0] && down[1] {
-            if !CHORD {
-                if inkboy_input_gameplay() {
-                    inkboy_input_enqueue(BACK);
+            if !self.chord {
+                if gameplay {
+                    emit(BACK);
                 }
-                CHORD = true;
-                CHORD_REPORTED = false;
+                self.chord = true;
+                self.chord_reported = false;
             }
-            if CHORD_STARTED == 0 {
-                CHORD_STARTED = now;
+            if self.chord_started == 0 {
+                self.chord_started = now;
             }
-            if !CHORD_REPORTED && now - CHORD_STARTED >= 2_000_000 {
-                inkboy_input_enqueue(PC);
-                CHORD_REPORTED = true;
+            if !self.chord_reported && now - self.chord_started >= 2_000_000 {
+                emit(PC);
+                self.chord_reported = true;
             }
         } else {
-            CHORD_STARTED = 0;
+            self.chord_started = 0;
         }
         for i in 0..2 {
-            let mut b = BOARD[i];
+            let mut b = self.board[i];
             let raw = down[i];
             if raw != b.raw {
                 b.raw = raw;
@@ -161,32 +208,67 @@ pub extern "C" fn input_sample_hardware() {
                 b.stable = raw;
                 if raw {
                     b.pressed = now;
-                    HANDLED[i].store(CHORD, SeqCst);
-                } else if !HANDLED[i].load(SeqCst) {
-                    inkboy_input_enqueue(if i == 0 { SELECT } else { NEXT });
-                    HANDLED[i].store(true, SeqCst);
+                    handled[i].store(self.chord, SeqCst);
+                } else if !handled[i].load(SeqCst) {
+                    emit(if i == 0 { SELECT } else { NEXT });
+                    handled[i].store(true, SeqCst);
                 }
             }
-            if CHORD {
-                HANDLED[i].store(true, SeqCst);
+            if self.chord {
+                handled[i].store(true, SeqCst);
             }
-            if b.stable && !HANDLED[i].load(SeqCst) {
-                if inkboy_input_gameplay() {
-                    inkboy_input_enqueue(if i == 0 { SELECT } else { NEXT });
-                    HANDLED[i].store(true, SeqCst);
+            if b.stable && !handled[i].load(SeqCst) {
+                if gameplay {
+                    emit(if i == 0 { SELECT } else { NEXT });
+                    handled[i].store(true, SeqCst);
                 } else if now - b.pressed >= 700_000 {
-                    inkboy_input_enqueue(if i == 0 { PREVIOUS } else { BACK });
-                    HANDLED[i].store(true, SeqCst);
+                    emit(if i == 0 { PREVIOUS } else { BACK });
+                    handled[i].store(true, SeqCst);
                 }
             }
-            BOARD[i] = b;
+            self.board[i] = b;
         }
-        if !down[0] && !down[1] && !BOARD[0].stable && !BOARD[1].stable {
-            CHORD = false;
+        if !down[0] && !down[1] && !self.board[0].stable && !self.board[1].stable {
+            self.chord = false;
         }
-        QUIET.store(
-            !down[0] && !down[1] && WIRED.stable == 0 && !inkboy_input_sampling_needed(),
-            SeqCst,
-        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_press_and_chord_are_distinct() {
+        let mut sampler = Sampler {
+            board: [BUTTON; 2],
+            wired: PAD,
+            chord: false,
+            chord_reported: false,
+            chord_started: 0,
+        };
+        let handled = [AtomicBool::new(true), AtomicBool::new(true)];
+        let mut events = [0; 4];
+        let mut count = 0;
+        let mut emit = |event| {
+            events[count] = event;
+            count += 1;
+        };
+        for (time, down) in [
+            (1_000, [true, false]),
+            (31_000, [true, false]),
+            (50_000, [false, false]),
+            (80_000, [false, false]),
+            (100_000, [true, true]),
+            (130_000, [true, true]),
+            (2_100_000, [true, true]),
+            (2_200_000, [true, true]),
+            (2_300_000, [false, false]),
+            (2_330_000, [false, false]),
+        ] {
+            sampler.sample_buttons(time, down, false, &handled, &mut emit);
+        }
+        assert_eq!(&events[..count], &[SELECT, PC]);
+        assert!(!sampler.sampling_needed(false, &handled));
     }
 }

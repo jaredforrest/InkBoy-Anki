@@ -227,8 +227,7 @@ fn stacked_quantity(
     for size in SIZES.into_iter().rev().filter(|s| *s <= high && *s >= low) {
         let small = SIZES
             .into_iter()
-            .filter(|s| *s <= size * 2 / 3)
-            .last()
+            .rfind(|s| *s <= size * 2 / 3)
             .unwrap_or(10);
         let middle = y - size as i32 / 3;
         if middle - small as i32 - 3 < 30 || middle + small as i32 + 5 >= 176 {

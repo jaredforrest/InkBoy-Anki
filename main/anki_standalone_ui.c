@@ -1,7 +1,6 @@
 #include "anki_standalone_ui.h"
 #include "anki_wifi.h"
 #include "orientation.h"
-#include "anki_audio.h"
 #include "anki_review_controls.h"
 #include <limits.h>
 #include "clock.h"

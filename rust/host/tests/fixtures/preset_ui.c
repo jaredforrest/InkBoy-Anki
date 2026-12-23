@@ -1,3 +1,4 @@
+#include "display_preset_test.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

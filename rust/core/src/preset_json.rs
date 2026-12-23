@@ -57,12 +57,12 @@ fn text(value: &CStr) -> &str {
 }
 fn put_gray(writer: &mut Writer<'_>, g: &[u8; 38]) -> fmt::Result {
     write!(writer, "{{\n    \"doses\": {{\n")?;
-    for from in 0..4 {
+    for (from, &shade) in SHADES.iter().enumerate() {
         let i = 2 + from * 4;
         writeln!(
             writer,
             "      \"{}\": [{}, {}, {}, {}]{}",
-            text(SHADES[from]),
+            text(shade),
             g[i],
             g[i + 1],
             g[i + 2],
@@ -82,10 +82,10 @@ fn put_gray(writer: &mut Writer<'_>, g: &[u8; 38]) -> fmt::Result {
         text(STRENGTH[g[20] as usize]),
         g[21] != 0
     )?;
-    write!(writer, "    \"holds\": {{\n")?;
+    writeln!(writer, "    \"holds\": {{")?;
     let holds = u16::from_le_bytes([g[22], g[23]]);
-    for from in 0..4 {
-        write!(writer, "      \"{}\": [", text(SHADES[from]))?;
+    for (from, &shade) in SHADES.iter().enumerate() {
+        write!(writer, "      \"{}\": [", text(shade))?;
         for to in 0..4 {
             write!(
                 writer,
@@ -252,8 +252,8 @@ fn decode_gray(settings: RawJson) -> Result<[u8; 38], u32> {
     g[0] = 3;
     g[1] = 1;
     let doses = member_object(settings, c"doses")?;
-    for from in 0..4 {
-        let row = member_array(doses, SHADES[from])?;
+    for (from, &shade) in SHADES.iter().enumerate() {
+        let row = member_array(doses, shade)?;
         for to in 0..4 {
             g[2 + from * 4 + to] = as_int(item(row, to as c_int), 0, 255)? as u8;
         }
@@ -268,8 +268,8 @@ fn decode_gray(settings: RawJson) -> Result<[u8; 38], u32> {
     g[21] = u8::from(boolean(member(settings, c"pair_hold")?)?);
     let mut holds = 0u16;
     let section = member_object(settings, c"holds")?;
-    for from in 0..4 {
-        let row = member_array(section, SHADES[from])?;
+    for (from, &shade) in SHADES.iter().enumerate() {
+        let row = member_array(section, shade)?;
         for to in 0..4 {
             if boolean(item(row, to as c_int))? {
                 holds |= 1 << (from * 4 + to);

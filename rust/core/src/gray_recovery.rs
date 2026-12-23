@@ -294,7 +294,7 @@ impl Groups {
                     if hold {
                         if active != 0 {
                             unsafe {
-                                set_word(image, i, word(image, i) | active * 3);
+                                set_word(image, i, word(image, i) | (active * 3));
                             }
                         }
                     } else {
@@ -334,7 +334,7 @@ impl Groups {
                     if add != 0 {
                         self.dirty[i] &= !add;
                         unsafe {
-                            set_word(image, i, word(image, i) | add * 3);
+                            set_word(image, i, word(image, i) | (add * 3));
                         }
                     }
                 }
@@ -439,6 +439,8 @@ impl Groups {
         started
     }
 }
+/// # Safety
+/// packed is null or points to a readable packed emulator frame; tuning is null or initialized. The returned handle is owned by the caller.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_recovery_create(
     packed: *const u8,
@@ -461,7 +463,7 @@ pub unsafe extern "C" fn gray_recovery_create(
         ptr::addr_of_mut!((*memory).tuning).write(*tuning);
         let s = &mut (*memory).groups;
         s.groups = tuning.groups as usize;
-        s.black_samples = (u32::from(tuning.black_pulses) + 1) / 2;
+        s.black_samples = u32::from(tuning.black_pulses).div_ceil(2);
         s.expire_paths = !tuning.keep_paths;
         s.small_tiles = tuning.tile_edge == 8;
         s.one_pass = scene_refresh;
@@ -475,6 +477,8 @@ pub unsafe extern "C" fn gray_recovery_create(
     }
     memory
 }
+/// # Safety
+/// recovery is a live uniquely borrowed handle and packed points to a writable packed emulator frame. Previous display dose use has completed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_recovery_frame(recovery: *mut GrayRecovery, packed: *mut u8) -> bool {
     let recovery = unsafe { &mut *recovery };
@@ -499,6 +503,8 @@ pub unsafe extern "C" fn gray_recovery_frame(recovery: *mut GrayRecovery, packed
     }
     launched
 }
+/// # Safety
+/// recovery is null or a live uniquely owned handle returned by gray_recovery_create. No pending user may access its mask buffers.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_recovery_destroy(recovery: *mut GrayRecovery) {
     if recovery.is_null() {

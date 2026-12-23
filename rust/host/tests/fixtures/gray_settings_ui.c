@@ -1,3 +1,5 @@
+#include "display_preset_test.h"
+extern void inkboy_test_gray_profile_seed(gray_profile_t profile);
 #include "gray_settings_ui.c"
 #include <assert.h>
 #include <stdio.h>
@@ -54,11 +56,10 @@ static void boot(void)
     host_fakes_reset();
     fake_gray_reset();
     fake_menu_hook = scripted_menu;
-    gray_config = (gray_config_t)GRAY_CONFIG_DEFAULT;
-    gray_adaptive = (gray_adaptive_t)GRAY_ADAPTIVE_DEFAULT;
-    gray_strength = 0;
-    gray_immediate = false;
-    gray_holds = GRAY_HOLD_ALL;
+    gray_profile_t initial = display_preset_default(DISPLAY_GRAYSCALE)->gray;
+    initial.immediate = false;
+    initial.holds_lo = initial.holds_hi = 255;
+    inkboy_test_gray_profile_seed(initial);
     assert(display_preset_load_active() == ESP_OK);
     gray_settings_ui_load();
 }
@@ -90,7 +91,7 @@ static void load_applies_the_active_profile(void)
     assert(display_preset_set_active(&user, true) == ESP_OK);
     assert(display_preset_load_active() == ESP_OK);
     gray_settings_ui_load();
-    assert(gray_config.dose[0][1] == 9 && gray_strength == 3 && fake_gray.strength == 3 && fake_gray.config.dose[0][1] == 9);
+    assert(gray_profile_current().tuning.dose[0][1] == 9 && gray_profile_current().strength == 3 && fake_gray.strength == 3 && fake_gray.config.dose[0][1] == 9);
 }
 
 static void change_dose_and_save(void)
@@ -103,7 +104,7 @@ static void change_dose_and_save(void)
     push_label(LIGHTEN, 13, 12, 1, 0, "BLACK > DARK: 4");
     leave();
     run_script();
-    assert(gray_config.dose[0][1] == 4 && fake_gray.config.dose[0][1] == 4);
+    assert(gray_profile_current().tuning.dose[0][1] == 4 && fake_gray.config.dose[0][1] == 4);
     assert(saved_profile().tuning.dose[0][1] == 4 && host_nvs_commits == commits + 2);
     assert(display_preset_active(DISPLAY_GRAYSCALE)->gray.tuning.dose[0][1] == 4);
     assert(display_preset_active_modified(DISPLAY_GRAYSCALE) && host_nvs_u8("inkboy", "g_modified") == 1);
@@ -119,19 +120,21 @@ static void change_dose_and_save(void)
     push(DARKEN, 13, 12, 1);
     leave();
     run_script();
-    assert(gray_config.dose[0][1] == GRAY_DOSE_MAX && gray_config.dose[3][2] == 1);
+    assert(gray_profile_current().tuning.dose[0][1] == GRAY_DOSE_MAX && gray_profile_current().tuning.dose[3][2] == 1);
     assert(host_nvs_commits == commits + (GRAY_DOSE_MAX - 4) + 2);
 }
 
 static void persists_across_restart(void)
 {
     change_dose_and_save();
-    gray_config_t expected = gray_config;
-    gray_config = (gray_config_t)GRAY_CONFIG_DEFAULT;
+    gray_config_t expected = gray_profile_current().tuning;
+    gray_profile_t initial = display_preset_default(DISPLAY_GRAYSCALE)->gray;
+    inkboy_test_gray_profile_seed(initial);
     fake_gray_reset();
     assert(display_preset_load_active() == ESP_OK);
     gray_settings_ui_load();
-    assert(!memcmp(&gray_config, &expected, sizeof(expected)) && !memcmp(&fake_gray.config, &expected, sizeof(expected)));
+    gray_config_t current = gray_profile_current().tuning;
+    assert(!memcmp(&current, &expected, sizeof(expected)) && !memcmp(&fake_gray.config, &expected, sizeof(expected)));
     assert(display_preset_active_modified(DISPLAY_GRAYSCALE));
 }
 
@@ -146,7 +149,7 @@ static void failed_save_keeps_value(void)
     leave();
     run_script();
     host_nvs_commit_error = ESP_OK;
-    assert(fake_menu_notices == notices + 1 && gray_config.dose[0][1] == 2 && fake_gray.applies == applies);
+    assert(fake_menu_notices == notices + 1 && gray_profile_current().tuning.dose[0][1] == 2 && fake_gray.applies == applies);
     assert(!host_nvs_find("inkboy", "g_values") && !display_preset_active_modified(DISPLAY_GRAYSCALE)); /* Nothing half-written. */
 }
 
@@ -163,7 +166,7 @@ static void every_control_edits_the_active_preset(void)
     push_label(TUNING, 9, 6, 1, 6, "PAIR HOLD MODE: ON");
     push_label(TUNING, 9, 8, 1, 2, "RETARGET DOSE: 125%");
     run_script();
-    assert(gray_config.retarget_gain == 3 && gray_strength == 1 && !gray_immediate);
+    assert(gray_profile_current().tuning.retarget_gain == 3 && gray_profile_current().strength == 1 && !gray_profile_current().immediate);
     gray_profile_t p = saved_profile();
     assert(p.tuning.retarget_gain == 3 && p.strength == 1 && !p.immediate && !strcmp(display_preset_active(DISPLAY_GRAYSCALE)->name, "User 3"));
     assert(display_preset_active_modified(DISPLAY_GRAYSCALE) && fake_gray.strength == 1 && !fake_gray.immediate);
@@ -173,7 +176,9 @@ static void every_control_edits_the_active_preset(void)
     leave();
     run_script();
     p = saved_profile();
-    assert(!(gray_holds & 2u) && gray_profile_holds(&p) == gray_holds && fake_gray.holds == gray_holds);
+    gray_profile_t current = gray_profile_current();
+    unsigned holds = gray_profile_holds(&current);
+    assert(!(holds & 2u) && gray_profile_holds(&p) == holds && fake_gray.holds == holds);
 }
 
 int main(int argc, char **argv)

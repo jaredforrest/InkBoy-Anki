@@ -252,8 +252,56 @@ fn snapshot_valid(path: *const c_char) -> bool {
     let Some(db) = (unsafe { Database::open(path) }) else {
         return false;
     };
-    unsafe { Statement::prepare(db.0, c"select mod,scm,usn from col", None) }
-        .is_ok_and(|stmt| stmt.step() == 100)
+    let valid_metadata = unsafe { Statement::prepare(db.0, c"select mod,scm,usn from col", None) }
+        .is_ok_and(|stmt| stmt.step() == 100);
+    if !valid_metadata {
+        return false;
+    }
+    // Validate the critical tables without registering a substitute for
+    // Anki's Unicode collation. SQLite requires that custom collation to
+    // check some secondary indexes, which this read-only client never uses.
+    for sql in [
+        c"pragma quick_check(cards)",
+        c"pragma quick_check(notes)",
+        c"pragma quick_check(revlog)",
+        c"pragma quick_check(col)",
+        c"pragma quick_check(graves)",
+        c"pragma quick_check(deck_config)",
+    ] {
+        let Ok(stmt) = (unsafe { Statement::prepare(db.0, sql, None) }) else {
+            return false;
+        };
+        if stmt.step() != 100 {
+            return false;
+        }
+        let text = unsafe { sqlite3_column_text(stmt.0, 0) };
+        if text.is_null() || unsafe { CStr::from_ptr(text) } != c"ok" || stmt.step() != 101 {
+            return false;
+        }
+    }
+    for sql in [
+        c"select id,nid,did from cards limit 1",
+        c"select id,flds from notes limit 1",
+        c"select id,name,kind,common from decks not indexed",
+        c"select id,name,config from notetypes not indexed",
+        c"select id,config from deck_config not indexed",
+        c"select ntid,ord,name,config from fields not indexed",
+        c"select ntid,ord,name,config from templates not indexed",
+        c"select id from revlog limit 1",
+        c"select oid from graves limit 1",
+    ] {
+        let Ok(stmt) = (unsafe { Statement::prepare(db.0, sql, None) }) else {
+            return false;
+        };
+        loop {
+            match stmt.step() {
+                100 => (),
+                101 => break,
+                _ => return false,
+            }
+        }
+    }
+    true
 }
 /// # Safety
 /// Client must be valid and new_path a valid C string; the destination must be absent.
@@ -324,14 +372,11 @@ fn log_status(db: *mut c_void, row: RawJson) -> i32 {
     };
     match stmt.step() {
         101 => 0,
-        100 => {
-            if values.iter().enumerate().all(|(i, &value)| {
-                i == 2 || unsafe { sqlite3_column_int64(stmt.0, i as c_int) } == value
-            }) {
-                1
-            } else {
-                -1
-            }
+        100 if values.iter().enumerate().all(|(i, &value)| {
+            i == 2 || unsafe { sqlite3_column_int64(stmt.0, i as c_int) } == value
+        }) =>
+        {
+            1
         }
         _ => -1,
     }
@@ -501,7 +546,7 @@ fn add_leech_note(p: &Pending, note_id: i64, stamp: i64) -> Option<()> {
             updated.add(used).write(b' ');
             used += 1;
         }
-        ptr::copy_nonoverlapping(b"leech \0".as_ptr(), updated.add(used), 7);
+        ptr::copy_nonoverlapping(c"leech ".as_ptr().cast(), updated.add(used), 7);
         let tag = string(updated.cast());
         free(updated.cast());
         tag
@@ -818,10 +863,12 @@ pub unsafe extern "C" fn anki_sync_recover_snapshot(
     if snapshot_valid(snapshot) {
         return true;
     }
-    if unsafe { access(snapshot, 0) } == 0 || !snapshot_valid(backup) {
+    if !snapshot_valid(backup) {
         return false;
     }
-    unsafe { rename(backup, snapshot) == 0 }
+    // Once a valid backup is established, the corrupt file can be removed.
+    // A reset between removal and rename leaves the valid backup available.
+    remove(snapshot) && unsafe { rename(backup, snapshot) == 0 }
 }
 fn remove(path: *const c_char) -> bool {
     (unsafe { unlink(path) == 0 }) || journal::errno() == 2
@@ -857,34 +904,53 @@ pub unsafe extern "C" fn anki_sync_refresh(
     if unsafe { journal::anki_journal_recover_tail(journal) } != State::Ok {
         return false;
     }
-    if unsafe { access(snapshot, 0) } != 0
-        && unsafe { access(backup, 0) } == 0
-        && !unsafe { anki_sync_recover_snapshot(snapshot, backup) }
-    {
-        return false;
-    }
+    // Try the local recovery first. If neither copy is usable, downloading
+    // a fresh server snapshot remains possible, including with a pending journal.
+    let snapshot_ok = if unsafe { access(backup, 0) } == 0 {
+        unsafe { anki_sync_recover_snapshot(snapshot, backup) }
+    } else {
+        snapshot_valid(snapshot)
+    };
     let Some(meta) = meta(unsafe { &*client }) else {
         return false;
     };
     if !truth(meta.get(c"cont")) {
         return false;
     }
-    let (Some(remote_mod), Some(remote_schema)) =
-        (number(meta.get(c"mod")), number(meta.get(c"scm")))
-    else {
+    let (Some(remote_mod), Some(remote_schema), Some(remote_usn)) = (
+        number(meta.get(c"mod")),
+        number(meta.get(c"scm")),
+        number(meta.get(c"usn")),
+    ) else {
         return false;
     };
-    let unchanged = if let Some(db) = unsafe { Database::open(snapshot) } {
-        unsafe { Statement::prepare(db.0, c"select mod,scm from col", None) }.is_ok_and(|stmt| {
-            stmt.step() == 100
-                && unsafe { sqlite3_column_int64(stmt.0, 0) } == remote_mod
-                && unsafe { sqlite3_column_int64(stmt.0, 1) } == remote_schema
-        })
-    } else {
-        false
-    };
-    if unchanged && unsafe { anki_sync_confirm(snapshot, journal) } {
-        return remove(journal);
+    let unchanged = snapshot_ok
+        && if let Some(db) = unsafe { Database::open(snapshot) } {
+            unsafe { Statement::prepare(db.0, c"select mod,scm,usn from col", None) }.is_ok_and(
+                |stmt| {
+                    stmt.step() == 100
+                        && unsafe { sqlite3_column_int64(stmt.0, 0) } == remote_mod
+                        && unsafe { sqlite3_column_int64(stmt.0, 1) } == remote_schema
+                        && unsafe { sqlite3_column_int64(stmt.0, 2) } == remote_usn
+                },
+            )
+        } else {
+            false
+        };
+    if unchanged {
+        if unsafe { anki_sync_confirm(snapshot, journal) } {
+            return remove(journal);
+        }
+        // The server and our local base are identical. Upload local reviews
+        // incrementally against this base, avoiding an unnecessary full download.
+        // push rechecks remote metadata and the journal before starting.
+        let mut count = 0;
+        if !unsafe { anki_sync_push(client, snapshot, journal, &mut count) } || count == 0 {
+            return false;
+        }
+        unsafe {
+            *uploaded += count;
+        }
     }
     let mut confirmed = false;
     for _ in 0..256 {
@@ -906,9 +972,12 @@ pub unsafe extern "C" fn anki_sync_refresh(
     if !confirmed {
         return false;
     }
-    if unsafe { access(snapshot, 0) } == 0
-        && (!remove(backup) || unsafe { rename(snapshot, backup) } != 0)
-    {
+    if snapshot_ok {
+        if !remove(backup) || unsafe { rename(snapshot, backup) } != 0 {
+            return false;
+        }
+    } else if !remove(snapshot) {
+        // Preserve any recovery copy when the old current snapshot is damaged.
         return false;
     }
     if unsafe { rename(temporary, snapshot) } != 0 {

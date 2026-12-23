@@ -8,7 +8,7 @@ fn from_bcd(value: u8, max: u8) -> Option<u8> {
     ((value & 15) < 10 && decimal <= max).then_some(decimal)
 }
 fn bcd(value: u8) -> u8 {
-    (value / 10) << 4 | value % 10
+    ((value / 10) << 4) | (value % 10)
 }
 fn leap(year: i64) -> bool {
     year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
@@ -38,7 +38,7 @@ pub fn decode(control: u8, time: &[u8; 7]) -> Option<i64> {
     let day = from_bcd(time[3] & 0x3f, 31)?;
     let month = from_bcd(time[5] & 0x1f, 12)?;
     let year = 2000 + i64::from(from_bcd(time[6], 99)?);
-    if day == 0 || month == 0 {
+    if day == 0 || month == 0 || i64::from(day) > month_days(year, i64::from(month)) {
         return None;
     }
     let hour = if control & TWELVE_HOUR != 0 {
@@ -60,7 +60,13 @@ pub fn decode(control: u8, time: &[u8; 7]) -> Option<i64> {
     days += i64::from(day) - 1;
     Some(days * DAY + i64::from(hour) * 3600 + i64::from(minute) * 60 + i64::from(second))
 }
-pub fn encode(control: u8, epoch: i64) -> ([u8; 2], [u8; 8]) {
+pub const MIN_EPOCH: i64 = 946684800;
+pub const MAX_EPOCH: i64 = 4102444799;
+
+pub fn encode(control: u8, epoch: i64) -> Option<([u8; 2], [u8; 8])> {
+    if !(MIN_EPOCH..=MAX_EPOCH).contains(&epoch) {
+        return None;
+    }
     let mut days = epoch.div_euclid(DAY);
     let within = epoch.rem_euclid(DAY);
     let weekday = (days + 4).rem_euclid(7) as u8;
@@ -74,7 +80,7 @@ pub fn encode(control: u8, epoch: i64) -> ([u8; 2], [u8; 8]) {
         days -= month_days(year, month);
         month += 1;
     }
-    (
+    Some((
         [0, control & !(STOP | TWELVE_HOUR)],
         [
             0x04,
@@ -86,7 +92,7 @@ pub fn encode(control: u8, epoch: i64) -> ([u8; 2], [u8; 8]) {
             bcd(month as u8),
             bcd((year % 100) as u8),
         ],
-    )
+    ))
 }
 #[cfg(test)]
 mod tests {
@@ -94,11 +100,17 @@ mod tests {
     #[test]
     fn dates_and_oscillator_status() {
         for epoch in [946684800, 1709164800, 1735689600, 1798015311, 4102444799] {
-            let (_, bytes) = encode(0x22, epoch);
+            let (_, bytes) = encode(0x22, epoch).unwrap();
             assert_eq!(decode(0, bytes[1..].try_into().unwrap()), Some(epoch));
         }
         assert_eq!(decode(2, &[0, 0, 0x32, 1, 0, 1, 0x25]), Some(1735732800));
         assert!(decode(0, &[0x80, 0, 0, 1, 0, 1, 0x25]).is_none());
+        assert!(decode(0, &[0, 0, 0, 0x31, 0, 2, 0x25]).is_none());
+        assert!(decode(0, &[0, 0, 0, 0x29, 0, 2, 0x25]).is_none());
+        assert!(decode(0, &[0, 0, 0, 0x29, 0, 2, 0x24]).is_some());
+        assert!(encode(0, MIN_EPOCH - 1).is_none());
+        assert!(encode(0, MAX_EPOCH + 1).is_none());
+        assert!(encode(0, i64::MAX).is_none());
         assert!(decode(0, &[0x6a, 0, 0, 1, 0, 1, 0x25]).is_none());
     }
 }

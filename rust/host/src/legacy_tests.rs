@@ -251,28 +251,33 @@ fn execute(case: &Case, fixtures: &Path, wake_early: Option<u16>) -> Result<()> 
         }
     }
     if rust {
-        objects.push(host_archive_with_menu(
+        let features = [
+            ("menu", menu),
+            ("gdem", source.contains("#define INKBOY_GDEM_PLAYER")),
+            ("screen-draw", screen_draw),
+            ("video-ui", video_ui),
+            ("gray-ui", gray_ui),
+            ("game-video", game_video),
+            ("input-mapping", input_mapping),
+            ("game-checkpoints", game_checkpoints),
+            ("game-storage", game_storage),
+            ("wired-pad", wired_pad),
+            ("power", power),
+            ("display-drive", display_drive),
+            ("game-view", game_view),
+            ("epd-present", epd_present),
+            ("controller", controller),
+            ("gray-plan", gray_plan),
+            ("board-power", board_power),
+            ("fast-display", fast_display),
+            ("gray-recovery", gray_recovery),
+            ("game-audio", game_audio),
+        ];
+        objects.push(build_host_archive(
             &root,
-            menu,
-            source.contains("#define INKBOY_GDEM_PLAYER"),
-            screen_draw,
-            video_ui,
-            gray_ui,
-            game_video,
-            input_mapping,
-            game_checkpoints,
-            game_storage,
-            wired_pad,
-            power,
-            display_drive,
-            game_view,
-            epd_present,
-            controller,
-            gray_plan,
-            board_power,
-            fast_display,
-            gray_recovery,
-            game_audio,
+            features
+                .into_iter()
+                .filter_map(|(feature, enabled)| enabled.then_some(feature)),
         )?);
     }
     for fake in default_fakes
@@ -347,96 +352,14 @@ pub fn execute_named(name: &str, wake_early: Option<u16>) -> Result<()> {
 
 /// Compile the host variant of the production FFI archive.
 pub fn host_archive(root: &Path) -> Result<PathBuf> {
-    host_archive_with_menu(
-        root, false, false, false, false, false, false, false, false, false, false, false, false,
-        false, false, false, false, false, false, false, false,
-    )
+    build_host_archive(root, std::iter::empty())
 }
 
-fn host_archive_with_menu(
+fn build_host_archive<'a>(
     root: &Path,
-    menu: bool,
-    gdem: bool,
-    screen_draw: bool,
-    video_ui: bool,
-    gray_ui: bool,
-    game_video: bool,
-    input_mapping: bool,
-    game_checkpoints: bool,
-    game_storage: bool,
-    wired_pad: bool,
-    power: bool,
-    display_drive: bool,
-    game_view: bool,
-    epd_present: bool,
-    controller: bool,
-    gray_plan: bool,
-    board_power: bool,
-    fast_display: bool,
-    gray_recovery: bool,
-    game_audio: bool,
+    features: impl IntoIterator<Item = &'a str>,
 ) -> Result<PathBuf> {
-    let mut features = vec!["app"];
-    if menu {
-        features.push("menu");
-    }
-    if gdem {
-        features.push("gdem");
-    }
-    if screen_draw {
-        features.push("screen-draw");
-    }
-    if video_ui {
-        features.push("video-ui");
-    }
-    if gray_ui {
-        features.push("gray-ui");
-    }
-    if game_video {
-        features.push("game-video");
-    }
-    if input_mapping {
-        features.push("input-mapping");
-    }
-    if game_checkpoints {
-        features.push("game-checkpoints");
-    }
-    if game_storage {
-        features.push("game-storage");
-    }
-    if wired_pad {
-        features.push("wired-pad");
-    }
-    if power {
-        features.push("power");
-    }
-    if display_drive {
-        features.push("display-drive");
-    }
-    if game_view {
-        features.push("game-view");
-    }
-    if epd_present {
-        features.push("epd-present");
-    }
-    if controller {
-        features.push("controller");
-    }
-    if gray_plan {
-        features.push("gray-plan");
-    }
-    if board_power {
-        features.push("board-power");
-    }
-    if fast_display {
-        features.push("fast-display");
-    }
-    if gray_recovery {
-        features.push("gray-recovery");
-    }
-    if game_audio {
-        features.push("game-audio");
-    }
+    let features = std::iter::once("app").chain(features).collect::<Vec<_>>();
     let target = root.join(format!("target/host-ffi-{}", features.join("-")));
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut command = Command::new(cargo);

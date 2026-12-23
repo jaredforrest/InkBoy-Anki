@@ -239,13 +239,11 @@ fn deck_state(session: &Session, id: i64) -> Option<DeckState> {
     for record in unsafe { Entries::new(session.pending) } {
         if integer(get(record, c"card"), 2) == Some(id)
             && number(get(record, c"day")) == Some(i64::from(session.time.today))
-        {
-            if let (Some(n), Some(r)) =
+            && let (Some(n), Some(r)) =
                 (number(get(record, c"new")), number(get(record, c"review")))
-            {
-                state.new_count = state.new_count.wrapping_add(n as u32);
-                state.review_count = state.review_count.wrapping_add(r as u32);
-            }
+        {
+            state.new_count = state.new_count.wrapping_add(n as u32);
+            state.review_count = state.review_count.wrapping_add(r as u32);
         }
     }
     Some(state)
@@ -552,4 +550,112 @@ pub unsafe extern "C" fn anki_study_grade(
     !session.db.is_null()
         && !journal.is_null()
         && grade(session, journal, card, config, review_id, rating, duration).is_some()
+}
+
+/// Owned reviewer session used by the firmware UI. The C ABI remains available
+/// for external compatibility tests; Rust callers receive owned values.
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+pub(crate) struct ReviewSession<'a> {
+    inner: Session,
+    journal: &'a CStr,
+}
+
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+pub(crate) struct ReviewCard {
+    pub(crate) card: Card,
+    config: DeckConfig,
+}
+
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+impl ReviewCard {
+    fn empty() -> Self {
+        // SAFETY: Card consists solely of integers, C strings represented by
+        // nullable pointers and an array of bytes, so zero is an empty card.
+        Self {
+            card: unsafe { MaybeUninit::zeroed().assume_init() },
+            config: DeckConfig::default(),
+        }
+    }
+}
+
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+impl Drop for ReviewCard {
+    fn drop(&mut self) {
+        // SAFETY: This object owns the card's allocated strings.
+        unsafe {
+            anki_card_clear(&mut self.card);
+        }
+    }
+}
+
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+impl<'a> ReviewSession<'a> {
+    pub(crate) fn open(
+        snapshot: &CStr,
+        journal: &'a CStr,
+        now: i64,
+        offset: c_int,
+    ) -> Result<Self, c_int> {
+        let mut inner = MaybeUninit::<Session>::uninit();
+        // SAFETY: The FFI initializes the session on success, and handles cleanup on failure.
+        let status = unsafe {
+            anki_study_open(
+                inner.as_mut_ptr(),
+                snapshot.as_ptr(),
+                journal.as_ptr(),
+                now,
+                offset,
+            )
+        };
+        if status != 0 {
+            return Err(status);
+        }
+        Ok(Self {
+            inner: unsafe { inner.assume_init() },
+            journal,
+        })
+    }
+
+    pub(crate) fn next(&mut self, filter: &CStr) -> Result<ReviewCard, c_int> {
+        let mut card = ReviewCard::empty();
+        // SAFETY: The session is open and both outputs are valid writable Rust objects.
+        unsafe {
+            next(
+                &self.inner,
+                filter.as_ptr(),
+                &mut card.card,
+                &mut card.config,
+            )
+        }?;
+        Ok(card)
+    }
+
+    pub(crate) fn grade(
+        &mut self,
+        card: &mut ReviewCard,
+        at: i64,
+        rating: crate::review_controls::Rating,
+        duration: u32,
+    ) -> bool {
+        grade(
+            &mut self.inner,
+            self.journal.as_ptr(),
+            &mut card.card,
+            &card.config,
+            at,
+            rating as u32,
+            duration,
+        )
+        .is_some()
+    }
+}
+
+#[cfg(all(feature = "app", target_arch = "xtensa"))]
+impl Drop for ReviewSession<'_> {
+    fn drop(&mut self) {
+        // SAFETY: The session owns the open database and pending records.
+        unsafe {
+            anki_study_close(&mut self.inner);
+        }
+    }
 }

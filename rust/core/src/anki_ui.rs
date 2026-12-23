@@ -1,13 +1,11 @@
 //! InkBoy's Anki deck picker and offline review UI.
 use crate::{
     card_layout::inkboy_render_card_with_media,
-    collection::{Card, anki_card_clear, anki_collection_open},
-    deck_config::{DeckConfig, Statement},
+    collection::{Card, anki_collection_open},
+    deck_config::Statement,
     frame::orientation_rotated,
-    review_controls::ReviewControls,
-    study_session::{
-        Session, anki_study_close, anki_study_grade, anki_study_next, anki_study_open,
-    },
+    review_controls::{Action, Rating, ReviewControls},
+    study_session::ReviewSession,
     template_layout::anki_template_layout,
 };
 use core::{
@@ -68,11 +66,6 @@ unsafe extern "C" {
         selected: *mut u32,
         direction: *mut c_int,
     ) -> c_int;
-    fn anki_audio_available(fields: *const c_char, ordinal: u32, source: u32) -> bool;
-    fn anki_audio_stop(audio: *mut Audio);
-    fn anki_audio_play(audio: *mut Audio, fields: *const c_char, ordinal: u32, source: u32);
-    fn anki_audio_poll(audio: *mut Audio);
-    fn anki_audio_deadline(audio: *const Audio, fallback: i64) -> i64;
     fn input_buttons() -> u8;
     fn input_wait_release();
     fn input_clear_events();
@@ -203,16 +196,12 @@ unsafe fn inkboy_anki_setup(config: *mut LocalConfig) -> bool {
     unsafe {
         inkboy_anki_prepare_hardware(config);
     }
-    unsafe {
-        crate::sync_client::anki_sync_recover_snapshot(SNAPSHOT.as_ptr(), BACKUP.as_ptr());
-    }
+    let snapshot_ready = unsafe {
+        crate::sync_client::anki_sync_recover_snapshot(SNAPSHOT.as_ptr(), BACKUP.as_ptr())
+    };
     let now = unsafe { inkboy_anki_current_millis() } / 1000;
     let last = last_sync();
-    if unsafe { access(SNAPSHOT.as_ptr(), 0) } != 0
-        || last <= 0
-        || now < last
-        || now - last >= 86400
-    {
+    if !snapshot_ready || last <= 0 || now < last || now - last >= 86400 {
         inkboy_anki_sync_now(config, false);
     }
     true
@@ -272,7 +261,8 @@ fn draw(
             }
         }
         *replay = (*audio_field != NONE || *audio_source != NONE)
-            && anki_audio_available(card.fields, *audio_field, *audio_source);
+            && !card.fields.is_null()
+            && Audio::available(CStr::from_ptr(card.fields), *audio_field, *audio_source);
         screen_draw_anki_footer(
             frame,
             controls.answer,
@@ -294,53 +284,38 @@ fn review_deck(deck: *const c_char) {
         );
         return;
     }
-    let mut session = MaybeUninit::<Session>::uninit();
-    let status = unsafe {
-        anki_study_open(
-            session.as_mut_ptr(),
-            SNAPSHOT.as_ptr(),
-            JOURNAL.as_ptr(),
-            now,
-            inkboy_anki_minutes_west(now),
-        )
-    };
-    if status != 0 {
+    let Ok(mut session) = ReviewSession::open(SNAPSHOT, JOURNAL, now, unsafe {
+        inkboy_anki_minutes_west(now)
+    }) else {
         notice(c"COLLECTION ERROR", c"SYNC ON WIFI FIRST", c"CHECK SD CARD");
         return;
-    }
-    let mut session = unsafe { session.assume_init() };
-    let mut card = unsafe { MaybeUninit::<Card>::zeroed().assume_init() };
-    let mut config = MaybeUninit::<DeckConfig>::uninit();
+    };
+    // SAFETY: The menu supplies either a static empty string or an owned deck name.
+    let deck = unsafe { CStr::from_ptr(deck) };
     let mut held = unsafe { input_buttons() };
     reset_buttons();
     let mut stop = false;
-    let mut audio = Audio {
-        file: ptr::null_mut(),
-        next: 0,
-        draining: false,
-    };
+    let mut audio = Audio::new();
     while !stop && !unsafe { screen_failed() } {
-        unsafe {
-            anki_card_clear(&mut card);
-        }
-        let status = unsafe { anki_study_next(&mut session, deck, &mut card, config.as_mut_ptr()) };
-        if status != 0 {
-            notice(
-                if status == 12 {
-                    c"ALL DONE"
-                } else {
-                    c"REVIEW ERROR"
-                },
-                if status == 12 {
-                    c"NO MORE DUE CARDS"
-                } else {
-                    c"CHECK COLLECTION"
-                },
-                c"BACK TO ANKI",
-            );
-            break;
-        }
-        let config = unsafe { config.assume_init_ref() };
+        let mut review = match session.next(deck) {
+            Ok(review) => review,
+            Err(status) => {
+                notice(
+                    if status == 12 {
+                        c"ALL DONE"
+                    } else {
+                        c"REVIEW ERROR"
+                    },
+                    if status == 12 {
+                        c"NO MORE DUE CARDS"
+                    } else {
+                        c"CHECK COLLECTION"
+                    },
+                    c"BACK TO ANKI",
+                );
+                break;
+            }
+        };
         let mut graded = false;
         let mut controls = ReviewControls::default();
         let (mut audio_field, mut audio_source, mut previous_audio, mut previous_source) =
@@ -349,7 +324,7 @@ fn review_deck(deck: *const c_char) {
         let shown = unsafe { esp_timer_get_time() };
         while !graded && !stop && !unsafe { screen_failed() } {
             if !draw(
-                &card,
+                &review.card,
                 &mut controls,
                 &mut audio_field,
                 &mut audio_source,
@@ -364,11 +339,14 @@ fn review_deck(deck: *const c_char) {
                 break;
             }
             if audio_field != previous_audio || audio_source != previous_source {
-                unsafe {
-                    anki_audio_stop(&mut audio);
-                    if replay {
-                        anki_audio_play(&mut audio, card.fields, audio_field, audio_source);
-                    }
+                audio.stop();
+                if replay {
+                    // SAFETY: draw only enables replay when review.card.fields is a valid string.
+                    audio.play(
+                        unsafe { CStr::from_ptr(review.card.fields) },
+                        audio_field,
+                        audio_source,
+                    );
                 }
                 previous_audio = audio_field;
                 previous_source = audio_source;
@@ -383,19 +361,17 @@ fn review_deck(deck: *const c_char) {
                     controls.step(hardware, pressed, unsafe { esp_timer_get_time() }, unsafe {
                         input_board_idle()
                     });
-                if action & 16 != 0 {
+                if action.contains(Action::EXIT) {
                     stop = true;
                     break;
                 }
-                if action & 1 != 0 {
-                    unsafe {
-                        anki_audio_stop(&mut audio);
-                    }
+                if action.contains(Action::DRAW) {
+                    audio.stop();
                     changed = true;
                 }
-                if action & 2 != 0 {
+                if action.contains(Action::FOOTER) {
                     unsafe {
-                        anki_audio_stop(&mut audio);
+                        audio.stop();
                         screen_draw_anki_footer(
                             screen_panel().cast(),
                             controls.answer,
@@ -410,42 +386,38 @@ fn review_deck(deck: *const c_char) {
                         break;
                     }
                 }
-                if action & 4 != 0 && replay {
-                    unsafe {
-                        anki_audio_play(&mut audio, card.fields, audio_field, audio_source);
-                    }
+                if action.contains(Action::REPLAY) && replay {
+                    audio.play(
+                        unsafe { CStr::from_ptr(review.card.fields) },
+                        audio_field,
+                        audio_source,
+                    );
                 }
-                submit = action & 8 != 0;
+                submit = action.contains(Action::SUBMIT);
                 let busy = unsafe { screen_service() };
                 if busy < 0 {
                     stop = true;
                     break;
                 }
-                unsafe {
-                    anki_audio_poll(&mut audio);
-                }
+                audio.poll();
                 if !changed && !submit && busy == 0 {
                     unsafe {
-                        input_wait(anki_audio_deadline(&audio, esp_timer_get_time() + 30000));
+                        input_wait(audio.deadline(esp_timer_get_time() + 30000));
                     }
                 }
             }
             if submit {
-                unsafe {
-                    anki_audio_stop(&mut audio);
-                }
+                audio.stop();
+                let Some(rating) = Rating::from_index(controls.rating) else {
+                    continue;
+                };
                 let duration = ((unsafe { esp_timer_get_time() } - shown) / 1000) as u32;
-                if !unsafe {
-                    anki_study_grade(
-                        &mut session,
-                        JOURNAL.as_ptr(),
-                        &mut card,
-                        config,
-                        inkboy_anki_current_millis(),
-                        controls.rating + 1,
-                        duration,
-                    )
-                } {
+                if !session.grade(
+                    &mut review,
+                    unsafe { inkboy_anki_current_millis() },
+                    rating,
+                    duration,
+                ) {
                     notice(c"REVIEW UNSAVED", c"CHECK CARD OR SD", c"TRY AGAIN");
                     stop = true;
                 } else {
@@ -454,11 +426,7 @@ fn review_deck(deck: *const c_char) {
             }
         }
     }
-    unsafe {
-        anki_audio_stop(&mut audio);
-        anki_card_clear(&mut card);
-        anki_study_close(&mut session);
-    }
+    audio.stop();
     reset_buttons();
 }
 

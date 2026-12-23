@@ -9,7 +9,7 @@ use core::{
 };
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct DeckConfig {
     pub scheduler: Config,
     pub new_per_day: u32,
@@ -23,24 +23,6 @@ pub struct DeckConfig {
     pub new_studied: u32,
     pub review_studied: u32,
     pub milliseconds_studied: u32,
-}
-impl Default for DeckConfig {
-    fn default() -> Self {
-        Self {
-            scheduler: Config::default(),
-            new_per_day: 0,
-            reviews_per_day: 0,
-            bury_new: false,
-            bury_reviews: false,
-            bury_learning: false,
-            cap_answer_seconds: 0,
-            config_id: 0,
-            last_day_studied: 0,
-            new_studied: 0,
-            review_studied: 0,
-            milliseconds_studied: 0,
-        }
-    }
 }
 pub(crate) fn reader(bytes: &[u8]) -> Reader {
     Reader {
@@ -100,11 +82,14 @@ fn append(f: &Field, values: &mut [f32], count: &mut usize) -> Option<()> {
         *count += 1;
         return Some(());
     }
-    if f.wire != 2 || f.length % 4 != 0 {
+    if f.wire != 2 || !f.length.is_multiple_of(4) {
         return None;
     }
-    for bytes in unsafe { slice::from_raw_parts(f.bytes, f.length) }.chunks_exact(4) {
-        let value = f32::from_le_bytes(bytes.try_into().unwrap());
+    for bytes in unsafe { slice::from_raw_parts(f.bytes, f.length) }
+        .as_chunks::<4>()
+        .0
+    {
+        let value = f32::from_le_bytes(*bytes);
         if !value.is_finite() {
             return None;
         }
@@ -225,10 +210,10 @@ impl Statement {
         let mut status =
             unsafe { sqlite3_prepare_v2(db, sql.as_ptr(), -1, &mut raw, ptr::null_mut()) };
         let statement = Self(raw);
-        if status == 0 {
-            if let Some(id) = id {
-                status = unsafe { sqlite3_bind_int64(raw, 1, id) };
-            }
+        if status == 0
+            && let Some(id) = id
+        {
+            status = unsafe { sqlite3_bind_int64(raw, 1, id) };
         }
         if status == 0 {
             Ok(statement)

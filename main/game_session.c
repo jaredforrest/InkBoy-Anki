@@ -367,7 +367,9 @@ static void start_recovery(const display_config_t *config)
     if (!tuning) return;
     recovery = gray_recovery_create(screen_packed_image(), tuning, config->scene_refresh);
     if (!recovery) { ESP_LOGW(TAG, "PLAYER_RECOVERY_UNAVAILABLE"); return; }
-    const gray_profile_t profile = gray_recovery_profile(display_preset_active(DISPLAY_GRAYSCALE)->gray);
+    display_preset_t preset;
+    if (!display_preset_copy_active(DISPLAY_GRAYSCALE, &preset)) return;
+    const gray_profile_t profile = gray_recovery_profile(preset.gray);
     (void)fast_display_set_gray_immediate(profile.immediate);
     (void)fast_display_set_gray_holds(gray_profile_holds(&profile));
     ESP_LOGI(TAG, "PLAYER_RECOVERY,graphics,%u,scene_refresh,%u,black,%u,light_halves,%u,dark_halves,%u",

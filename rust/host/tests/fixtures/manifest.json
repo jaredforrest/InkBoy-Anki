@@ -1737,5 +1737,19 @@
         "submit"
       ]
     ]
+  },
+  {
+    "name": "game_view_rust",
+    "fixture": "game_view_rust.c",
+    "modules": [
+      "game_view.c"
+    ],
+    "fakes": [],
+    "optimize": "-O2",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
   }
 ]

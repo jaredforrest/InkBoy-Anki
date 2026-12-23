@@ -4,7 +4,7 @@ use crate::viewport::{CLASSIC, View};
 use core::{ptr, slice};
 const PIXELS: usize = 40000;
 const BYTES: usize = PIXELS / 8;
-const MAX_DOSE: usize = 12;
+pub(crate) const MAX_DOSE: usize = 12;
 const ROUTES: usize = 6;
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -58,8 +58,36 @@ pub struct Plan {
     pub adaptive_configured: bool,
     pub weak_wl: [u8; BYTES],
 }
-static mut STEPS: [[[[u8; 2]; MAX_DOSE + 1]; 193]; 4] = [[[[0; 2]; MAX_DOSE + 1]; 193]; 4];
-static mut READY: bool = false;
+type StepTable = [[[[u8; 2]; MAX_DOSE + 1]; 193]; 4];
+
+const fn step_table() -> StepTable {
+    let mut steps = [[[[0; 2]; MAX_DOSE + 1]; 193]; 4];
+    let mut target = 0;
+    while target < 4 {
+        let mut level = 0;
+        while level < 193 {
+            let mut n = 1;
+            while n <= MAX_DOSE {
+                let first = level as i32 + (target as i32 * 64 - level as i32) / n as i32;
+                let second = if n > 1 {
+                    first + (target as i32 * 64 - first) / (n as i32 - 1)
+                } else {
+                    first
+                };
+                steps[target][level][n] = [first as u8, second as u8];
+                n += 1;
+            }
+            level += 1;
+        }
+        target += 1;
+    }
+    steps
+}
+
+// Store in internal RAM on ESP32-S3, as this table is read in the inner pixel loop.
+#[cfg_attr(target_arch = "xtensa", unsafe(link_section = ".dram1.data"))]
+static STEPS: StepTable = step_table();
+
 pub fn valid(config: &Config) -> bool {
     config.version == 1
         && config.retarget_gain <= 4
@@ -77,14 +105,14 @@ pub fn valid(config: &Config) -> bool {
 fn classic(view: View) -> View {
     if view.width == 0 { CLASSIC } else { view }
 }
-fn gray_routes(adaptive: &Adaptive) -> bool {
+pub(crate) fn gray_routes(adaptive: &Adaptive) -> bool {
     adaptive.return_delta[4] != 0
         || adaptive.return_delta[5] != 0
         || adaptive.reverse_percent[4] != 0
         || adaptive.reverse_percent[5] != 0
 }
-fn route(from: u8, via: u8, to: u8) -> Option<usize> {
-    if from != to {
+pub(crate) fn route(from: u8, via: usize, to: usize) -> Option<usize> {
+    if usize::from(from) != to {
         return None;
     }
     match (from, via) {
@@ -97,6 +125,46 @@ fn route(from: u8, via: u8, to: u8) -> Option<usize> {
         _ => None,
     }
 }
+pub(crate) fn base_budget(config: &Config, level: usize, shade: usize) -> u8 {
+    let low = level / 64;
+    let fraction = level % 64;
+    let high = (low + 1).min(3);
+    (usize::from(config.dose[low][shade]) * (64 - fraction)
+        + usize::from(config.dose[high][shade]) * fraction)
+        .div_ceil(64) as u8
+}
+
+pub(crate) fn scaled_budgets(
+    config: &Config,
+    adaptive: &Adaptive,
+    configured: bool,
+) -> [[u8; MAX_DOSE + 1]; ROUTES + 1] {
+    let mut budgets = [[0; MAX_DOSE + 1]; ROUTES + 1];
+    for (route, scaled) in budgets.iter_mut().enumerate() {
+        let gain = if route == 0 {
+            50 + 25 * usize::from(config.retarget_gain)
+        } else if configured {
+            usize::from(adaptive.reverse_percent[route - 1])
+        } else {
+            150
+        };
+        for (budget, value) in scaled.iter_mut().enumerate() {
+            *value = ((budget * gain + 50) / 100).clamp(1, MAX_DOSE) as u8;
+        }
+    }
+    budgets
+}
+
+#[inline]
+pub(crate) fn delivered_level(
+    shade: usize,
+    level: usize,
+    remaining: usize,
+    delivered: usize,
+) -> usize {
+    usize::from(STEPS[shade][level][remaining][delivered - 1])
+}
+
 fn level(pixel: u16) -> usize {
     usize::from(pixel & 255)
 }
@@ -112,37 +180,10 @@ fn source(pixel: u16) -> usize {
 fn pack(level: usize, remaining: usize, target: usize, source: usize) -> u16 {
     (level | (remaining << 8) | (target << 12) | (source << 14)) as u16
 }
-unsafe fn init_steps() {
-    unsafe {
-        if READY {
-            return;
-        }
-        let steps = ptr::addr_of_mut!(STEPS).cast::<u8>();
-        for target in 0..4i32 {
-            for level in 0..=192i32 {
-                for n in 1..=MAX_DOSE as i32 {
-                    let first = level + (target * 64 - level) / n;
-                    let second = if n > 1 {
-                        first + (target * 64 - first) / (n - 1)
-                    } else {
-                        first
-                    };
-                    let index = ((target as usize * 193 + level as usize) * (MAX_DOSE + 1)
-                        + n as usize)
-                        * 2;
-                    steps.add(index).write(first as u8);
-                    steps.add(index + 1).write(second as u8);
-                }
-            }
-        }
-        READY = true;
-    }
-}
+/// # Safety
+/// p is initialized with valid owned buffers and optional writable history; binary is a distinct readable 5000-byte frame. No worker may be active.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_seed(p: *mut Plan, binary: *const u8) {
-    unsafe {
-        init_steps();
-    }
     let p = unsafe { &mut *p };
     let binary = unsafe { slice::from_raw_parts(binary, BYTES) };
     if !valid(&p.config) {
@@ -195,28 +236,12 @@ impl Policy {
             scaled: [[0; MAX_DOSE + 1]; ROUTES + 1],
         };
         for (level, row) in policy.budget.iter_mut().enumerate() {
-            let low = level / 64;
-            let fraction = level % 64;
-            let high = (low + 1).min(3);
             for (target, budget) in row.iter_mut().enumerate() {
-                *budget = ((usize::from(policy.config.dose[low][target]) * (64 - fraction)
-                    + usize::from(policy.config.dose[high][target]) * fraction
-                    + 63)
-                    / 64) as u8;
+                *budget = base_budget(&policy.config, level, target);
             }
         }
-        for (route, scaled) in policy.scaled.iter_mut().enumerate() {
-            let gain = if route == 0 {
-                50 + 25 * usize::from(policy.config.retarget_gain)
-            } else if policy.adaptive_configured {
-                usize::from(policy.adaptive.reverse_percent[route - 1])
-            } else {
-                150
-            };
-            for (budget, value) in scaled.iter_mut().enumerate() {
-                *value = ((budget * gain + 50) / 100).clamp(1, MAX_DOSE) as u8;
-            }
-        }
+        policy.scaled =
+            scaled_budgets(&policy.config, &policy.adaptive, policy.adaptive_configured);
         policy
     }
     fn retarget(&mut self, pixel: u16, history: Option<&mut History>, next: usize) -> (u16, bool) {
@@ -245,40 +270,39 @@ impl Policy {
                 0
             };
             if let Some(route) = if steps != 0 {
-                route(h.origin, old as u8, next as u8)
+                route(h.origin, old, next)
             } else {
                 None
-            } {
-                if self.adaptive_configured || route == 0 {
-                    if !pending
-                        && (self.history_mode & 1) != 0
-                        && l == old * 64
-                        && steps == self.config.dose[h.origin as usize][old]
-                    {
-                        let delta = if self.adaptive_configured {
-                            self.adaptive.return_delta[route]
-                        } else {
-                            -1
-                        };
-                        if delta != 0 {
-                            budget =
-                                (base as i32 + i32::from(delta)).clamp(1, MAX_DOSE as i32) as usize;
-                            self.returns += 1;
-                        }
-                    } else if pending && base != 0 && (self.history_mode & 2) != 0 {
-                        let gain = if self.adaptive_configured {
-                            self.adaptive.reverse_percent[route]
-                        } else {
-                            150
-                        };
-                        if gain != 0 {
-                            budget = usize::from(self.scaled[route + 1][base]);
-                            self.reversals += 1;
-                        }
+            } && (self.adaptive_configured || route == 0)
+            {
+                if !pending
+                    && (self.history_mode & 1) != 0
+                    && l == old * 64
+                    && steps == self.config.dose[h.origin as usize][old]
+                {
+                    let delta = if self.adaptive_configured {
+                        self.adaptive.return_delta[route]
+                    } else {
+                        -1
+                    };
+                    if delta != 0 {
+                        budget =
+                            (base as i32 + i32::from(delta)).clamp(1, MAX_DOSE as i32) as usize;
+                        self.returns += 1;
+                    }
+                } else if pending && base != 0 && (self.history_mode & 2) != 0 {
+                    let gain = if self.adaptive_configured {
+                        self.adaptive.reverse_percent[route]
+                    } else {
+                        150
+                    };
+                    if gain != 0 {
+                        budget = usize::from(self.scaled[route + 1][base]);
+                        self.reversals += 1;
                     }
                 }
             }
-            h.origin = if (next == 0 || next == 3 || gray) && !pending && l % 64 == 0 {
+            h.origin = if (next == 0 || next == 3 || gray) && !pending && l.is_multiple_of(64) {
                 (l / 64) as u8
             } else {
                 4
@@ -295,6 +319,8 @@ impl Policy {
         (pack(l, budget, next, (l + 32) / 64), weak)
     }
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed plan with valid geometry and optional history; binary is a readable 5000-byte frame; game is null or a distinct packed frame matching the view.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_target(p: *mut Plan, binary: *const u8, game: *const u8) {
     let p = unsafe { &mut *p };
@@ -455,10 +481,14 @@ unsafe fn masks(
     }
     count
 }
+/// # Safety
+/// p is an initialized plan; black and white each point to distinct writable 5000-byte masks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_masks(p: *const Plan, black: *mut u8, white: *mut u8) -> u32 {
     unsafe { masks(&*p, black, white, ptr::null_mut(), ptr::null_mut(), 0xffff) }
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed plan; binary has 5000 readable bytes, game is null or matches the view, and black and white are distinct writable 5000-byte masks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_prepare(
     p: *mut Plan,
@@ -472,6 +502,8 @@ pub unsafe extern "C" fn gray_plan_prepare(
         gray_plan_masks(p, black, white)
     }
 }
+/// # Safety
+/// p is an initialized plan with no active worker; binary has 5000 readable bytes; game is null or matches view; each output mask is independently writable for 5000 bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_prepare_pair(
     p: *mut Plan,
@@ -530,9 +562,7 @@ unsafe fn complete(
             }
             let delivered = steps.min(old_remaining);
             if delivered != 0 {
-                let index =
-                    ((shade * 193 + l) * (MAX_DOSE + 1) + old_remaining) * 2 + delivered - 1;
-                let new_level = unsafe { *ptr::addr_of!(STEPS).cast::<u8>().add(index) } as usize;
+                let new_level = delivered_level(shade, l, old_remaining, delivered);
                 let remaining = old_remaining - delivered;
                 if remaining == 0 {
                     active &= !bit;
@@ -555,12 +585,16 @@ unsafe fn complete(
     }
     p.pending = pending;
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed plan; black and white are readable 5000-byte masks of delivered pulses.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_complete(p: *mut Plan, black: *const u8, white: *const u8) {
     unsafe {
         complete(&mut *p, black, white, ptr::null(), ptr::null());
     }
 }
+/// # Safety
+/// p is an initialized, uniquely borrowed plan; black and white are readable 5000-byte masks; fb and fw are null or readable masks of that size.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_complete_pair(
     p: *mut Plan,
@@ -571,5 +605,46 @@ pub unsafe extern "C" fn gray_plan_complete_pair(
 ) {
     unsafe {
         complete(&mut *p, black, white, fb, fw);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_transition_moves_toward_target_and_finishes_exactly() {
+        for shade in 0..4 {
+            let goal = shade * 64;
+            for initial in 0..193 {
+                for remaining in 1..=MAX_DOSE {
+                    let mut level = initial;
+                    for n in (1..=remaining).rev() {
+                        let next = delivered_level(shade, level, n, 1);
+                        assert!(next >= level.min(goal) && next <= level.max(goal));
+                        if n > 1 {
+                            assert_eq!(
+                                delivered_level(shade, level, n, 2),
+                                delivered_level(shade, next, n - 1, 1)
+                            );
+                        }
+                        level = next;
+                    }
+                    assert_eq!(level, goal);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn budget_interpolates_between_calibration_shades() {
+        for level in [0, 64, 128, 192] {
+            for shade in 0..4 {
+                assert_eq!(
+                    base_budget(&DEFAULT_CONFIG, level, shade),
+                    DEFAULT_CONFIG.dose[level / 64][shade]
+                );
+            }
+        }
     }
 }

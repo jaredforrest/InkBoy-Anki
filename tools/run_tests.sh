@@ -6,6 +6,7 @@ if [ ! -f ../managed_components/espressif__cjson/cJSON/cJSON.c ]; then
     exit 1
 fi
 cargo test --locked -p inkboy-tools -p inkboy-core -- --test-threads=2 || exit 1
+cargo test --locked -p inkboy-core --features app,gray-plan,gray-ui,input-mapping,game-view,fast-display,controller || exit 1
 pass=0
 fail=0
 failed=""

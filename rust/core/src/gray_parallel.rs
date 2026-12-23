@@ -1,11 +1,13 @@
 //! Parallel grayscale pixel processing. Each worker owns disjoint rows, while
 //! the C FreeRTOS bridge retains task creation, priority and join semantics.
 use crate::{
-    gray_plan::{Adaptive, Config, History, Plan},
+    gray_plan::{
+        Adaptive, Config, History, MAX_DOSE, Plan, base_budget, delivered_level, gray_routes,
+        route, scaled_budgets,
+    },
     viewport::{CLASSIC, View},
 };
 use core::{ptr, slice};
-const MAX_DOSE: usize = 12;
 #[repr(C)]
 pub struct Policy {
     config: Config,
@@ -14,7 +16,7 @@ pub struct Policy {
     weak_enabled: bool,
     origin_targets: u32,
     budget: [[[u8; 4]; 193]; 2],
-    scaled: [[u8; 13]; 7],
+    scaled: [[u8; MAX_DOSE + 1]; 7],
 }
 #[repr(C)]
 #[derive(Default)]
@@ -42,26 +44,8 @@ pub struct Job {
     do_masks: bool,
     do_complete: bool,
 }
-fn gray_routes(a: &Adaptive) -> bool {
-    a.return_delta[4] != 0
-        || a.return_delta[5] != 0
-        || a.reverse_percent[4] != 0
-        || a.reverse_percent[5] != 0
-}
-fn route(from: u8, via: usize, to: usize) -> Option<usize> {
-    if usize::from(from) != to {
-        return None;
-    }
-    match (from, via) {
-        (2, 0) => Some(0),
-        (1, 0) => Some(1),
-        (1, 3) => Some(2),
-        (2, 3) => Some(3),
-        (1, 2) => Some(4),
-        (2, 1) => Some(5),
-        _ => None,
-    }
-}
+/// # Safety
+/// policy is writable, plan is initialized with valid tuning and geometry, and no worker is using policy.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inkboy_gray_parallel_build(policy: *mut Policy, plan: *const Plan) {
     let (config, adaptive, configured) = unsafe {
@@ -82,29 +66,12 @@ pub unsafe extern "C" fn inkboy_gray_parallel_build(policy: *mut Policy, plan: *
             9
         },
         budget: [[[0; 4]; 193]; 2],
-        scaled: [[0; 13]; 7],
+        scaled: [[0; MAX_DOSE + 1]; 7],
     };
-    for (route, scaled) in value.scaled.iter_mut().enumerate() {
-        let gain = if route == 0 {
-            50 + 25 * usize::from(config.retarget_gain)
-        } else if configured {
-            usize::from(adaptive.reverse_percent[route - 1])
-        } else {
-            150
-        };
-        for (budget, out) in scaled.iter_mut().enumerate() {
-            *out = ((budget * gain + 50) / 100).clamp(1, 12) as u8;
-        }
-    }
+    value.scaled = scaled_budgets(&config, &adaptive, configured);
     for level in 0..=192 {
-        let low = level / 64;
-        let fraction = level % 64;
-        let high = (low + 1).min(3);
         for shade in 0..4 {
-            let base = (usize::from(config.dose[low][shade]) * (64 - fraction)
-                + usize::from(config.dose[high][shade]) * fraction
-                + 63)
-                / 64;
+            let base = usize::from(base_budget(&config, level, shade));
             value.budget[0][level][shade] = base as u8;
             value.budget[1][level][shade] = if base == 0 { 0 } else { value.scaled[0][base] };
         }
@@ -145,32 +112,31 @@ fn route_budget(
         route(h.origin, old, target)
     } else {
         None
-    } {
-        if policy.adaptive_configured || route == 0 {
-            if !remaining
-                && (history_mode & 1) != 0
-                && level == old * 64
-                && steps == policy.config.dose[h.origin as usize][old]
-            {
-                let delta = if policy.adaptive_configured {
-                    policy.adaptive.return_delta[route]
-                } else {
-                    -1
-                };
-                if delta != 0 {
-                    budget = (base as i32 + i32::from(delta)).clamp(1, 12) as usize;
-                    result.returns += 1;
-                }
-            } else if remaining && base != 0 && (history_mode & 2) != 0 {
-                let gain = if policy.adaptive_configured {
-                    policy.adaptive.reverse_percent[route]
-                } else {
-                    150
-                };
-                if gain != 0 {
-                    budget = usize::from(policy.scaled[route + 1][base]);
-                    result.reversals += 1;
-                }
+    } && (policy.adaptive_configured || route == 0)
+    {
+        if !remaining
+            && (history_mode & 1) != 0
+            && level == old * 64
+            && steps == policy.config.dose[h.origin as usize][old]
+        {
+            let delta = if policy.adaptive_configured {
+                policy.adaptive.return_delta[route]
+            } else {
+                -1
+            };
+            if delta != 0 {
+                budget = (base as i32 + i32::from(delta)).clamp(1, 12) as usize;
+                result.returns += 1;
+            }
+        } else if remaining && base != 0 && (history_mode & 2) != 0 {
+            let gain = if policy.adaptive_configured {
+                policy.adaptive.reverse_percent[route]
+            } else {
+                150
+            };
+            if gain != 0 {
+                budget = usize::from(policy.scaled[route + 1][base]);
+                result.reversals += 1;
             }
         }
     }
@@ -246,10 +212,10 @@ fn classic(view: View) -> View {
     if view.width == 0 { CLASSIC } else { view }
 }
 fn group_ceil(x: usize) -> usize {
-    ((x + 3) / 4).min(50)
+    x.div_ceil(4).min(50)
 }
 fn binary_targets(n: u8) -> u8 {
-    (((n >> 3 & 1) | (n >> 2 & 1) << 2 | (n >> 1 & 1) << 4 | (n & 1) << 6) * 3) as u8
+    ((n >> 3 & 1) | ((n >> 2 & 1) << 2) | ((n >> 1 & 1) << 4) | ((n & 1) << 6)) * 3
 }
 unsafe fn target_range(
     policy: &Policy,
@@ -428,13 +394,7 @@ unsafe fn mask_range(job: &Job, begin: usize, end: usize) -> u32 {
     }
     count
 }
-unsafe fn complete_range(
-    job: &Job,
-    pulse: *const u8,
-    begin: usize,
-    end: usize,
-    result: &mut ResultRow,
-) {
+unsafe fn complete_range(job: &Job, begin: usize, end: usize, result: &mut ResultRow) {
     let p = job.plan;
     let (history, pixels, active, gray) = unsafe {
         (
@@ -490,18 +450,12 @@ unsafe fn complete_range(
                 }
                 let darken = usize::from(level > goal);
                 let selected = directions >> (shift + 8 * darken);
-                let steps = usize::try_from((selected & 1) + ((selected >> 16) & 1)).unwrap();
+                let steps = ((selected & 1) + ((selected >> 16) & 1)) as usize;
                 let delivered = steps.min(remaining);
                 if delivered == 0 {
                     continue;
                 }
-                let read_pulse = |level: usize, n: usize| unsafe {
-                    usize::from(*pulse.add((shade * 193 + level) * (MAX_DOSE + 1) + n))
-                };
-                let mut next = read_pulse(level, remaining);
-                if delivered == 2 {
-                    next = read_pulse(next, remaining - 1);
-                }
+                let next = delivered_level(shade, level, remaining, delivered);
                 if remaining == delivered {
                     remaining_active &= !(1 << shift);
                     result.pending_delta -= 1;
@@ -529,10 +483,11 @@ unsafe fn complete_range(
         }
     }
 }
+/// # Safety
+/// job is initialized with valid plan and buffer pointers; the assigned row range is within 0..200 and disjoint from all concurrent workers. policy is initialized for target operations, and result is writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inkboy_gray_parallel_run(
     policy: *const Policy,
-    pulse: *const u8,
     job: *const Job,
     begin: u32,
     end: u32,
@@ -551,7 +506,7 @@ pub unsafe extern "C" fn inkboy_gray_parallel_run(
     }
     if job.do_complete {
         unsafe {
-            complete_range(job, pulse, begin, end, &mut out);
+            complete_range(job, begin, end, &mut out);
         }
     }
     unsafe {

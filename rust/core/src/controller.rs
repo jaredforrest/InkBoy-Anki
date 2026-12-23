@@ -1,17 +1,41 @@
 //! Controller transport selection, report state, and automatic USB probe parking.
+use crate::exclusive::Critical;
 use core::{
     ffi::c_char,
     sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::SeqCst},
 };
-const BLE: u32 = 0;
-const USB: u32 = 1;
-const WIRED: u32 = 2;
+#[repr(u32)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Transport {
+    Ble = 0,
+    Usb = 1,
+    Wired = 2,
+}
+
+impl TryFrom<u32> for Transport {
+    type Error = ();
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::Ble),
+            1 => Ok(Self::Usb),
+            2 => Ok(Self::Wired),
+            _ => Err(()),
+        }
+    }
+}
+
+fn active() -> Transport {
+    Transport::try_from(ACTIVE.load(SeqCst)).unwrap_or(Transport::Ble)
+}
+fn saved() -> Transport {
+    Transport::try_from(SAVED.load(SeqCst)).unwrap_or(Transport::Ble)
+}
 const INVALID_STATE: i32 = 0x103;
 const NOT_SUPPORTED: i32 = 0x106;
 const TIMEOUT: i32 = 0x107;
 const PROBE_US: i64 = 2_000_000;
-static SAVED: AtomicU32 = AtomicU32::new(BLE);
-static ACTIVE: AtomicU32 = AtomicU32::new(BLE);
+static SAVED: AtomicU32 = AtomicU32::new(Transport::Ble as u32);
+static ACTIVE: AtomicU32 = AtomicU32::new(Transport::Ble as u32);
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static CONSOLE: AtomicBool = AtomicBool::new(false);
 static BLUETOOTH: AtomicBool = AtomicBool::new(false);
@@ -22,7 +46,7 @@ static USB_MASK: AtomicU8 = AtomicU8::new(0);
 static USB_SEEN: AtomicBool = AtomicBool::new(false);
 static USB_REPORTS: AtomicU32 = AtomicU32::new(0);
 // The menu/application task owns the USB lifecycle and its probe deadline.
-static mut PROBE_UNTIL: i64 = 0;
+static PROBE_UNTIL: Critical<i64> = Critical::new(0);
 unsafe extern "C" {
     fn inkboy_controller_usb_start() -> i32;
     fn inkboy_controller_load(settings: u32) -> u8;
@@ -52,9 +76,9 @@ unsafe extern "C" {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_transport_name(transport: u32) -> *const c_char {
-    match transport {
-        USB => c"usb".as_ptr(),
-        WIRED => c"wired".as_ptr(),
+    match Transport::try_from(transport).unwrap_or(Transport::Ble) {
+        Transport::Usb => c"usb".as_ptr(),
+        Transport::Wired => c"wired".as_ptr(),
         _ => c"ble".as_ptr(),
     }
 }
@@ -69,12 +93,12 @@ pub extern "C" fn inkboy_controller_usb_disconnected() {
     USB_MASK.store(0, SeqCst);
     USB_SEEN.store(false, SeqCst);
 }
-fn start_transport(transport: u32) -> i32 {
-    if transport == BLE {
+fn start_transport(transport: Transport) -> i32 {
+    if transport == Transport::Ble {
         BLUETOOTH.store(true, SeqCst);
         return unsafe { ble_gamepad_start() };
     }
-    if transport == WIRED {
+    if transport == Transport::Wired {
         let error = unsafe { wired_pad_start() };
         if error == 0 {
             unsafe {
@@ -88,17 +112,16 @@ fn start_transport(transport: u32) -> i32 {
     }
     let error = unsafe { inkboy_controller_usb_start() };
     if error == 0 {
-        unsafe {
-            PROBE_UNTIL = esp_timer_get_time() + PROBE_US;
-        }
+        let deadline = unsafe { esp_timer_get_time() } + PROBE_US;
+        PROBE_UNTIL.with(|until| *until = deadline);
     }
     error
 }
-fn stop_transport(transport: u32) -> i32 {
-    if transport == BLE {
+fn stop_transport(transport: Transport) -> i32 {
+    if transport == Transport::Ble {
         return unsafe { ble_gamepad_stop() };
     }
-    if transport == WIRED {
+    if transport == Transport::Wired {
         return NOT_SUPPORTED;
     }
     let mut error = TIMEOUT;
@@ -113,40 +136,46 @@ fn stop_transport(transport: u32) -> i32 {
     }
     error
 }
-fn start_and_log(transport: u32) -> i32 {
+fn start_and_log(transport: Transport) -> i32 {
     let error = start_transport(transport);
     RUNNING.store(error == 0, SeqCst);
     if error == 0 {
-        ACTIVE.store(transport, SeqCst);
+        ACTIVE.store(transport as u32, SeqCst);
     }
     unsafe {
-        inkboy_controller_log(transport, error, false);
+        inkboy_controller_log(transport as u32, error, false);
     }
     error
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_save(transport: u32) -> i32 {
+    let Ok(transport) = Transport::try_from(transport) else {
+        return 0x102;
+    };
+    save_transport(transport)
+}
+fn save_transport(transport: Transport) -> i32 {
     let error = unsafe { inkboy_controller_save(transport as u8) };
     if error == 0 {
-        SAVED.store(transport, SeqCst);
+        SAVED.store(transport as u32, SeqCst);
     }
     error
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_load(settings: u32) {
     let stored = unsafe { inkboy_controller_load(settings) };
-    let saved = if stored < 3 { u32::from(stored) } else { BLE };
+    let saved = Transport::try_from(u32::from(stored)).unwrap_or(Transport::Ble);
     CONSOLE.store(false, SeqCst);
-    SAVED.store(saved, SeqCst);
-    ACTIVE.store(saved, SeqCst);
+    SAVED.store(saved as u32, SeqCst);
+    ACTIVE.store(saved as u32, SeqCst);
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_transport() -> u32 {
-    ACTIVE.load(SeqCst)
+    active() as u32
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_saved() -> u32 {
-    SAVED.load(SeqCst)
+    saved() as u32
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_running() -> bool {
@@ -154,10 +183,10 @@ pub extern "C" fn controller_running() -> bool {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_start() -> i32 {
-    let saved = controller_saved();
+    let saved = saved();
     let error = start_and_log(saved);
-    if error != 0 && saved != BLE {
-        start_and_log(BLE)
+    if error != 0 && saved != Transport::Ble {
+        start_and_log(Transport::Ble)
     } else {
         error
     }
@@ -176,26 +205,35 @@ fn attach() {
 pub extern "C" fn controller_wake() {
     if PARKED.load(SeqCst) {
         attach();
-        start_and_log(USB);
+        start_and_log(Transport::Usb);
     }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_needs_restart(transport: u32) -> bool {
-    (transport == WIRED) != (controller_saved() == WIRED)
-        || (transport == WIRED && controller_transport() != transport)
+    match Transport::try_from(transport) {
+        Ok(value) => needs_restart(value),
+        Err(()) => true,
+    }
+}
+fn needs_restart(transport: Transport) -> bool {
+    (transport == Transport::Wired) != (saved() == Transport::Wired)
+        || (transport == Transport::Wired && active() != transport)
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_select(transport: u32) -> i32 {
+    let Ok(transport) = Transport::try_from(transport) else {
+        return 0x102;
+    };
     controller_wake();
-    let previous = controller_transport();
-    if controller_needs_restart(transport) {
+    let previous = active();
+    if needs_restart(transport) {
         return INVALID_STATE;
     }
     if transport == previous && RUNNING.load(SeqCst) {
-        return if transport == controller_saved() {
+        return if transport == saved() {
             0
         } else {
-            controller_save(transport)
+            save_transport(transport)
         };
     }
     let error = if RUNNING.load(SeqCst) {
@@ -205,18 +243,18 @@ pub extern "C" fn controller_select(transport: u32) -> i32 {
     };
     if error != 0 {
         unsafe {
-            inkboy_controller_log(transport, error, true);
+            inkboy_controller_log(transport as u32, error, true);
         }
         return error;
     }
     RUNNING.store(false, SeqCst);
-    let mut error = controller_save(transport);
+    let mut error = save_transport(transport);
     if error == 0 {
         CONSOLE.store(false, SeqCst);
         error = start_and_log(transport);
     }
     if error != 0 {
-        controller_save(previous);
+        save_transport(previous);
         start_and_log(previous);
     }
     error
@@ -227,7 +265,7 @@ pub extern "C" fn controller_request_console() {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_toggle_usb() -> i32 {
-    if controller_transport() != USB {
+    if active() != Transport::Usb {
         return 0;
     }
     let error = if PARKED.load(SeqCst) {
@@ -236,14 +274,14 @@ pub extern "C" fn controller_toggle_usb() -> i32 {
         CONSOLE.store(true, SeqCst);
         0
     } else if !CONSOLE.load(SeqCst) {
-        let error = stop_transport(USB);
+        let error = stop_transport(Transport::Usb);
         if error == 0 {
             CONSOLE.store(true, SeqCst);
         }
         error
     } else {
         CONSOLE.store(false, SeqCst);
-        let error = start_transport(USB);
+        let error = start_transport(Transport::Usb);
         if error != 0 {
             CONSOLE.store(!unsafe { usb_gamepad_running() }, SeqCst);
         }
@@ -263,19 +301,19 @@ pub extern "C" fn controller_connected() -> bool {
     if unsafe { inkboy_controller_diagnostic() } >= 0 {
         return true;
     }
-    let active = controller_transport();
-    if !RUNNING.load(SeqCst) || (active == USB && CONSOLE.load(SeqCst)) {
+    let active = active();
+    if !RUNNING.load(SeqCst) || (active == Transport::Usb && CONSOLE.load(SeqCst)) {
         return false;
     }
     match active {
-        WIRED => unsafe { wired_pad_active() },
-        USB => (unsafe { usb_gamepad_running() }) && USB_SEEN.load(SeqCst),
-        _ => unsafe { ble_gamepad_connected() },
+        Transport::Wired => unsafe { wired_pad_active() },
+        Transport::Usb => (unsafe { usb_gamepad_running() }) && USB_SEEN.load(SeqCst),
+        Transport::Ble => unsafe { ble_gamepad_connected() },
     }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_remote_connected() -> bool {
-    controller_transport() != WIRED && controller_connected()
+    active() != Transport::Wired && controller_connected()
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_raw() -> u8 {
@@ -286,30 +324,30 @@ pub extern "C" fn controller_raw() -> u8 {
     if !controller_connected() {
         return 0;
     }
-    match controller_transport() {
-        WIRED => unsafe { wired_pad_mask() },
-        USB => USB_MASK.load(SeqCst),
-        _ => unsafe { ble_gamepad_raw() },
+    match active() {
+        Transport::Wired => unsafe { wired_pad_mask() },
+        Transport::Usb => USB_MASK.load(SeqCst),
+        Transport::Ble => unsafe { ble_gamepad_raw() },
     }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_reports() -> u32 {
-    match controller_transport() {
-        WIRED => unsafe { wired_pad_reports() },
-        USB => USB_REPORTS.load(SeqCst),
-        _ => unsafe { ble_gamepad_reports() },
+    match active() {
+        Transport::Wired => unsafe { wired_pad_reports() },
+        Transport::Usb => USB_REPORTS.load(SeqCst),
+        Transport::Ble => unsafe { ble_gamepad_reports() },
     }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_status() -> u32 {
-    let active = controller_transport();
-    if active == USB && CONSOLE.load(SeqCst) {
+    let active = active();
+    if active == Transport::Usb && CONSOLE.load(SeqCst) {
         return 6;
     }
-    if active == WIRED {
+    if active == Transport::Wired {
         return 7;
     }
-    let base = if active == USB { 3 } else { 0 };
+    let base = if active == Transport::Usb { 3 } else { 0 };
     base + if !controller_running() {
         0
     } else if controller_connected() {
@@ -319,21 +357,19 @@ pub extern "C" fn controller_status() -> u32 {
     }
 }
 fn detecting() -> bool {
-    controller_transport() == USB && !CONSOLE.load(SeqCst)
+    active() == Transport::Usb && !CONSOLE.load(SeqCst)
 }
 fn park(after_probe: bool) -> bool {
-    let mut error = stop_transport(USB);
+    let mut error = stop_transport(Transport::Usb);
     if error == 0 {
         RUNNING.store(false, SeqCst);
         error = unsafe { usb_detect_begin() };
         if error != 0 {
-            start_and_log(USB);
+            start_and_log(Transport::Usb);
         }
     }
     if error != 0 {
-        unsafe {
-            PROBE_UNTIL = i64::MAX;
-        }
+        PROBE_UNTIL.with(|until| *until = i64::MAX);
     } else {
         PARKED.store(true, SeqCst);
         let ignore = after_probe && unsafe { usb_detect_plugged() };
@@ -351,7 +387,7 @@ fn park(after_probe: bool) -> bool {
 }
 fn probe() {
     attach();
-    if start_and_log(USB) != 0 && unsafe { usb_detect_begin() } == 0 {
+    if start_and_log(Transport::Usb) != 0 && unsafe { usb_detect_begin() } == 0 {
         PARKED.store(true, SeqCst);
         IGNORE_DP.store(true, SeqCst);
     }
@@ -366,12 +402,10 @@ pub extern "C" fn controller_menu_service() -> bool {
             return false;
         }
         if controller_connected() {
-            unsafe {
-                PROBE_UNTIL = 0;
-            }
+            PROBE_UNTIL.with(|until| *until = 0);
             return false;
         }
-        let deadline = unsafe { PROBE_UNTIL };
+        let deadline = PROBE_UNTIL.with(|until| *until);
         if unsafe { esp_timer_get_time() } < deadline || !park(deadline != 0) {
             return false;
         }
@@ -398,7 +432,7 @@ pub extern "C" fn controller_menu_service() -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_menu_deadline() -> i64 {
     if detecting() && RUNNING.load(SeqCst) && !controller_connected() {
-        unsafe { PROBE_UNTIL }
+        PROBE_UNTIL.with(|until| *until)
     } else {
         i64::MAX
     }

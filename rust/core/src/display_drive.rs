@@ -8,6 +8,8 @@ pub struct DriveCounters {
     count: [Plane; 4],
     pub pending_pixels: u32,
 }
+/// # Safety
+/// c is writable and clean points to a distinct 5000-byte frame.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn drive_counters_seed(c: *mut DriveCounters, clean: *const u8) {
     unsafe {
@@ -16,6 +18,8 @@ pub unsafe extern "C" fn drive_counters_seed(c: *mut DriveCounters, clean: *cons
         (*c).pending_pixels = 0;
     }
 }
+/// # Safety
+/// c is initialized and uniquely borrowed; target has 5000 readable bytes; black and white are distinct writable 5000-byte masks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn drive_counters_prepare(
     c: *mut DriveCounters,
@@ -58,6 +62,8 @@ pub unsafe extern "C" fn drive_counters_prepare(
     c.pending_pixels = pending;
     pending
 }
+/// # Safety
+/// c is initialized and uniquely borrowed; black and white are readable 5000-byte masks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn drive_counters_complete(
     c: *mut DriveCounters,

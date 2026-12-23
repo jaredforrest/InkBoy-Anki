@@ -1,7 +1,7 @@
 //! Persistent display, controller, audio and FPS settings menus.
 use crate::{
     display_config::{DisplayConfig, Recovery, display_config_get, display_config_set},
-    display_preset::display_preset_active,
+    display_preset::active_preset,
 };
 use core::{
     ffi::{CStr, c_char, c_int, c_void},
@@ -9,9 +9,10 @@ use core::{
     ptr,
 };
 
-static mut SETTINGS: u32 = 0;
-static mut SOUND: bool = true;
-static mut VOLUME: u8 = 6;
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
+static SETTINGS: AtomicU32 = AtomicU32::new(0);
+static SOUND: AtomicBool = AtomicBool::new(true);
+static VOLUME: AtomicU8 = AtomicU8::new(6);
 unsafe extern "C" {
     fn nvs_get_blob(handle: u32, key: *const c_char, blob: *mut c_void, size: *mut usize) -> c_int;
     fn nvs_set_blob(handle: u32, key: *const c_char, blob: *const c_void, size: usize) -> c_int;
@@ -50,7 +51,7 @@ unsafe extern "C" {
 }
 fn load(key: &CStr) -> Option<u8> {
     let mut value = 0;
-    (unsafe { nvs_get_u8(SETTINGS, key.as_ptr(), &mut value) } == 0).then_some(value)
+    (unsafe { nvs_get_u8(SETTINGS.load(Relaxed), key.as_ptr(), &mut value) } == 0).then_some(value)
 }
 fn log(key: &CStr, value: u32) {
     #[cfg(target_arch = "xtensa")]
@@ -130,7 +131,7 @@ fn load_recovery(config: &mut DisplayConfig) {
     let mut size = 8;
     if unsafe {
         nvs_get_blob(
-            SETTINGS,
+            SETTINGS.load(Relaxed),
             c"recovery".as_ptr(),
             blob.as_mut_ptr().cast(),
             &mut size,
@@ -159,13 +160,11 @@ fn load_recovery(config: &mut DisplayConfig) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn settings_ui_init(settings: u32) {
-    unsafe {
-        SETTINGS = settings;
-    }
+    SETTINGS.store(settings, Relaxed);
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn settings_ui_sound_enabled() -> bool {
-    unsafe { SOUND }
+    SOUND.load(Relaxed)
 }
 /// # Safety
 /// Tuning points to an initialized object.
@@ -186,7 +185,7 @@ pub unsafe extern "C" fn settings_ui_save_recovery(t: *const Recovery, base: u32
     ];
     let status = unsafe {
         nvs_set_blob(
-            SETTINGS,
+            SETTINGS.load(Relaxed),
             c"recovery".as_ptr(),
             blob.as_ptr().cast(),
             blob.len(),
@@ -195,7 +194,7 @@ pub unsafe extern "C" fn settings_ui_save_recovery(t: *const Recovery, base: u32
     if status != 0 {
         status
     } else {
-        unsafe { nvs_commit(SETTINGS) }
+        unsafe { nvs_commit(SETTINGS.load(Relaxed)) }
     }
 }
 #[unsafe(no_mangle)]
@@ -213,7 +212,7 @@ pub extern "C" fn settings_ui_load_display() {
         config.scene_refresh = refresh != 0;
     }
     log_graphics(&config);
-    if let Some(preset) = unsafe { display_preset_active(0).as_ref() } {
+    if let Some(preset) = active_preset(0) {
         config.dither_black_pulses = preset.black_pulses;
         config.dither_white_pulses = preset.white_pulses;
     }
@@ -245,36 +244,32 @@ pub extern "C" fn settings_ui_load_toggles() {
     log(c"PLAYER_BORDER,border", config.border);
     #[cfg(feature = "gdem")]
     unsafe {
-        gdem_darkness_load(SETTINGS);
+        gdem_darkness_load(SETTINGS.load(Relaxed));
     }
     if let Some(sound) = load(c"sound").filter(|&v| v <= 1) {
-        unsafe {
-            SOUND = sound != 0;
-        }
+        SOUND.store(sound != 0, Relaxed);
     }
     if let Some(volume) = load(c"volume").filter(|v| (1..=10).contains(v)) {
-        unsafe {
-            VOLUME = volume;
-        }
+        VOLUME.store(volume, Relaxed);
     }
     unsafe {
-        game_audio_set_volume(volume_db(VOLUME));
+        game_audio_set_volume(volume_db(VOLUME.load(Relaxed)));
     }
-    log(c"PLAYER_VOLUME,level", unsafe { VOLUME } as u32);
+    log(c"PLAYER_VOLUME,level", VOLUME.load(Relaxed) as u32);
 }
 /// # Safety
 /// Key must be a valid C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn settings_ui_save(key: *const c_char, next: u8, previous: u8) -> c_int {
-    let error = unsafe { nvs_set_u8(SETTINGS, key, next) };
+    let error = unsafe { nvs_set_u8(SETTINGS.load(Relaxed), key, next) };
     if error != 0 {
         return error;
     }
-    let error = unsafe { nvs_commit(SETTINGS) };
+    let error = unsafe { nvs_commit(SETTINGS.load(Relaxed)) };
     if error != 0 {
         unsafe {
-            nvs_set_u8(SETTINGS, key, previous);
-            nvs_commit(SETTINGS);
+            nvs_set_u8(SETTINGS.load(Relaxed), key, previous);
+            nvs_commit(SETTINGS.load(Relaxed));
         }
     }
     error
@@ -400,8 +395,8 @@ fn controller_settings() {
 fn sound_settings() {
     let mut selected = 0;
     while !unsafe { screen_failed() } {
-        let sound = unsafe { SOUND };
-        let volume = unsafe { VOLUME };
+        let sound = SOUND.load(Relaxed);
+        let volume = VOLUME.load(Relaxed);
         let mut label = Label::new();
         let _ = write!(label, "GAME SOUND: {}", if sound { "ON" } else { "OFF" });
         let mut level = Label::new();
@@ -421,8 +416,8 @@ fn sound_settings() {
                 );
             } else {
                 unsafe {
-                    SOUND = !sound;
-                    game_audio_set_enabled(SOUND);
+                    SOUND.store(!sound, Relaxed);
+                    game_audio_set_enabled(SOUND.load(Relaxed));
                 }
             }
             continue;
@@ -443,7 +438,7 @@ fn sound_settings() {
             );
         } else {
             unsafe {
-                VOLUME = next;
+                VOLUME.store(next, Relaxed);
                 game_audio_set_volume(volume_db(next));
             }
             log(c"PLAYER_VOLUME,level", next as u32);

@@ -49,8 +49,15 @@ const GRAY: Preset = Preset {
     },
 };
 static DEFAULTS: [Preset; 2] = [DITHER, GRAY];
-static mut ACTIVE: [Preset; 2] = [DITHER, GRAY];
-static mut FLAGS: [bool; 2] = [false; 2];
+use crate::exclusive::Critical;
+struct ActivePresets {
+    presets: [Preset; 2],
+    modified: [bool; 2],
+}
+static ACTIVE: Critical<ActivePresets> = Critical::new(ActivePresets {
+    presets: [DITHER, GRAY],
+    modified: [false; 2],
+});
 unsafe extern "C" {
     fn nvs_open(namespace: *const c_char, mode: c_int, handle: *mut u32) -> c_int;
     fn nvs_close(handle: u32);
@@ -197,10 +204,10 @@ fn write_values(handle: u32, preset: &Preset) -> c_int {
     }
 }
 fn set(mode: usize, preset: Preset, flag: bool) {
-    unsafe {
-        (*(&raw mut ACTIVE))[mode] = preset;
-        (*(&raw mut FLAGS))[mode] = flag;
-    }
+    ACTIVE.with(|active| {
+        active.presets[mode] = preset;
+        active.modified[mode] = flag;
+    });
 }
 fn load_mode(handle: u32, mode: usize) -> c_int {
     let mut loaded = match read_values(handle, mode) {
@@ -235,8 +242,8 @@ pub extern "C" fn display_preset_load_active() -> c_int {
     let handle = match Handle::open(0) {
         Ok(h) => h,
         Err(error) => {
-            for mode in 0..2 {
-                set(mode, DEFAULTS[mode], false);
+            for (mode, &preset) in DEFAULTS.iter().enumerate() {
+                set(mode, preset, false);
             }
             return if error == NOT_FOUND { 0 } else { error };
         }
@@ -250,22 +257,34 @@ pub extern "C" fn display_preset_load_active() -> c_int {
     }
     result
 }
-#[unsafe(no_mangle)]
-pub extern "C" fn display_preset_active(mode: u32) -> *const Preset {
-    if mode >= 2 {
-        ptr::null()
-    } else {
-        unsafe { (&raw const ACTIVE).cast::<Preset>().add(mode as usize) }
-    }
+pub(crate) fn active_preset(mode: u32) -> Option<Preset> {
+    ACTIVE.with(|active| active.presets.get(mode as usize).copied())
 }
+
+/// # Safety
+/// output must designate writable storage for one Preset.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn display_preset_copy_active(mode: u32, output: *mut Preset) -> bool {
+    if output.is_null() {
+        return false;
+    }
+    let Some(preset) = active_preset(mode) else {
+        return false;
+    };
+    // SAFETY: The caller supplies a writable Preset.
+    unsafe {
+        output.write(preset);
+    }
+    true
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn display_preset_active_modified(mode: u32) -> bool {
-    mode < 2 && unsafe { (*(&raw const FLAGS))[mode as usize] }
+    ACTIVE.with(|active| active.modified.get(mode as usize).copied().unwrap_or(false))
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn display_preset_active_is_user(mode: u32) -> bool {
-    unsafe { display_preset_active(mode).as_ref() }
-        .is_some_and(|p| name_bytes(&p.name).is_some_and(|name| !is_default(name)))
+    active_preset(mode).is_some_and(|p| name_bytes(&p.name).is_some_and(|name| !is_default(name)))
 }
 /// # Safety
 /// Preset must point to an initialized object.
@@ -317,14 +336,17 @@ pub unsafe extern "C" fn display_preset_active_label(mode: u32, label: *mut c_ch
     if label.is_null() || size == 0 {
         return;
     }
-    let name = unsafe { display_preset_active(mode).as_ref() }
+    let (preset, modified) = ACTIVE.with(|active| {
+        (
+            active.presets.get(mode as usize).copied(),
+            active.modified.get(mode as usize).copied().unwrap_or(false),
+        )
+    });
+    let name = preset
+        .as_ref()
         .and_then(|p| name_bytes(&p.name))
         .unwrap_or(b"Waveshare");
-    let suffix = if display_preset_active_modified(mode) {
-        b" *".as_slice()
-    } else {
-        b""
-    };
+    let suffix = if modified { b" *".as_slice() } else { b"" };
     let mut used = 0;
     for &b in name.iter().chain(suffix).take(size - 1) {
         unsafe {

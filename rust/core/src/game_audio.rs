@@ -1,5 +1,6 @@
 //! Generation-tagged bounded PCM queue and codec power lifecycle.
-use core::{ffi::c_char, ptr, slice};
+use crate::exclusive::Exclusive;
+use core::{cell::UnsafeCell, ffi::c_char, slice};
 const BLOCK: usize = 524;
 #[repr(C)]
 struct AudioBlock {
@@ -56,8 +57,14 @@ const EMPTY: State = State {
         dropped_nonzero: 0,
     },
 };
-static mut STATE: State = EMPTY;
-static mut STEREO: [i16; BLOCK * 2] = [0; BLOCK * 2];
+// The codec bridge uses this same SDK spinlock for its amp and task handles.
+struct AudioState(UnsafeCell<State>);
+
+// SAFETY: Every reference handed out by locked() is protected by the SDK lock.
+unsafe impl Sync for AudioState {}
+static STATE: AudioState = AudioState(UnsafeCell::new(EMPTY));
+static STEREO: Exclusive<[i16; BLOCK * 2]> = Exclusive::new([0; BLOCK * 2]);
+static LIFECYCLE: Exclusive<()> = Exclusive::new(());
 unsafe extern "C" {
     fn inkboy_audio_lock();
     fn inkboy_audio_unlock();
@@ -98,14 +105,21 @@ macro_rules! log{
     }}
 }
 fn locked<R>(f: impl FnOnce(&mut State) -> R) -> R {
+    struct Unlock;
+    impl Drop for Unlock {
+        fn drop(&mut self) {
+            // SAFETY: The guard is created after locking and drops once.
+            unsafe {
+                inkboy_audio_unlock();
+            }
+        }
+    }
+    // SAFETY: The platform spinlock excludes all other accesses to STATE.
     unsafe {
         inkboy_audio_lock();
     }
-    let result = f(unsafe { &mut *ptr::addr_of_mut!(STATE) });
-    unsafe {
-        inkboy_audio_unlock();
-    }
-    result
+    let _guard = Unlock;
+    f(unsafe { &mut *STATE.0.get() })
 }
 impl State {
     fn active(&self) -> bool {
@@ -139,15 +153,12 @@ fn stats(last: &mut u32) {
     if now.wrapping_sub(*last) < 5000 {
         return;
     }
-    let counts = locked(|s| mem_take(&mut s.counts));
+    let counts = locked(|s| core::mem::take(&mut s.counts));
     if counts.submitted != 0 || counts.written != 0 || counts.dropped != 0 {
         log!(b'I',c"5s blocks submitted/written/dropped=%u/%u/%u nonzero submitted/written/dropped=%u/%u/%u",
             counts.submitted,counts.written,counts.dropped,counts.submitted_nonzero,counts.written_nonzero,counts.dropped_nonzero);
     }
     *last = now;
-}
-fn mem_take<T: Default>(value: &mut T) -> T {
-    core::mem::take(value)
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_audio_worker() {
@@ -168,10 +179,9 @@ pub extern "C" fn inkboy_audio_worker() {
         if active != was_active || generation != handled_generation {
             let mut ok = true;
             if active {
-                if !unsafe { inkboy_audio_hw_ready() } {
-                    if unsafe { inkboy_audio_codec_start(rate) } {
-                        drain(&mut block);
-                    }
+                if !unsafe { inkboy_audio_hw_ready() } && unsafe { inkboy_audio_codec_start(rate) }
+                {
+                    drain(&mut block);
                 }
                 ok = unsafe { inkboy_audio_hw_ready() && inkboy_audio_output_state(true) };
             } else if unsafe { inkboy_audio_hw_ready() } {
@@ -226,14 +236,21 @@ pub extern "C" fn inkboy_audio_worker() {
             locked(|s| s.dropped(&block));
             continue;
         }
-        let stereo = ptr::addr_of_mut!(STEREO).cast::<i16>();
-        for i in 0..block.count {
-            unsafe {
-                stereo.add(i * 2).write(block.samples[i]);
-                stereo.add(i * 2 + 1).write(block.samples[i]);
+        let written = if let Some(mut stereo) = STEREO.try_lock() {
+            for (pair, sample) in stereo
+                .as_chunks_mut::<2>()
+                .0
+                .iter_mut()
+                .zip(&block.samples[..block.count])
+            {
+                pair.fill(*sample);
             }
-        }
-        if !unsafe { inkboy_audio_write(stereo, block.count) } {
+            // SAFETY: The platform writes the initialized interleaved samples synchronously.
+            unsafe { inkboy_audio_write(stereo.as_ptr(), block.count) }
+        } else {
+            false
+        };
+        if !written {
             log!(b'W', c"I2S write failed; dropping audio block");
             locked(|s| {
                 s.dropped(&block);
@@ -257,6 +274,9 @@ pub extern "C" fn inkboy_audio_worker() {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_audio_init(rate: u32) -> i32 {
+    let Some(_lifecycle) = LIFECYCLE.try_lock() else {
+        return 0x103;
+    };
     if unsafe { inkboy_audio_initialized() } {
         return 0x103;
     }
@@ -343,6 +363,8 @@ pub extern "C" fn game_audio_set_playing(playing: bool) {
 pub extern "C" fn game_audio_output_ready() -> bool {
     locked(|_| unsafe { inkboy_audio_amp_ready() })
 }
+/// # Safety
+/// mono is null or points to at least count readable i16 samples; memory remains valid until this call returns.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_audio_submit(mono: *const i16, count: usize) {
     if mono.is_null() || count == 0 || count > BLOCK {
@@ -386,6 +408,9 @@ pub unsafe extern "C" fn game_audio_submit(mono: *const i16, count: usize) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_audio_shutdown() {
+    let Some(_lifecycle) = LIFECYCLE.try_lock() else {
+        return;
+    };
     if !unsafe { inkboy_audio_initialized() } {
         return;
     }

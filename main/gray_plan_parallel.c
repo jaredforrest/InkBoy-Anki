@@ -56,7 +56,6 @@ typedef struct {
 struct gray_parallel_context {
     target_policy_t policy;
     bool policy_valid;
-    uint8_t pulse[4][193][GRAY_DOSE_MAX+1];
     parallel_job_t job;
     /* second (rows 100-199, core 1) serves every job; first (rows 0-99, core 0) only async completion. */
     parallel_worker_t first, second;
@@ -69,7 +68,7 @@ bool gray_plan_parallel_host_init_fails;
 #endif
 
 extern void inkboy_gray_parallel_build(target_policy_t *policy, const gray_plan_t *plan);
-extern void inkboy_gray_parallel_run(const target_policy_t *policy, const uint8_t *pulse,
+extern void inkboy_gray_parallel_run(const target_policy_t *policy,
                                     const parallel_job_t *job, unsigned begin, unsigned end,
                                     parallel_result_t *result);
 
@@ -87,7 +86,7 @@ static void ensure_policy(gray_parallel_context_t *ctx, const gray_plan_t *p)
 static void run_range(const gray_parallel_context_t *ctx, const parallel_job_t *job,
                       unsigned begin, unsigned end, parallel_result_t *result)
 {
-    inkboy_gray_parallel_run(&ctx->policy, &ctx->pulse[0][0][0], job, begin, end, result);
+    inkboy_gray_parallel_run(&ctx->policy, job, begin, end, result);
 }
 
 #ifdef ESP_PLATFORM
@@ -161,10 +160,6 @@ bool gray_plan_parallel_init(void)
     ctx->async_pending=false;
     ctx->first=(parallel_worker_t){.ctx=ctx,.begin=0,.end=GRAY_PARALLEL_SPLIT_ROW};
     ctx->second=(parallel_worker_t){.ctx=ctx,.begin=GRAY_PARALLEL_SPLIT_ROW,.end=200};
-    for(int target=0;target<4;++target)
-        for(int level=0;level<=192;++level)
-            for(int n=1;n<=(int)GRAY_DOSE_MAX;++n)
-                ctx->pulse[target][level][n]=(uint8_t)(level+(target*64-level)/n);
 #ifdef ESP_PLATFORM
     if(!worker_create(&ctx->second,"gray_parallel",parallel_config.split_priority,parallel_config.split_core)) {
         heap_caps_free(ctx);

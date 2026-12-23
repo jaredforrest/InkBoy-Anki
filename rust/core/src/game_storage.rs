@@ -127,6 +127,8 @@ fn append<const N: usize>(source: &[c_char], suffix: &[u8]) -> Option<[c_char; N
 fn state_path(entry: *const GameEntry) -> Option<PathBuffer> {
     append(&paths(entry)?.0, b".state")
 }
+/// # Safety
+/// entry points to a valid GameEntry and path has PATH writable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_video_path(entry: *const c_void, path: *mut c_char) -> bool {
     let Some(pathname) = paths(entry.cast()).and_then(|(rom, _)| append::<PATH>(&rom, b".video"))
@@ -138,6 +140,8 @@ pub unsafe extern "C" fn game_storage_video_path(entry: *const c_void, path: *mu
     }
     true
 }
+/// # Safety
+/// entries has capacity writable GameEntry slots; count and truncated are writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_list(
     entries: *mut GameEntry,
@@ -155,6 +159,8 @@ pub unsafe extern "C" fn game_storage_list(
         FAIL
     }
 }
+/// # Safety
+/// entry is initialized; rom and size are writable. On success the caller owns the returned allocation.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_read(
     entry: *const GameEntry,
@@ -229,6 +235,8 @@ unsafe fn read_save(
         status
     }
 }
+/// # Safety
+/// entry is initialized; rom has rom_size readable bytes; data has capacity writable bytes; loaded is writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_load_save(
     entry: *const GameEntry,
@@ -267,6 +275,8 @@ pub unsafe extern "C" fn game_storage_load_save(
     }
     OK
 }
+/// # Safety
+/// entry is initialized and data has size readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_save(
     entry: *const GameEntry,
@@ -287,10 +297,14 @@ pub unsafe extern "C" fn game_storage_save(
     }
     OK
 }
+/// # Safety
+/// data has size readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_crc32(data: *const c_void, size: usize) -> u32 {
     unsafe { state_file_crc32(data, size) }
 }
+/// # Safety
+/// entry is initialized and data has size readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_save_state(
     entry: *const GameEntry,
@@ -310,6 +324,8 @@ pub unsafe extern "C" fn game_storage_save_state(
     }
     state_error(status)
 }
+/// # Safety
+/// entry is initialized and data has size writable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_load_state(
     entry: *const GameEntry,
@@ -329,6 +345,8 @@ pub unsafe extern "C" fn game_storage_load_state(
     }
     state_error(status)
 }
+/// # Safety
+/// entry is initialized and exists is writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_has_state(
     entry: *const GameEntry,
@@ -342,6 +360,8 @@ pub unsafe extern "C" fn game_storage_has_state(
     }
     unsafe { game_storage_has_slot(entry, 0, crc, rom_size, size, exists) }
 }
+/// # Safety
+/// entry is initialized and data has size readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_save_slot(
     entry: *const GameEntry,
@@ -356,6 +376,8 @@ pub unsafe extern "C" fn game_storage_save_slot(
     };
     state_error(unsafe { state_file_slot_write(path.as_ptr(), slot, crc, rom_size, data, size) })
 }
+/// # Safety
+/// entry is initialized and data has size writable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_load_slot(
     entry: *const GameEntry,
@@ -370,6 +392,8 @@ pub unsafe extern "C" fn game_storage_load_slot(
     };
     state_error(unsafe { state_file_slot_read(path.as_ptr(), slot, crc, rom_size, data, size) })
 }
+/// # Safety
+/// entry is initialized and exists is writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_has_slot(
     entry: *const GameEntry,

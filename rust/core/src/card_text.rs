@@ -21,12 +21,12 @@ impl Text {
         self.len = 0;
         let mut space = false;
         while let Some(&first) = bytes.first() {
-            if first == b'<' {
-                if let Some(stop) = bytes.iter().position(|&b| b == b'>') {
-                    bytes = &bytes[stop + 1..];
-                    space = self.len != 0;
-                    continue;
-                }
+            if first == b'<'
+                && let Some(stop) = bytes.iter().position(|&b| b == b'>')
+            {
+                bytes = &bytes[stop + 1..];
+                space = self.len != 0;
+                continue;
             }
             let cp = if first == b'&' {
                 bytes = &bytes[1..];

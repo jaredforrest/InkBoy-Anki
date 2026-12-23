@@ -2,7 +2,7 @@
 #include <string.h>
 #include "controller.h"
 #include "display_config.h"
-#include "display_preset.h"
+#include "display_preset_test.h"
 #include "fake_game_audio.h"
 #include "fake_game_storage.h"
 #include "fake_input.h"

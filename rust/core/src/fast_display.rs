@@ -4,11 +4,13 @@ use crate::{
     display_drive::{
         DriveCounters, drive_counters_complete, drive_counters_prepare, drive_counters_seed,
     },
+    exclusive::Exclusive,
     gray_doses::{Doses, Scans, gray_doses_apply},
     gray_plan::{Adaptive, Config, DEFAULT_CONFIG, History, Plan, valid},
     viewport::{CLASSIC, View},
 };
 use core::{
+    cell::UnsafeCell,
     ffi::{c_char, c_void},
     mem, ptr, slice,
 };
@@ -18,9 +20,25 @@ const PSRAM: u32 = (1 << 10) | (1 << 2);
 const INVALID_ARG: i32 = 0x102;
 const INVALID_STATE: i32 = 0x103;
 const NO_MEM: i32 = 0x101;
-const DITHER: u32 = 0;
-const GRAY: u32 = 1;
-const STANDARD: u32 = 2;
+#[repr(u32)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Dither = 0,
+    Gray = 1,
+    Standard = 2,
+}
+
+impl TryFrom<u32> for Mode {
+    type Error = ();
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::Dither),
+            1 => Ok(Self::Gray),
+            2 => Ok(Self::Standard),
+            _ => Err(()),
+        }
+    }
+}
 type Handle = *mut c_void;
 #[repr(C)]
 #[derive(Default)]
@@ -31,12 +49,26 @@ struct Timing {
     bytes: u32,
 }
 #[repr(align(4))]
-struct Aligned([u8; FRAME]);
-static mut PREVIOUS: Aligned = Aligned([0; FRAME]);
-static mut BLACK: Aligned = Aligned([0; FRAME]);
-static mut WHITE: Aligned = Aligned([0; FRAME]);
-static mut FOLLOW_BLACK: Aligned = Aligned([0; FRAME]);
-static mut FOLLOW_WHITE: Aligned = Aligned([0; FRAME]);
+struct FrameBuffer(UnsafeCell<[u8; FRAME]>);
+
+// SAFETY: The display state guard serializes all access. The hardware and
+// parallel worker receive raw pointers, and their completion is joined before
+// a buffer can be reused. No references to individual DMA buffers escape.
+unsafe impl Sync for FrameBuffer {}
+
+impl FrameBuffer {
+    const fn new() -> Self {
+        Self(UnsafeCell::new([0; FRAME]))
+    }
+    fn as_ptr(&self) -> *mut u8 {
+        self.0.get().cast()
+    }
+}
+static PREVIOUS: FrameBuffer = FrameBuffer::new();
+static BLACK: FrameBuffer = FrameBuffer::new();
+static WHITE: FrameBuffer = FrameBuffer::new();
+static FOLLOW_BLACK: FrameBuffer = FrameBuffer::new();
+static FOLLOW_WHITE: FrameBuffer = FrameBuffer::new();
 const EMPTY_DOSES: Doses = Doses {
     launched: ptr::null(),
     released: ptr::null(),
@@ -82,7 +114,7 @@ struct State {
     weak: *mut u8,
     doses: Doses,
     owner: Handle,
-    selected: u32,
+    selected: Mode,
     updates: u32,
     standard_scans: u32,
     prepared: bool,
@@ -90,8 +122,12 @@ struct State {
     hold_pending: bool,
     scan_cost: i64,
 }
-// Access only on the display owner task, matching the original driver contract.
-static mut STATE: State = State {
+// SAFETY: State owns the allocated driver resources. The exclusive guard is
+// held for every operation that can access its pointers or mutable frame buffers.
+// Hardware-facing calls still require the display task's valid handle.
+unsafe impl Send for State {}
+
+static STATE: Exclusive<State> = Exclusive::new(State {
     drive: ptr::null_mut(),
     dither_black: 8,
     dither_white: 8,
@@ -117,14 +153,14 @@ static mut STATE: State = State {
     weak: ptr::null_mut(),
     doses: EMPTY_DOSES,
     owner: ptr::null_mut(),
-    selected: DITHER,
+    selected: Mode::Dither,
     updates: 0,
     standard_scans: 0,
     prepared: false,
     last_start: 0,
     hold_pending: false,
     scan_cost: 40000,
-};
+});
 unsafe extern "C" {
     fn heap_caps_calloc(count: usize, size: usize, caps: u32) -> *mut c_void;
     fn heap_caps_free(memory: *mut c_void);
@@ -211,9 +247,6 @@ macro_rules! log {
         }
     }}
 }
-unsafe fn state() -> &'static mut State {
-    unsafe { &mut *ptr::addr_of_mut!(STATE) }
-}
 fn now() -> i64 {
     unsafe { esp_timer_get_time() }
 }
@@ -224,8 +257,8 @@ fn delay(us: i64) {
         }
     }
 }
-fn drive_period(mode: u32) -> i64 {
-    if mode == GRAY { 15000 } else { 30000 }
+fn drive_period(mode: Mode) -> i64 {
+    if mode == Mode::Gray { 15000 } else { 30000 }
 }
 fn adaptive_valid(c: &Adaptive) -> bool {
     c.history_mode <= 3
@@ -296,10 +329,10 @@ impl State {
         u32::from(self.adaptive.weak_wl)
     }
     fn pending(&self, d: Handle) -> u32 {
-        if d.is_null() || d != self.owner || self.selected == STANDARD {
+        if d.is_null() || d != self.owner || self.selected == Mode::Standard {
             return 0;
         }
-        let pending = if self.selected == GRAY {
+        let pending = if self.selected == Mode::Gray {
             unsafe { self.gray.as_ref() }.map_or(0, |p| p.pending)
         } else {
             unsafe { self.drive.as_ref() }.map_or(0, |c| c.pending_pixels)
@@ -310,21 +343,21 @@ impl State {
             u32::from(self.hold_pending)
         }
     }
-    fn start_reference(&mut self, d: Handle, frame: *const u8, mode: u32, adopt: bool) -> i32 {
-        if d.is_null() || frame.is_null() || mode > STANDARD {
+    fn start_reference(&mut self, d: Handle, frame: *const u8, mode: Mode, adopt: bool) -> i32 {
+        if d.is_null() || frame.is_null() {
             return INVALID_ARG;
         }
         self.owner = ptr::null_mut();
         self.prepared = false;
         self.standard_scans = 0;
-        let previous = unsafe { ptr::addr_of_mut!(PREVIOUS.0).cast::<u8>() };
+        let previous = PREVIOUS.as_ptr();
         if adopt {
             unsafe {
                 ptr::copy(frame, previous, FRAME);
             }
         }
         let mut timing = Timing::default();
-        if mode == STANDARD {
+        if mode == Mode::Standard {
             self.hold_pending = false;
             let error = if adopt {
                 unsafe { ssd1681_vendor_adopt(d, previous, FRAME) }
@@ -345,7 +378,7 @@ impl State {
             self.last_start = 0;
             return 0;
         }
-        let gray = mode == GRAY;
+        let gray = mode == Mode::Gray;
         if gray {
             let error = self.resources(self.adaptive.history_mode != 0, self.adaptive.weak_wl != 0);
             if error != 0 {
@@ -516,7 +549,7 @@ impl State {
         let period = if self.settings.scan_policy != 0 || self.immediate {
             30000
         } else {
-            drive_period(GRAY)
+            drive_period(Mode::Gray)
         };
         if self.last_start != 0 {
             delay(self.last_start + period - now());
@@ -524,10 +557,10 @@ impl State {
         let start = now();
         let immediate = self.immediate;
         let holds = self.holds;
-        let black = unsafe { ptr::addr_of_mut!(BLACK.0).cast::<u8>() };
-        let white = unsafe { ptr::addr_of_mut!(WHITE.0).cast::<u8>() };
-        let fb = unsafe { ptr::addr_of_mut!(FOLLOW_BLACK.0).cast::<u8>() };
-        let fw = unsafe { ptr::addr_of_mut!(FOLLOW_WHITE.0).cast::<u8>() };
+        let black = BLACK.as_ptr();
+        let white = WHITE.as_ptr();
+        let fb = FOLLOW_BLACK.as_ptr();
+        let fw = FOLLOW_WHITE.as_ptr();
         let driven = if immediate {
             unsafe {
                 gray_plan_parallel_prepare_pair(
@@ -686,11 +719,11 @@ impl State {
         if d != self.owner {
             return INVALID_STATE;
         }
-        let previous = unsafe { ptr::addr_of_mut!(PREVIOUS.0).cast::<u8>() };
+        let previous = PREVIOUS.as_ptr();
         let unchanged = unsafe {
             slice::from_raw_parts(previous, FRAME) == slice::from_raw_parts(frame, FRAME)
         };
-        if self.selected == STANDARD {
+        if self.selected == Mode::Standard {
             self.standard_scans = 0;
             if unchanged {
                 return 0;
@@ -715,7 +748,7 @@ impl State {
             self.standard_scans = 1;
             return 0;
         }
-        if self.selected == GRAY {
+        if self.selected == Mode::Gray {
             return self.gray_update(d, frame);
         }
         if !self.hold_pending && unsafe { (*self.drive).pending_pixels } == 0 && unchanged {
@@ -737,8 +770,8 @@ impl State {
         } else {
             0
         };
-        let black = unsafe { ptr::addr_of_mut!(BLACK.0).cast::<u8>() };
-        let white = unsafe { ptr::addr_of_mut!(WHITE.0).cast::<u8>() };
+        let black = BLACK.as_ptr();
+        let white = WHITE.as_ptr();
         let driven = unsafe {
             drive_counters_prepare(
                 self.drive,
@@ -763,14 +796,14 @@ impl State {
         }
         self.hold_pending = driven != 0;
         if driven == 0 {
-            log!(c"PLAYER_DITHER_HOLD_END,mode,%u", self.selected);
+            log!(c"PLAYER_DITHER_HOLD_END,mode,%u", self.selected as u32);
         }
         let cost = now() - activation + 2000;
         if was_prepared && cost > self.scan_cost {
             self.scan_cost = cost;
         }
         log!(c"PLAYER_DITHER_DRIVE,mode,%u,black,%u,white,%u,driven,%u,pending_pixels,%u,prepare_us,%lld,transport_us,%lld,complete_us,%lld",
-            self.selected,self.dither_black,self.dither_white,driven,unsafe{(*self.drive).pending_pixels},masks_done-activation,delivered-masks_done,now()-delivered);
+            self.selected as u32,self.dither_black,self.dither_white,driven,unsafe{(*self.drive).pending_pixels},masks_done-activation,delivered-masks_done,now()-delivered);
         unsafe {
             ptr::copy(frame, previous, FRAME);
         }
@@ -785,7 +818,7 @@ impl State {
         );
         log!(
             c"PLAYER_DISPLAY_UPDATE,mode,%u,n,%u,driven,%u,gap_us,%lld,busy_us,%lld,total_us,%lld",
-            self.selected,
+            self.selected as u32,
             self.updates,
             driven,
             gap,
@@ -800,11 +833,15 @@ pub extern "C" fn fast_display_set_dither_pulses(black: u32, white: u32) -> i32 
     if !(1..=8).contains(&black) || !(1..=8).contains(&white) {
         return INVALID_ARG;
     }
-    let s = unsafe { state() };
+    let Some(mut s) = STATE.try_lock() else {
+        return INVALID_STATE;
+    };
     s.dither_black = black;
     s.dither_white = white;
     0
 }
+/// # Safety
+/// config is null or points to an initialized Adaptive value.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_reserve_gray_adaptive(config: *const Adaptive) -> i32 {
     let Some(c) = (unsafe { config.as_ref() }) else {
@@ -813,16 +850,28 @@ pub unsafe extern "C" fn fast_display_reserve_gray_adaptive(config: *const Adapt
     if !adaptive_valid(c) {
         return INVALID_ARG;
     }
-    unsafe { state() }.resources(c.history_mode != 0, c.weak_wl != 0)
+    STATE.try_lock().map_or(INVALID_STATE, |mut s| {
+        s.resources(c.history_mode != 0, c.weak_wl != 0)
+    })
 }
+/// # Safety
+/// config is null or points to an initialized Adaptive value.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_set_gray_adaptive(config: *const Adaptive) -> i32 {
-    let error = unsafe { fast_display_reserve_gray_adaptive(config) };
+    let Some(c) = (unsafe { config.as_ref() }) else {
+        return INVALID_ARG;
+    };
+    if !adaptive_valid(c) {
+        return INVALID_ARG;
+    }
+    let Some(mut s) = STATE.try_lock() else {
+        return INVALID_STATE;
+    };
+    let error = s.resources(c.history_mode != 0, c.weak_wl != 0);
     if error != 0 {
         return error;
     }
-    let s = unsafe { state() };
-    s.adaptive = unsafe { *config };
+    s.adaptive = *c;
     s.attach_policy();
     0
 }
@@ -831,23 +880,29 @@ pub extern "C" fn fast_display_set_gray_holds(mask: u32) -> i32 {
     if mask > 0xffff || mask & 0x8421 != 0x8421 {
         return INVALID_ARG;
     }
-    unsafe { state() }.holds = mask;
+    let Some(mut s) = STATE.try_lock() else {
+        return INVALID_STATE;
+    };
+    s.holds = mask;
     0
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_gray_last_scans() -> u32 {
-    unsafe { state() }.last_scans
+    STATE.try_lock().map_or(0, |s| s.last_scans)
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_standard_last_scans() -> u32 {
-    unsafe { state() }.standard_scans
+    STATE.try_lock().map_or(0, |s| s.standard_scans)
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_set_gray_immediate(enabled: u32) -> i32 {
     if enabled > 1 {
         return INVALID_ARG;
     }
-    unsafe { state() }.immediate = enabled != 0;
+    let Some(mut s) = STATE.try_lock() else {
+        return INVALID_STATE;
+    };
+    s.immediate = enabled != 0;
     0
 }
 #[unsafe(no_mangle)]
@@ -855,15 +910,24 @@ pub extern "C" fn fast_display_set_gray_strength(preset: u32) -> i32 {
     if preset > 3 {
         return INVALID_ARG;
     }
-    unsafe { state() }.strength = preset;
+    let Some(mut s) = STATE.try_lock() else {
+        return INVALID_STATE;
+    };
+    s.strength = preset;
     0
 }
+/// # Safety
+/// packed is null or points to a complete packed classic frame, which must live until replaced.
 #[unsafe(no_mangle)]
-pub extern "C" fn fast_display_set_gray_game(packed: *const u8) {
-    fast_display_set_gray_game_view(packed, CLASSIC);
+pub unsafe extern "C" fn fast_display_set_gray_game(packed: *const u8) {
+    unsafe {
+        fast_display_set_gray_game_view(packed, CLASSIC);
+    }
 }
+/// # Safety
+/// packed is null or a readable packed frame for view, and remains valid until replaced.
 #[unsafe(no_mangle)]
-pub extern "C" fn fast_display_set_gray_game_view(packed: *const u8, view: View) {
+pub unsafe extern "C" fn fast_display_set_gray_game_view(packed: *const u8, view: View) {
     let view = if view.width == 0 { CLASSIC } else { view };
     let fits = view.width != 0
         && view.height != 0
@@ -871,17 +935,26 @@ pub extern "C" fn fast_display_set_gray_game_view(packed: *const u8, view: View)
         && view.width % 4 == 0
         && u16::from(view.x) + u16::from(view.width) <= 200
         && u16::from(view.y) + u16::from(view.height) <= 200;
-    let s = unsafe { state() };
+    let Some(mut s) = STATE.try_lock() else {
+        return;
+    };
     s.game = if fits { packed } else { ptr::null() };
+    let view = if fits { view } else { CLASSIC };
     s.view = view;
     if let Some(p) = unsafe { s.gray.as_mut() } {
         p.view = view;
     }
 }
+/// # Safety
+/// All non-null mask pointers in doses must remain readable until doses is replaced.
 #[unsafe(no_mangle)]
-pub extern "C" fn fast_display_set_gray_doses(doses: Doses) {
-    unsafe { state() }.doses = doses;
+pub unsafe extern "C" fn fast_display_set_gray_doses(doses: Doses) {
+    if let Some(mut s) = STATE.try_lock() {
+        s.doses = doses;
+    }
 }
+/// # Safety
+/// config is null or points to an initialized Config value.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_set_gray_config(config: *const Config) -> i32 {
     let Some(c) = (unsafe { config.as_ref() }) else {
@@ -890,7 +963,9 @@ pub unsafe extern "C" fn fast_display_set_gray_config(config: *const Config) -> 
     if !valid(c) {
         return INVALID_ARG;
     }
-    let s = unsafe { state() };
+    let Some(mut s) = STATE.try_lock() else {
+        return INVALID_STATE;
+    };
     s.settings = *c;
     if let Some(p) = unsafe { s.gray.as_mut() } {
         p.config = *c;
@@ -899,11 +974,13 @@ pub unsafe extern "C" fn fast_display_set_gray_config(config: *const Config) -> 
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_pending(d: Handle) -> u32 {
-    unsafe { state() }.pending(d)
+    STATE.try_lock().map_or(0, |s| s.pending(d))
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_wait_slot(d: Handle, deadline: i64) {
-    let s = unsafe { state() };
+    let Some(s) = STATE.try_lock() else {
+        return;
+    };
     if d.is_null() || d != s.owner {
         return;
     }
@@ -915,7 +992,7 @@ pub extern "C" fn fast_display_wait_slot(d: Handle, deadline: i64) {
             current
         };
         let earliest = current.max(ready);
-        let wake = if s.selected == GRAY
+        let wake = if s.selected == Mode::Gray
             && s.settings.scan_policy == 0
             && !s.immediate
             && (current >= deadline || (s.pending(d) != 0 && earliest + s.scan_cost <= deadline))
@@ -930,20 +1007,38 @@ pub extern "C" fn fast_display_wait_slot(d: Handle, deadline: i64) {
         delay(wake - current);
     }
 }
+/// # Safety
+/// d is a live display handle and frame is a readable 5000-byte image; caller owns the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_full(d: Handle, frame: *const u8, mode: u32) -> i32 {
-    unsafe { state() }.start_reference(d, frame, mode, false)
+    let Ok(mode) = Mode::try_from(mode) else {
+        return INVALID_ARG;
+    };
+    STATE.try_lock().map_or(INVALID_STATE, |mut s| {
+        s.start_reference(d, frame, mode, false)
+    })
 }
+/// # Safety
+/// d is a live display handle and frame is a readable 5000-byte image matching the panel; caller owns the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_adopt(d: Handle, frame: *const u8, mode: u32) -> i32 {
-    unsafe { state() }.start_reference(d, frame, mode, true)
+    let Ok(mode) = Mode::try_from(mode) else {
+        return INVALID_ARG;
+    };
+    STATE.try_lock().map_or(INVALID_STATE, |mut s| {
+        s.start_reference(d, frame, mode, true)
+    })
 }
+/// # Safety
+/// d is a live display handle and frame is readable for 5000 bytes; caller owns the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_finish(d: Handle, frame: *const u8) -> i32 {
     if d.is_null() || frame.is_null() {
         return INVALID_ARG;
     }
-    let s = unsafe { state() };
+    let Some(mut s) = STATE.try_lock() else {
+        return INVALID_STATE;
+    };
     s.owner = ptr::null_mut();
     s.prepared = false;
     s.hold_pending = false;
@@ -956,75 +1051,79 @@ pub unsafe extern "C" fn fast_display_finish(d: Handle, frame: *const u8) -> i32
     );
     error
 }
+/// # Safety
+/// d is a live display handle and frame is readable for 5000 bytes; previously supplied gray frame and dose pointers remain valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_update(d: Handle, frame: *const u8) -> i32 {
-    unsafe { state() }.update(d, frame)
+    STATE
+        .try_lock()
+        .map_or(INVALID_STATE, |mut s| s.update(d, frame))
 }
 
 // Host fixtures inspect pending delivery state after a failed transport.
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_owner() -> Handle {
-    unsafe { state() }.owner
+    STATE.try_lock().expect("serial fixture").owner
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_counters() -> *mut DriveCounters {
-    unsafe { state() }.drive
+    STATE.try_lock().expect("serial fixture").drive
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_gray() -> *mut Plan {
-    unsafe { state() }.gray
+    STATE.try_lock().expect("serial fixture").gray
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_hold_pending() -> bool {
-    unsafe { state() }.hold_pending
+    STATE.try_lock().expect("serial fixture").hold_pending
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_mask(is_white: bool) -> *const u8 {
     if is_white {
-        ptr::addr_of!(WHITE).cast()
+        WHITE.as_ptr()
     } else {
-        ptr::addr_of!(BLACK).cast()
+        BLACK.as_ptr()
     }
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_set_prepared(cost: i64) {
-    let s = unsafe { state() };
+    let mut s = STATE.try_lock().expect("serial fixture");
     s.prepared = true;
     s.scan_cost = cost;
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_cost() -> i64 {
-    unsafe { state() }.scan_cost
+    STATE.try_lock().expect("serial fixture").scan_cost
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_last_start() -> i64 {
-    unsafe { state() }.last_start
+    STATE.try_lock().expect("serial fixture").last_start
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_strength() -> u32 {
-    unsafe { state() }.applied_strength
+    STATE.try_lock().expect("serial fixture").applied_strength
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_adaptive() -> Adaptive {
-    unsafe { state() }.adaptive
+    STATE.try_lock().expect("serial fixture").adaptive
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_history() -> *mut History {
-    unsafe { state() }.history
+    STATE.try_lock().expect("serial fixture").history
 }
 #[cfg(not(target_arch = "xtensa"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_test_display_weak_buffers() -> *mut u8 {
-    unsafe { state() }.weak
+    STATE.try_lock().expect("serial fixture").weak
 }

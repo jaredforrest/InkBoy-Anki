@@ -15,7 +15,7 @@ endif()
 
 idf_component_register(SRCS "${inkboy_entry}" "anki_wifi.c" "anki_standalone_ui.c" "clock.c" "controller.c" "game_session.c"
     "game_storage.c" "gray_settings_ui.c"
-    "input.c" "menu_idle.c" "power.c" "screen.c" "wired_pad.c" "usb_sd.c"
+    "input.c" "menu_idle.c" "power.c" "screen.c" "wired_pad.c" "usb_sd.c" "rust_platform.c"
     INCLUDE_DIRS "." PRIV_REQUIRES esp_driver_usb_serial_jtag esp_pm espressif__esp_tinyusb REQUIRES anki_standalone espressif__cjson game_audio ble_gamepad nvs_flash fatfs esp32-gameboy epd_fast ssd1681_fast ws154_pins ws154_power esp_timer esp_driver_gpio esp_driver_i2c esp_hw_support esp_wifi esp_netif esp_event esp_http_client)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/inkboy_rust.cmake")

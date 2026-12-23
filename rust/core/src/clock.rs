@@ -18,7 +18,9 @@ unsafe extern "C" {
     fn inkboy_clock_log_reset(control: u8, seconds: u8, when: i64, error: i32);
 }
 fn write(control: u8, when: i64) -> i32 {
-    let (start, time) = rtc::encode(control, when);
+    let Some((start, time)) = rtc::encode(control, when) else {
+        return 0x102;
+    };
     let error = unsafe { inkboy_clock_write(start.as_ptr(), start.len()) };
     if error != 0 {
         error
@@ -41,7 +43,7 @@ pub extern "C" fn clock_init() {
         error = unsafe { inkboy_clock_read(&mut control, regs.as_mut_ptr()) };
     }
     if error != 0 {
-        let valid = kept >= PLAUSIBLE;
+        let valid = (PLAUSIBLE..=rtc::MAX_EPOCH).contains(&kept);
         VALID.store(valid, SeqCst);
         unsafe {
             inkboy_clock_log_absent(error, valid);
@@ -53,12 +55,19 @@ pub extern "C" fn clock_init() {
         }
         VALID.store(true, SeqCst);
     } else {
-        let when = if kept >= PLAUSIBLE { kept } else { FALLBACK };
+        let when = if (PLAUSIBLE..=rtc::MAX_EPOCH).contains(&kept) {
+            kept
+        } else {
+            FALLBACK
+        };
         error = write(control, when);
         unsafe {
             inkboy_clock_system_set(when);
         }
-        VALID.store(error == 0 || kept >= PLAUSIBLE, SeqCst);
+        VALID.store(
+            error == 0 || (PLAUSIBLE..=rtc::MAX_EPOCH).contains(&kept),
+            SeqCst,
+        );
         unsafe {
             inkboy_clock_log_reset(control, regs[0], when, error);
         }
@@ -82,7 +91,7 @@ pub unsafe extern "C" fn clock_now(seconds: *mut i64) -> bool {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn clock_set_utc(seconds: i64) -> bool {
-    if !(PLAUSIBLE..=4102444800).contains(&seconds) {
+    if !(PLAUSIBLE..=rtc::MAX_EPOCH).contains(&seconds) {
         return false;
     }
     unsafe {

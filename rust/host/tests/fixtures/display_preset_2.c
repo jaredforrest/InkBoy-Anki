@@ -4,7 +4,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "display_preset.h"
+#include "display_preset_test.h"
 #include "gray_default_profile.h"
 #include "host_fakes.h"
 

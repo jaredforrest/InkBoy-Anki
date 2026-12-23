@@ -1,5 +1,6 @@
 //! SQLite's read-only VFS for an immutable collection snapshot.
 use core::{
+    cell::UnsafeCell,
     ffi::{CStr, c_char, c_int, c_long, c_void},
     mem, ptr,
 };
@@ -238,7 +239,11 @@ unsafe extern "C" fn current_time(_: *mut Vfs, now: *mut f64) -> c_int {
     }
     1
 }
-static mut VFS: Vfs = Vfs {
+struct NativeVfs(UnsafeCell<Vfs>);
+// SAFETY: SQLite owns the VFS registration list and may change its link field.
+// All calls into the single-threaded SQLite runtime are restricted to the reviewer task.
+unsafe impl Sync for NativeVfs {}
+static VFS: NativeVfs = NativeVfs(UnsafeCell::new(Vfs {
     version: 1,
     file_size: mem::size_of::<File>() as c_int,
     pathname: 1024,
@@ -254,7 +259,7 @@ static mut VFS: Vfs = Vfs {
     sleep: sleep_us,
     current_time,
     extensions: [None; 5],
-};
+}));
 
 #[cfg(target_arch = "xtensa")]
 mod allocator {
@@ -315,10 +320,11 @@ mod allocator {
         0
     }
     unsafe extern "C" fn shutdown(_: *mut c_void) {}
-    static mut CONFIGURED: bool = false;
+    use core::sync::atomic::{AtomicBool, Ordering};
+    static CONFIGURED: AtomicBool = AtomicBool::new(false);
     pub unsafe fn configure() -> c_int {
         // The firmware initializes SQLite on its single review task.
-        if unsafe { CONFIGURED } {
+        if CONFIGURED.load(Ordering::Acquire) {
             return 0;
         }
         let mut methods = Methods {
@@ -333,15 +339,15 @@ mod allocator {
         };
         let status = unsafe { sqlite3_config(4, &mut methods as *mut Methods) };
         if status == 0 {
-            unsafe {
-                CONFIGURED = true;
-            }
+            CONFIGURED.store(true, Ordering::Release);
         }
         status
     }
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn snapshot_vfs_register() -> c_int {
+/// # Safety
+/// Caller must own the single-threaded SQLite runtime for the duration.
+pub unsafe extern "C" fn snapshot_vfs_register() -> c_int {
     #[cfg(target_arch = "xtensa")]
     {
         let status = unsafe { allocator::configure() };
@@ -349,11 +355,13 @@ pub extern "C" fn snapshot_vfs_register() -> c_int {
             return status;
         }
     }
-    unsafe { sqlite3_vfs_register(&raw mut VFS, 0) }
+    unsafe { sqlite3_vfs_register(VFS.0.get(), 0) }
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn sqlite3_os_init() -> c_int {
-    unsafe { sqlite3_vfs_register(&raw mut VFS, 1) }
+/// # Safety
+/// Only SQLite's initialization routine may call this entry point.
+pub unsafe extern "C" fn sqlite3_os_init() -> c_int {
+    unsafe { sqlite3_vfs_register(VFS.0.get(), 1) }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn sqlite3_os_end() -> c_int {

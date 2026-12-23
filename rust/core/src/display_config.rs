@@ -1,4 +1,5 @@
 //! Global and per-game display settings.
+use crate::exclusive::Critical;
 use core::{ffi::c_char, ptr};
 #[repr(C)]
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -41,7 +42,7 @@ const EMPTY_RECOVERY: Recovery = Recovery {
     tile_edge: 0,
     keep_paths: false,
 };
-static mut CURRENT: DisplayConfig = DisplayConfig {
+const DEFAULT_CONFIG: DisplayConfig = DisplayConfig {
     mode: 1,
     dither_black_pulses: 8,
     dither_white_pulses: 8,
@@ -53,14 +54,24 @@ static mut CURRENT: DisplayConfig = DisplayConfig {
     custom_base: 1,
     custom: EMPTY_RECOVERY,
 };
-static mut GAME: GameVideo = GameVideo {
+const DEFAULT_GAME: GameVideo = GameVideo {
     overrides: 0,
     mode: 0,
     border: 0,
     graphics: 0,
     scene_refresh: false,
 };
-static mut PLAYING: bool = false;
+struct Settings {
+    current: DisplayConfig,
+    game: GameVideo,
+    playing: bool,
+}
+
+static SETTINGS: Critical<Settings> = Critical::new(Settings {
+    current: DEFAULT_CONFIG,
+    game: DEFAULT_GAME,
+    playing: false,
+});
 static QUALITY: Recovery = if cfg!(feature = "gdem") {
     Recovery {
         black_pulses: 6,
@@ -100,46 +111,46 @@ fn fit_panel(mut config: DisplayConfig) -> DisplayConfig {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn display_config_get() -> DisplayConfig {
-    if unsafe { PLAYING } {
-        display_config_for_game()
-    } else {
-        fit_panel(unsafe { CURRENT })
-    }
+    SETTINGS.with(|s| {
+        if s.playing {
+            for_game(s.current, s.game)
+        } else {
+            fit_panel(s.current)
+        }
+    })
 }
 /// # Safety
 /// Config points to an initialized value, called on the display settings owner task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_config_set(config: *const DisplayConfig) {
     if !config.is_null() {
-        unsafe {
-            CURRENT = config.read();
-        }
+        let config = unsafe { config.read() };
+        SETTINGS.with(|s| s.current = config);
     }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn display_config_game_video() -> GameVideo {
-    unsafe { GAME }
+    SETTINGS.with(|s| s.game)
 }
 /// # Safety
 /// Video points to an initialized value, called on the display settings owner task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_config_set_game_video(video: *const GameVideo) {
     if !video.is_null() {
-        unsafe {
-            GAME = video.read();
-        }
+        let video = unsafe { video.read() };
+        SETTINGS.with(|s| s.game = video);
     }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn display_config_set_playing(value: bool) {
-    unsafe {
-        PLAYING = value;
-    }
+    SETTINGS.with(|s| s.playing = value);
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn display_config_for_game() -> DisplayConfig {
-    let mut config = unsafe { CURRENT };
-    let game = unsafe { GAME };
+    SETTINGS.with(|s| for_game(s.current, s.game))
+}
+
+fn for_game(mut config: DisplayConfig, game: GameVideo) -> DisplayConfig {
     if game.overrides & 1 != 0 {
         config.mode = game.mode;
     }
@@ -192,7 +203,7 @@ pub extern "C" fn display_config_mode_label(mode: u32) -> *const c_char {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn display_config_mode_name() -> *const c_char {
-    display_config_mode_label(unsafe { CURRENT.mode })
+    display_config_mode_label(SETTINGS.with(|s| s.current.mode))
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn display_config_border_name(border: u32) -> *const c_char {

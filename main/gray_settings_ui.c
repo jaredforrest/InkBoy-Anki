@@ -21,11 +21,6 @@
 #include <string.h>
 
 static const char *TAG = "player";
-extern gray_config_t gray_config;
-extern gray_adaptive_t gray_adaptive;
-extern uint8_t gray_strength;
-extern bool gray_immediate;
-extern uint16_t gray_holds;
 extern gray_profile_t gray_profile_current(void);
 extern void gray_adaptive_settings(void);
 extern void gray_adaptive_route_settings(unsigned route);
@@ -51,8 +46,9 @@ void gray_settings_ui_transition_test(void)
     (void)gb_video_prepare_gray(video,packed,panel);
     bool ok=screen_present(true);
     int64_t last_tick=esp_timer_get_time();
+    const gray_profile_t profile = gray_profile_current();
     ESP_LOGI(TAG,"PLAYER_GRAY_TEST_BEGIN,mode,%u,travel_us,%lld,retarget_percent,%u,scan_policy,%u",
-             display_config_get().mode,(long long)GRAY_MOTION_TRAVEL_US,gray_retarget_percent(&gray_config),gray_config.scan_policy);
+             display_config_get().mode,(long long)GRAY_MOTION_TRAVEL_US,gray_retarget_percent(&profile.tuning),profile.tuning.scan_policy);
     while (ok && !screen_failed()) {
         if (screen_lifetime_reached()) { reason=1; break; }
         screen_wait_slot(next_image);

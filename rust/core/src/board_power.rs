@@ -86,6 +86,8 @@ pub extern "C" fn ws154_power_wake_on_low(pin: i32) -> i32 {
     }
     error
 }
+/// # Safety
+/// pins points to count initialized GPIO numbers, even when count is zero (a non-null aligned pointer is required).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ws154_power_hold_for_deep_sleep(pins: *const i32, count: usize) -> i32 {
     let pins = unsafe { core::slice::from_raw_parts(pins, count) };
@@ -130,10 +132,14 @@ fn release(c: &IdleConfig, count: usize) {
 fn woken(c: &IdleConfig, deadline: i64) -> bool {
     unsafe { esp_timer_get_time() >= deadline || (c.woken)(c.user) }
 }
+/// # Safety
+/// c points to an initialized IdleConfig.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ws154_idle_next_check(c: *const IdleConfig, deadline: i64) -> i64 {
     deadline.min(unsafe { esp_timer_get_time() + (*c).backstop_us })
 }
+/// # Safety
+/// c points to a live IdleConfig with a valid held-pin array and callable callbacks; this task owns the board sleep transition.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ws154_idle_wait(c: *const IdleConfig, deadline: i64) -> IdleResult {
     let c = unsafe { &*c };

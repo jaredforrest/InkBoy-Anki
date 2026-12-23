@@ -180,6 +180,7 @@ struct Adapter {
     drop_finish: bool,
     drop_current: bool,
     truncate: bool,
+    downloads: usize,
 }
 unsafe extern "C" fn connect(
     ctx: *mut c_void,
@@ -190,6 +191,9 @@ unsafe extern "C" fn connect(
 ) -> c_int {
     let adapter = unsafe { &mut *ctx.cast::<Adapter>() };
     let method = unsafe { CStr::from_ptr(method) }.to_str().unwrap();
+    if method == "download" {
+        adapter.downloads += 1;
+    }
     let head = unsafe { CStr::from_ptr(head) }.to_str().unwrap();
     let body = unsafe { slice::from_raw_parts(data.cast::<u8>(), len) };
     let (code, response) = request(&adapter.endpoint, method, head, body);
@@ -255,6 +259,11 @@ fn official_server_review_roundtrip() {
         lib,
         anki_sync_push,
         unsafe extern "C" fn(*mut Client, *const c_char, *const c_char, *mut u32) -> bool
+    );
+    symbol!(
+        lib,
+        anki_sync_recover_snapshot,
+        unsafe extern "C" fn(*const c_char, *const c_char) -> bool
     );
     symbol!(
         lib,
@@ -350,6 +359,7 @@ fn official_server_review_roundtrip() {
         drop_finish: false,
         drop_current: false,
         truncate: false,
+        downloads: 0,
     });
     let key_c = CString::new(key.clone()).unwrap();
     let mut client = Client {
@@ -403,6 +413,27 @@ fn official_server_review_roundtrip() {
     unsafe {
         assert!(anki_sync_download(&mut client, snap.as_ptr()));
         assert!(!anki_sync_download(&mut client, snap.as_ptr()));
+        // A corrupt current file must never prevent recovery from a good backup.
+        let backup_path = root.join("backup.anki2");
+        std::fs::copy(&snapshot, &backup_path).unwrap();
+        std::fs::write(&snapshot, b"corrupt snapshot").unwrap();
+        assert!(anki_sync_recover_snapshot(snap.as_ptr(), backup.as_ptr()));
+        assert!(!backup_path.exists());
+        assert!(
+            Connection::open(&snapshot)
+                .unwrap()
+                .query_row("select count(*) from cards", [], |r| r.get::<_, i64>(0))
+                .unwrap()
+                > 0
+        );
+        let invalid = root.join("invalid.anki2");
+        let invalid_c = path_c(&invalid);
+        std::fs::write(&invalid, b"invalid backup").unwrap();
+        assert!(!anki_sync_recover_snapshot(
+            invalid_c.as_ptr(),
+            backup.as_ptr()
+        ));
+        assert!(invalid.exists());
         let mut session: Session = std::mem::zeroed();
         let mut card: Card = std::mem::zeroed();
         let mut config = DeckConfig::default();
@@ -560,6 +591,7 @@ fn official_server_review_roundtrip() {
         ));
         anki_card_clear(&mut card);
         anki_study_close(&mut session);
+        let previous_downloads = (*adapter.get()).downloads;
         assert!(anki_sync_refresh(
             &mut client,
             snap.as_ptr(),
@@ -569,6 +601,7 @@ fn official_server_review_roundtrip() {
             &mut uploaded
         ));
         assert_eq!(uploaded, 1);
+        assert_eq!((*adapter.get()).downloads - previous_downloads, 1);
         let db = Connection::open(&snapshot).unwrap();
         assert_eq!(db.query_row("select queue from cards c join notes n on n.id=c.nid where n.flds='什么'||char(31)||'what?'",[],|r|r.get::<_,i64>(0)).unwrap(),-1);
         assert!(
@@ -579,6 +612,34 @@ fn official_server_review_roundtrip() {
             )
             .unwrap()
             .contains("leech")
+        );
+        drop(db);
+        // A readable col row is not enough: a snapshot with missing review
+        // data must be replaced even when the server metadata is unchanged.
+        let damaged = Connection::open(&snapshot).unwrap();
+        damaged
+            .create_collation("unicase", |a, b| a.to_lowercase().cmp(&b.to_lowercase()))
+            .unwrap();
+        damaged.execute("drop table revlog", []).unwrap();
+        drop(damaged);
+        std::fs::remove_file(root.join("backup.anki2")).unwrap();
+        let previous_downloads = (*adapter.get()).downloads;
+        assert!(anki_sync_refresh(
+            &mut client,
+            snap.as_ptr(),
+            log.as_ptr(),
+            staging.as_ptr(),
+            backup.as_ptr(),
+            &mut uploaded
+        ));
+        assert_eq!(uploaded, 0);
+        assert_eq!((*adapter.get()).downloads - previous_downloads, 1);
+        let repaired = Connection::open(&snapshot).unwrap();
+        assert!(
+            repaired
+                .query_row("select count(*) from revlog", [], |r| r.get::<_, i64>(0))
+                .unwrap()
+                > 0
         );
     }
 }

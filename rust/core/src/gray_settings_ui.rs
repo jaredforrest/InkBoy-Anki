@@ -1,12 +1,13 @@
 //! Grayscale tuning menus and transactional backend/profile updates.
 use crate::{
-    display_preset::{Preset, display_preset_active, display_preset_set_active},
+    display_preset::{Preset, active_preset, display_preset_set_active},
+    exclusive::Critical,
     gray_profile::valid as profile_valid,
 };
 use core::{
     ffi::{CStr, c_char, c_int},
     fmt::{self, Write},
-    mem, ptr,
+    ptr,
 };
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -60,20 +61,20 @@ const DEFAULT_ADAPTIVE: Adaptive = if cfg!(feature = "gdem") {
         reverse_percent: [150, 0, 0, 0, 0, 0],
     }
 };
-#[unsafe(no_mangle)]
-pub static mut gray_config: GrayConfig = DEFAULT_CONFIG;
-#[unsafe(no_mangle)]
-pub static mut gray_adaptive: Adaptive = DEFAULT_ADAPTIVE;
-#[unsafe(no_mangle)]
-pub static mut gray_strength: u8 = 0;
-#[unsafe(no_mangle)]
-pub static mut gray_immediate: bool = true;
-#[unsafe(no_mangle)]
-pub static mut gray_holds: u16 = if cfg!(feature = "gdem") {
+const DEFAULT_HOLDS: u16 = if cfg!(feature = "gdem") {
     0x8463
 } else {
     0xe667
 };
+static PROFILE: Critical<Profile> = Critical::new(Profile {
+    version: 3,
+    tuning: DEFAULT_CONFIG,
+    strength: 0,
+    immediate: 1,
+    holds_lo: DEFAULT_HOLDS as u8,
+    holds_hi: (DEFAULT_HOLDS >> 8) as u8,
+    adaptive: DEFAULT_ADAPTIVE,
+});
 
 unsafe extern "C" {
     fn fast_display_set_gray_config(config: *const GrayConfig) -> c_int;
@@ -108,23 +109,73 @@ macro_rules! log {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn gray_profile_current() -> Profile {
-    unsafe {
-        Profile {
-            version: 3,
-            tuning: gray_config,
-            strength: gray_strength,
-            immediate: u8::from(gray_immediate),
-            holds_lo: gray_holds as u8,
-            holds_hi: (gray_holds >> 8) as u8,
-            adaptive: gray_adaptive,
-        }
+    PROFILE.with(|profile| *profile)
+}
+
+#[cfg(not(target_arch = "xtensa"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn inkboy_test_gray_profile_seed(profile: Profile) {
+    PROFILE.with(|current| *current = profile);
+}
+
+impl Profile {
+    fn holds(&self) -> u16 {
+        u16::from_le_bytes([self.holds_lo, self.holds_hi])
     }
 }
+
 fn to_bytes(profile: Profile) -> [u8; 38] {
-    unsafe { mem::transmute(profile) }
+    let mut bytes = [0; 38];
+    bytes[0] = profile.version;
+    bytes[1] = profile.tuning.version;
+    for (i, row) in profile.tuning.dose.iter().enumerate() {
+        bytes[2 + i * 4..6 + i * 4].copy_from_slice(row);
+    }
+    bytes[18] = profile.tuning.retarget_gain;
+    bytes[19] = profile.tuning.scan_policy;
+    bytes[20] = profile.strength;
+    bytes[21] = profile.immediate;
+    bytes[22] = profile.holds_lo;
+    bytes[23] = profile.holds_hi;
+    bytes[24] = profile.adaptive.history_mode;
+    bytes[25] = profile.adaptive.weak_wl;
+    for (i, &delta) in profile.adaptive.return_delta.iter().enumerate() {
+        bytes[26 + i] = delta as u8;
+    }
+    bytes[32..38].copy_from_slice(&profile.adaptive.reverse_percent);
+    bytes
 }
+
 fn from_bytes(bytes: [u8; 38]) -> Profile {
-    unsafe { mem::transmute(bytes) }
+    let mut dose = [[0; 4]; 4];
+    for (i, row) in dose.iter_mut().enumerate() {
+        row.copy_from_slice(&bytes[2 + i * 4..6 + i * 4]);
+    }
+    let mut return_delta = [0; 6];
+    for (delta, &value) in return_delta.iter_mut().zip(&bytes[26..32]) {
+        *delta = value as i8;
+    }
+    let mut reverse_percent = [0; 6];
+    reverse_percent.copy_from_slice(&bytes[32..38]);
+    Profile {
+        version: bytes[0],
+        tuning: GrayConfig {
+            version: bytes[1],
+            dose,
+            retarget_gain: bytes[18],
+            scan_policy: bytes[19],
+        },
+        strength: bytes[20],
+        immediate: bytes[21],
+        holds_lo: bytes[22],
+        holds_hi: bytes[23],
+        adaptive: Adaptive {
+            history_mode: bytes[24],
+            weak_wl: bytes[25],
+            return_delta,
+            reverse_percent,
+        },
+    }
 }
 fn voltage_locked() -> bool {
     if cfg!(feature = "gdem") {
@@ -171,16 +222,12 @@ fn apply(mut profile: Profile) -> bool {
     }
     let holds = u16::from_le_bytes([profile.holds_lo, profile.holds_hi]);
     unsafe {
-        gray_adaptive = profile.adaptive;
-        gray_config = profile.tuning;
-        gray_strength = profile.strength;
-        gray_immediate = profile.immediate != 0;
-        gray_holds = holds;
-        fast_display_set_gray_config(&raw const gray_config);
-        fast_display_set_gray_strength(u32::from(gray_strength));
-        fast_display_set_gray_immediate(u32::from(gray_immediate));
+        fast_display_set_gray_config(&profile.tuning);
+        fast_display_set_gray_strength(u32::from(profile.strength));
+        fast_display_set_gray_immediate(u32::from(profile.immediate != 0));
         fast_display_set_gray_holds(u32::from(holds));
     }
+    PROFILE.with(|current| *current = profile);
     let a = profile.adaptive;
     log!(c"PLAYER_GRAY_PROFILE,strength,%u,immediate,%u,holds,%u,retarget,%u,scans,%u,history,%u,weak_wl,%u,return_lkl,%d,return_dkd,%d,return_dwd,%d,return_lwl,%d,reverse_lkl,%u,reverse_dkd,%u,reverse_dwd,%u,reverse_lwl,%u,return_dld,%d,return_ldl,%d,reverse_dld,%u,reverse_ldl,%u",
         u32::from(profile.strength),u32::from(profile.immediate),u32::from(holds),retarget(profile.tuning),u32::from(profile.tuning.scan_policy),u32::from(a.history_mode),u32::from(a.weak_wl),
@@ -199,7 +246,8 @@ pub unsafe extern "C" fn gray_settings_ui_activate(preset: *const Preset, modifi
         return 0x102;
     }
     let profile = from_bytes(preset.gray);
-    let changed = profile.adaptive != unsafe { gray_adaptive };
+    let previous = gray_profile_current();
+    let changed = profile.adaptive != previous.adaptive;
     let status = if changed {
         unsafe { fast_display_reserve_gray_adaptive(&profile.adaptive) }
     } else {
@@ -208,7 +256,7 @@ pub unsafe extern "C" fn gray_settings_ui_activate(preset: *const Preset, modifi
     if status != 0 {
         if changed {
             unsafe {
-                fast_display_set_gray_adaptive(&raw const gray_adaptive);
+                fast_display_set_gray_adaptive(&previous.adaptive);
             }
         }
         return status;
@@ -217,7 +265,7 @@ pub unsafe extern "C" fn gray_settings_ui_activate(preset: *const Preset, modifi
     if status != 0 {
         if changed {
             unsafe {
-                fast_display_set_gray_adaptive(&raw const gray_adaptive);
+                fast_display_set_gray_adaptive(&previous.adaptive);
             }
         }
         return status;
@@ -225,7 +273,7 @@ pub unsafe extern "C" fn gray_settings_ui_activate(preset: *const Preset, modifi
     if apply(profile) { 0 } else { 0x101 }
 }
 fn commit(profile: Profile) -> bool {
-    let Some(mut next) = (unsafe { display_preset_active(1).as_ref() }).copied() else {
+    let Some(mut next) = active_preset(1) else {
         return false;
     };
     next.gray = to_bytes(profile);
@@ -242,7 +290,7 @@ fn strength_save(value: u32) -> bool {
         return false;
     }
     unsafe {
-        gray_strength = value as u8;
+        PROFILE.with(|current| *current = profile);
         fast_display_set_gray_strength(value);
     }
     log!(c"PLAYER_GRAY_STRENGTH_SAVED,preset,%u", value);
@@ -256,7 +304,7 @@ fn immediate_save(enabled: bool) -> bool {
         return false;
     }
     unsafe {
-        gray_immediate = enabled;
+        PROFILE.with(|current| *current = profile);
         fast_display_set_gray_immediate(u32::from(enabled));
     }
     log!(c"PLAYER_GRAY_IMMEDIATE,enabled,%u", u32::from(enabled));
@@ -273,7 +321,7 @@ fn holds_save(value: u16) -> bool {
         return false;
     }
     unsafe {
-        gray_holds = value;
+        PROFILE.with(|current| *current = profile);
         fast_display_set_gray_holds(u32::from(value));
     }
     log!(c"PLAYER_GRAY_PAIR_HOLDS,mask,%u", u32::from(value));
@@ -290,8 +338,8 @@ fn settings_save(next: GrayConfig) -> bool {
         return false;
     }
     unsafe {
-        gray_config = next;
-        fast_display_set_gray_config(&raw const gray_config);
+        PROFILE.with(|current| *current = profile);
+        fast_display_set_gray_config(&next);
     }
     log!(
         c"PLAYER_GRAY_SETTINGS,retarget_percent,%u,scan_policy,%u",
@@ -354,8 +402,8 @@ fn dose_settings(lighten: bool) {
     while !unsafe { screen_failed() } {
         let mut labels: [Label; 12] = core::array::from_fn(|_| Label::new());
         let mut items = [ptr::null(); 13];
-        let config = unsafe { gray_config };
-        let holds = unsafe { gray_holds };
+        let config = gray_profile_current().tuning;
+        let holds = gray_profile_current().holds();
         for (i, [from, to]) in pairs.into_iter().enumerate() {
             let _ = write!(
                 labels[2 * i],
@@ -386,7 +434,7 @@ fn dose_settings(lighten: bool) {
             } else {
                 c"DARKEN DOSES"
             },
-            if unsafe { gray_immediate } {
+            if gray_profile_current().immediate != 0 {
                 c"LEFT/RIGHT: DOSE OR HOLD"
             } else {
                 c"PAIR MODE OFF - HOLDS INACTIVE"
@@ -422,7 +470,7 @@ fn adaptive_save(next: Adaptive) -> bool {
     if !profile_valid(&to_bytes(profile)) {
         return false;
     }
-    let Some(mut preset) = (unsafe { display_preset_active(1).as_ref() }).copied() else {
+    let Some(mut preset) = active_preset(1) else {
         return false;
     };
     preset.gray = to_bytes(profile);
@@ -445,7 +493,7 @@ pub extern "C" fn gray_adaptive_route_settings(route: u32) {
     ];
     let mut selected = 0;
     while !unsafe { screen_failed() } {
-        let adaptive = unsafe { gray_adaptive };
+        let adaptive = gray_profile_current().adaptive;
         let mut done = Label::new();
         let mut reverse = Label::new();
         let _ = write!(done, "COMPLETED DOSE: {:+}", adaptive.return_delta[route]);
@@ -511,7 +559,7 @@ pub extern "C" fn gray_adaptive_settings() {
     let strengths = ["NORMAL", "11V", "8.8V"];
     let mut selected = 0;
     while !unsafe { screen_failed() } {
-        let adaptive = unsafe { gray_adaptive };
+        let adaptive = gray_profile_current().adaptive;
         let mut history = Label::new();
         let mut weak = Label::new();
         let _ = write!(
@@ -579,9 +627,9 @@ pub extern "C" fn gray_settings_ui_open() {
     let strengths = ["STOCK -15V", "WEAKER -13V", "WEAKER -11V", "WEAKER -9V"];
     let mut selected = 0;
     while !unsafe { screen_failed() } {
-        let config = unsafe { gray_config };
-        let strength_value = unsafe { gray_strength };
-        let immediate = unsafe { gray_immediate };
+        let config = gray_profile_current().tuning;
+        let strength_value = gray_profile_current().strength;
+        let immediate = gray_profile_current().immediate != 0;
         let mut gain = Label::new();
         let mut scans = Label::new();
         let mut strength = Label::new();
@@ -665,7 +713,29 @@ pub extern "C" fn gray_settings_ui_open() {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn gray_settings_ui_load() {
-    if let Some(preset) = unsafe { display_preset_active(1).as_ref() } {
+    if let Some(preset) = active_preset(1) {
         apply(from_bytes(preset.gray));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn profile_serialization_preserves_signed_deltas_and_legacy_bytes() {
+        let mut profile = Profile {
+            version: 3,
+            tuning: DEFAULT_CONFIG,
+            strength: 3,
+            immediate: 0,
+            holds_lo: 0x21,
+            holds_hi: 0x84,
+            adaptive: DEFAULT_ADAPTIVE,
+        };
+        profile.adaptive.return_delta = [-3, -2, -1, 0, 1, 3];
+        let bytes = to_bytes(profile);
+        assert_eq!(&bytes[26..32], &[253, 254, 255, 0, 1, 3]);
+        assert_eq!(&bytes[22..24], &[0x21, 0x84]);
+        assert_eq!(to_bytes(from_bytes(bytes)), bytes);
     }
 }

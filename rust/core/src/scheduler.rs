@@ -286,7 +286,7 @@ pub fn review(config: &Config, card: &Card, time: &Time, rating: u32) -> Option<
         let threshold = config.leech_threshold;
         result.leech = threshold != 0
             && result.card.lapses >= threshold
-            && (result.card.lapses - threshold) % threshold.div_ceil(2) == 0;
+            && (result.card.lapses - threshold).is_multiple_of(threshold.div_ceil(2));
         result.card.interval = days;
     }
 

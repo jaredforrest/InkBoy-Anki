@@ -1,7 +1,7 @@
 //! Global and per-game video settings, including custom recovery tuning.
 use crate::{
     display_config::{self, DisplayConfig, GameVideo, Recovery},
-    display_preset::display_preset_active,
+    display_preset::active_preset,
     preset_ui::{preset_ui_activate, preset_ui_open},
     settings_ui::{settings_ui_save, settings_ui_save_recovery},
 };
@@ -243,7 +243,7 @@ fn dither_settings() {
         if choice < 0 {
             return;
         }
-        let Some(mut next) = (unsafe { display_preset_active(0).as_ref() }).copied() else {
+        let Some(mut next) = active_preset(0) else {
             return;
         };
         let value = if choice == 0 {
