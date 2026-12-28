@@ -89,32 +89,7 @@ fn esptool(port: &str) -> Command {
 }
 
 impl Flash {
-    pub fn run(&self) -> Result<()> {
-        ensure!(
-            self.observe_seconds.is_finite() && (0.0..=600.0).contains(&self.observe_seconds),
-            "observe-seconds must be 0..600"
-        );
-        let build = self
-            .build_dir
-            .clone()
-            .unwrap_or_else(|| root().join("build"))
-            .canonicalize()?;
-        let meta: Value = serde_json::from_slice(&fs::read(build.join("flasher_args.json"))?)?;
-        ensure!(
-            text(&meta["extra_esptool_args"], "chip")? == "esp32s3",
-            "expected ESP32-S3 build"
-        );
-        let app = build.join(text(&meta["app"], "file")?);
-        let table = build.join(text(&meta["partition-table"], "file")?);
-        let offset = number(&meta["app"]["offset"])?;
-        let slot_size = single_slot(&fs::read(&table)?, offset)? as usize;
-        let image = fs::metadata(&app)?.len() as usize;
-        ensure!(
-            image != 0 && image.div_ceil(4096) * 4096 <= slot_size,
-            "app does not fit completely within application partition"
-        );
-        let elf_hash = format!("{:x}", Sha256::digest(fs::read(app.with_extension("elf"))?));
-        let elf_hash = &elf_hash[..8];
+    fn verify_flash(&self, meta: &Value, table: &Path, offset: u32) -> Result<()> {
         let mut check = esptool(&self.port);
         check
             .args([
@@ -130,16 +105,9 @@ impl Flash {
                 .arg(previous.canonicalize()?);
         }
         run(&mut check).context("pre-flash verification failed; nothing was written")?;
-        run(esptool(&self.port)
-            .args([
-                "--before",
-                "no-reset",
-                "--after",
-                "watchdog-reset",
-                "write-flash",
-            ])
-            .arg(format!("{offset:#x}"))
-            .arg(&app))?;
+        Ok(())
+    }
+    fn verify_startup(&self, elf_hash: &str) -> Result<()> {
         let log = self
             .log
             .clone()
@@ -167,66 +135,47 @@ impl Flash {
         );
         Ok(())
     }
-}
-
-pub fn merge_image(build: &Path, destination: &Path) -> Result<()> {
-    let build = build.canonicalize()?;
-    let destination = if destination.is_absolute() {
-        destination.to_path_buf()
-    } else {
-        std::env::current_dir()?.join(destination)
-    };
-    let meta: Value = serde_json::from_slice(&fs::read(build.join("flasher_args.json"))?)?;
-    let mut command =
-        Command::new(std::env::var_os("INKBOY_ESPTOOL").unwrap_or_else(|| "esptool".into()));
-    command
-        .current_dir(build)
-        .args(["--chip", "esp32s3", "merge-bin", "-o"])
-        .arg(destination);
-    for arg in meta["write_flash_args"]
-        .as_array()
-        .context("missing write_flash_args")?
-    {
-        command.arg(arg.as_str().context("invalid flash argument")?);
+    pub fn run(&self) -> Result<()> {
+        ensure!(
+            self.observe_seconds.is_finite() && (0.0..=600.0).contains(&self.observe_seconds),
+            "observe-seconds must be 0..600"
+        );
+        let build = self
+            .build_dir
+            .clone()
+            .unwrap_or_else(|| root().join("build"))
+            .canonicalize()?;
+        let meta: Value = serde_json::from_slice(&fs::read(build.join("flasher_args.json"))?)?;
+        ensure!(
+            text(&meta["extra_esptool_args"], "chip")? == "esp32s3",
+            "expected ESP32-S3 build"
+        );
+        let app = build.join(text(&meta["app"], "file")?);
+        let table = build.join(text(&meta["partition-table"], "file")?);
+        let offset = number(&meta["app"]["offset"])?;
+        let slot_size = single_slot(&fs::read(&table)?, offset)? as usize;
+        let image = fs::metadata(&app)?.len() as usize;
+        ensure!(
+            image != 0 && image.div_ceil(4096) * 4096 <= slot_size,
+            "app does not fit completely within application partition"
+        );
+        let elf_hash = format!("{:x}", Sha256::digest(fs::read(app.with_extension("elf"))?));
+        let elf_hash = &elf_hash[..8];
+        self.verify_flash(&meta, &table, offset)?;
+        run(esptool(&self.port)
+            .args([
+                "--before",
+                "no-reset",
+                "--after",
+                "watchdog-reset",
+                "write-flash",
+            ])
+            .arg(format!("{offset:#x}"))
+            .arg(&app))?;
+        self.verify_startup(elf_hash)
     }
-    let mut files: Vec<_> = meta["flash_files"]
-        .as_object()
-        .context("missing flash_files")?
-        .iter()
-        .collect();
-    files.sort_by_key(|(offset, _)| {
-        u32::from_str_radix(offset.trim_start_matches("0x"), 16).unwrap_or(u32::MAX)
-    });
-    for (offset, file) in files {
-        command
-            .arg(offset)
-            .arg(file.as_str().context("invalid image path")?);
-    }
-    run(&mut command)
 }
-
+mod image;
+pub use image::merge_image;
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn entry(kind: u8, subtype: u8, start: u32, size: u32) -> [u8; 32] {
-        let mut result = [0; 32];
-        result[..2].copy_from_slice(&0x50aau16.to_le_bytes());
-        result[2] = kind;
-        result[3] = subtype;
-        result[4..8].copy_from_slice(&start.to_le_bytes());
-        result[8..12].copy_from_slice(&size.to_le_bytes());
-        result
-    }
-    #[test]
-    fn rejects_ambiguous_and_overlapping_slots() {
-        let valid = entry(0, 0, 0x10000, 0x300000);
-        assert_eq!(single_slot(&valid, 0x10000).unwrap(), 0x300000);
-        assert!(single_slot(&valid, 0x20000).is_err());
-        let mut table = valid.to_vec();
-        table.extend(entry(1, 2, 0x20000, 0x1000));
-        assert!(single_slot(&table, 0x10000).is_err());
-        table.truncate(32);
-        table.extend(entry(0, 0x10, 0x310000, 0x300000));
-        assert!(single_slot(&table, 0x10000).is_err());
-    }
-}
+mod tests;

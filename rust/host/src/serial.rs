@@ -33,8 +33,32 @@ pub struct Capture {
     pub follow_until: Option<String>,
 }
 
+use startup::Startup;
 impl Capture {
-    pub fn run(&self) -> Result<()> {
+    fn open_port(&self, log: &mut impl Write) -> Result<Option<Box<dyn serialport::SerialPort>>> {
+        match serialport::new(&self.port, 115200)
+            .timeout(Duration::from_millis(250))
+            .dtr_on_open(false)
+            .open()
+        {
+            Ok(mut opened) => {
+                if opened.write_request_to_send(false).is_err() {
+                    thread::sleep(Duration::from_millis(100));
+                    return Ok(None);
+                }
+
+                if self.record {
+                    event(log, "CONNECTED")?;
+                }
+                Ok(Some(opened))
+            }
+            Err(_) => {
+                thread::sleep(Duration::from_millis(100));
+                return Ok(None);
+            }
+        }
+    }
+    fn start(&self) -> Result<(fs::File, Arc<AtomicBool>)> {
         ensure!(
             self.follow_seconds.is_finite() && (0.0..=600.0).contains(&self.follow_seconds),
             "follow-seconds must be 0..600"
@@ -65,115 +89,57 @@ impl Capture {
             signal_hook::flag::register(signal_hook::consts::SIGTERM, stop.clone())?;
             event(&mut log, "RECORDING")?;
         }
-        let mut deadline = Instant::now()
+        Ok((log, stop))
+    }
+    fn lines(
+        &self,
+        pending: &mut Vec<u8>,
+        log: &mut impl Write,
+        status: &mut Startup,
+    ) -> Result<bool> {
+        while let Some(end) = pending.iter().position(|&byte| byte == b'\n') {
+            let raw: Vec<_> = pending.drain(..=end).collect();
+            let line = String::from_utf8_lossy(&raw[..end]);
+            let line = line.trim_end_matches('\r');
+            println!("{line}");
+            writeln!(log, "{line}")?;
+            log.flush()?;
+            if self.record {
+                continue;
+            }
+            if self.check_line(line, status)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+    pub fn run(&self) -> Result<()> {
+        let (mut log, stop) = self.start()?;
+        let deadline = Instant::now()
             .checked_add(Duration::try_from_secs_f64(self.seconds)?)
             .context("capture time too long")?;
         let mut port: Option<Box<dyn serialport::SerialPort>> = None;
         let mut pending = Vec::new();
-        let mut identity = self.require_elf.is_none();
-        let mut ready = false;
+        let mut status = Startup {
+            identity: self.require_elf.is_none(),
+            ready: false,
+            deadline,
+        };
         let mut buffer = [0; 4096];
-        while !stop.load(Ordering::Relaxed) && (self.record || Instant::now() < deadline) {
+        while !stop.load(Ordering::Relaxed) && (self.record || Instant::now() < status.deadline) {
             if port.is_none() {
-                match serialport::new(&self.port, 115200)
-                    .timeout(Duration::from_millis(250))
-                    .dtr_on_open(false)
-                    .open()
-                {
-                    Ok(mut opened) => {
-                        if opened.write_request_to_send(false).is_err() {
-                            thread::sleep(Duration::from_millis(100));
-                            continue;
-                        }
-                        port = Some(opened);
-                        if self.record {
-                            event(&mut log, "CONNECTED")?;
-                        }
-                    }
-                    Err(_) => {
-                        thread::sleep(Duration::from_millis(100));
-                        continue;
-                    }
-                }
+                port = self.open_port(&mut log)?;
             }
-            match port.as_mut().unwrap().read(&mut buffer) {
-                Ok(0) => continue,
-                Ok(count) => pending.extend_from_slice(&buffer[..count]),
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-                    ) =>
-                {
-                    continue;
-                }
-                Err(_) => {
-                    port = None;
-                    pending.clear();
-                    if self.record {
-                        event(&mut log, "DISCONNECTED")?;
-                    }
-                    thread::sleep(Duration::from_millis(100));
-                    continue;
-                }
+            if !self.read_pending(&mut port, &mut buffer, &mut pending, &mut log)? {
+                continue;
             }
-            while let Some(end) = pending.iter().position(|&byte| byte == b'\n') {
-                let raw: Vec<_> = pending.drain(..=end).collect();
-                let line = String::from_utf8_lossy(&raw[..end]);
-                let line = line.trim_end_matches('\r');
-                println!("{line}");
-                writeln!(log, "{line}")?;
-                log.flush()?;
-                if self.record {
-                    continue;
-                }
-                if line.contains("ELF file SHA256:")
-                    && self
-                        .require_elf
-                        .as_ref()
-                        .is_some_and(|hash| line.contains(hash))
-                {
-                    identity = true;
-                }
-                ensure!(
-                    ![
-                        "Stopped on error:",
-                        "refusing automatic start",
-                        "VENDOR_ERROR"
-                    ]
-                    .iter()
-                    .any(|m| line.contains(m)),
-                    "firmware reported an error"
-                );
-                if ready
-                    && self
-                        .follow_until
-                        .as_ref()
-                        .is_some_and(|marker| line.contains(marker))
-                {
-                    return Ok(());
-                }
-                if !ready && line.contains(&self.until) {
-                    ensure!(
-                        identity,
-                        "ready marker without required new ELF identity; startup unverified"
-                    );
-                    ready = true;
-                    println!(
-                        "CAPTURE_READY: reached {}; required ELF={}",
-                        self.until,
-                        self.require_elf.as_deref().unwrap_or("not requested")
-                    );
-                    if self.follow_seconds == 0.0 {
-                        return Ok(());
-                    }
-                    deadline = Instant::now() + Duration::from_secs_f64(self.follow_seconds);
-                }
+            if self.lines(&mut pending, &mut log, &mut status)? {
+                return Ok(());
             }
         }
         if self.record {
             event(&mut log, "STOPPED")?;
-        } else if ready {
+        } else if status.ready {
             println!("CAPTURE_FOLLOW_TIMEOUT: startup verified; observation window ended");
         } else {
             anyhow::bail!("Capture timeout: requested log marker was not observed");
@@ -192,4 +158,40 @@ fn event(log: &mut impl Write, name: &str) -> Result<()> {
     writeln!(log, "{line}")?;
     log.flush()?;
     Ok(())
+}
+mod startup;
+impl Capture {
+    fn read_pending(
+        &self,
+        port: &mut Option<Box<dyn serialport::SerialPort>>,
+        buffer: &mut [u8],
+        pending: &mut Vec<u8>,
+        log: &mut impl Write,
+    ) -> Result<bool> {
+        let Some(opened) = port.as_mut() else {
+            return Ok(false);
+        };
+        match opened.read(buffer) {
+            Ok(0) => return Ok(false),
+            Ok(count) => pending.extend_from_slice(&buffer[..count]),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                ) =>
+            {
+                return Ok(false);
+            }
+            Err(_) => {
+                *port = None;
+                pending.clear();
+                if self.record {
+                    event(log, "DISCONNECTED")?;
+                }
+                thread::sleep(Duration::from_millis(100));
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
 }

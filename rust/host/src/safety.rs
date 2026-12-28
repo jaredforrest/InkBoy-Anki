@@ -59,39 +59,10 @@ fn scan(
     Ok(())
 }
 
-pub fn check(config: &Path) -> Result<()> {
-    let root = root();
-    let driver = root.join("components/esp32-ws154/components/ssd1681_fast");
-    let comments = Regex::new(r"(?s)/\*.*?\*/|//[^\n]*")?;
+fn check_commands(driver: &Path, comments: &Regex) -> Result<()> {
     let source = fs::read_to_string(driver.join("ssd1681_fast.c"))?;
     let source = comments.replace_all(&source, "");
-    let enum_values = Regex::new(r"(CMD_\w+)\s*=\s*(0x[0-9a-fA-F]+)")?;
-    let commands: BTreeMap<_, _> = enum_values
-        .captures_iter(&source)
-        .map(|c| {
-            let name = c.get(1).unwrap().as_str();
-            let hex = c.get(2).unwrap().as_str();
-            (name, u8::from_str_radix(&hex[2..], 16).unwrap())
-        })
-        .collect();
-    let expected = BTreeSet::from([
-        0x01, 0x10, 0x11, 0x12, 0x18, 0x20, 0x21, 0x22, 0x24, 0x26, 0x32, 0x3c, 0x44, 0x45, 0x4e,
-        0x4f, 0x03, 0x04, 0x2c, 0x37, 0x3f,
-    ]);
-    let vendor = BTreeSet::from([0x03, 0x04, 0x2c, 0x37, 0x3f]);
-    ensure!(
-        commands.values().copied().collect::<BTreeSet<_>>() == expected,
-        "Command enum changed: review required"
-    );
-    ensure!(
-        commands
-            .iter()
-            .filter(|(name, _)| name.starts_with("CMD_VENDOR_"))
-            .map(|(_, value)| *value)
-            .collect::<BTreeSet<_>>()
-            == vendor,
-        "Vendor command set changed"
-    );
+    let commands = command_values(&source)?;
     let guard = source
         .split_once("switch (command)")
         .context("missing command switch")?
@@ -123,10 +94,14 @@ pub fn check(config: &Path) -> Result<()> {
         !fs::read_to_string(driver.join("include/ssd1681_fast.h"))?.contains("load_lut"),
         "General LUT API returned"
     );
+    Ok(())
+}
+
+fn check_sources(root: &Path, comments: &Regex) -> Result<()> {
     let forbidden = Regex::new(r"(?i)\b0x30\b")?;
     let raw_spi = Regex::new(r"\bspi_device_(polling_transmit|transmit|queue_trans)\s*\(")?;
     let efuse = Regex::new(r"\besp_efuse_\w+\s*\(")?;
-    scan(&root.join("main"), &comments, &forbidden, &raw_spi, &efuse)?;
+    scan(&root.join("main"), comments, &forbidden, &raw_spi, &efuse)?;
     for entry in fs::read_dir(root.join("components"))? {
         let directory = entry?.path();
         if directory.is_dir() {
@@ -135,17 +110,26 @@ pub fn check(config: &Path) -> Result<()> {
             } else {
                 directory
             };
-            scan(&directory, &comments, &forbidden, &raw_spi, &efuse)?;
+            scan(&directory, comments, &forbidden, &raw_spi, &efuse)?;
         }
     }
     // Include the Rust firmware source as it replaces native C modules.
     scan(
         &root.join("rust/core/src"),
-        &comments,
+        comments,
         &forbidden,
         &raw_spi,
         &efuse,
     )?;
+    Ok(())
+}
+
+pub fn check(config: &Path) -> Result<()> {
+    let root = root();
+    let driver = root.join("components/esp32-ws154/components/ssd1681_fast");
+    let comments = Regex::new(r"(?s)/\*.*?\*/|//[^\n]*")?;
+    check_commands(&driver, &comments)?;
+    check_sources(&root, &comments)?;
     let config =
         fs::read_to_string(config).context("missing sdkconfig; build before pre-flash audit")?;
     for setting in ["CONFIG_SECURE_BOOT", "CONFIG_SECURE_FLASH_ENC_ENABLED"] {
@@ -176,4 +160,35 @@ pub fn check(config: &Path) -> Result<()> {
         "PASS: reviewed command whitelist; no OTP/eFuse path; fixed VSL and bounded weak-W>L waveform/VSH2 presets; stock full profile; no raw voltage API"
     );
     Ok(())
+}
+
+fn command_values(source: &str) -> Result<BTreeMap<&str, u8>> {
+    let enum_values = Regex::new(r"(CMD_\w+)\s*=\s*(0x[0-9a-fA-F]+)")?;
+    let commands: BTreeMap<_, _> = enum_values
+        .captures_iter(source)
+        .map(|c| {
+            let name = c.get(1).unwrap().as_str();
+            let hex = c.get(2).unwrap().as_str();
+            (name, u8::from_str_radix(&hex[2..], 16).unwrap())
+        })
+        .collect();
+    let expected = BTreeSet::from([
+        0x01, 0x10, 0x11, 0x12, 0x18, 0x20, 0x21, 0x22, 0x24, 0x26, 0x32, 0x3c, 0x44, 0x45, 0x4e,
+        0x4f, 0x03, 0x04, 0x2c, 0x37, 0x3f,
+    ]);
+    let vendor = BTreeSet::from([0x03, 0x04, 0x2c, 0x37, 0x3f]);
+    ensure!(
+        commands.values().copied().collect::<BTreeSet<_>>() == expected,
+        "Command enum changed: review required"
+    );
+    ensure!(
+        commands
+            .iter()
+            .filter(|(name, _)| name.starts_with("CMD_VENDOR_"))
+            .map(|(_, value)| *value)
+            .collect::<BTreeSet<_>>()
+            == vendor,
+        "Vendor command set changed"
+    );
+    Ok(commands)
 }

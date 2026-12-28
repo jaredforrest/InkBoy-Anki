@@ -82,6 +82,31 @@ fn build_rust(root: &Path, work: &Path, headers: &Path) -> Result<PathBuf> {
     Ok(exe)
 }
 
+type Results = BTreeMap<(usize, String), Vec<f64>>;
+fn measure(bins: &[PathBuf]) -> Result<Results> {
+    let mut results: BTreeMap<(usize, String), Vec<f64>> = BTreeMap::new();
+    for _ in 0..5 {
+        for (which, exe) in bins.iter().enumerate() {
+            let output = Command::new(exe).output()?;
+            ensure!(output.status.success(), "benchmark failed");
+            for line in std::str::from_utf8(&output.stdout)?.lines() {
+                let mut fields = line.split_whitespace();
+                let Some(name) = fields.next() else { continue };
+                let times = fields
+                    .map(str::parse::<f64>)
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                let best = results
+                    .entry((which, name.to_owned()))
+                    .or_insert_with(|| times.clone());
+                for (best, time) in best.iter_mut().zip(times) {
+                    *best = best.min(time);
+                }
+            }
+        }
+    }
+    Ok(results)
+}
+
 pub fn compare(revision: &str) -> Result<()> {
     let root = root();
     let work = tempfile::tempdir()?;
@@ -103,26 +128,10 @@ pub fn compare(revision: &str) -> Result<()> {
         build(&root, work.path(), "old", &old)?,
         build_rust(&root, work.path(), &headers)?,
     ];
-    let mut results: BTreeMap<(usize, String), Vec<f64>> = BTreeMap::new();
-    for _ in 0..5 {
-        for (which, exe) in bins.iter().enumerate() {
-            let output = Command::new(exe).output()?;
-            ensure!(output.status.success(), "benchmark failed");
-            for line in std::str::from_utf8(&output.stdout)?.lines() {
-                let mut fields = line.split_whitespace();
-                let Some(name) = fields.next() else { continue };
-                let times = fields
-                    .map(str::parse::<f64>)
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                let best = results
-                    .entry((which, name.to_owned()))
-                    .or_insert_with(|| times.clone());
-                for (best, time) in best.iter_mut().zip(times) {
-                    *best = best.min(time);
-                }
-            }
-        }
-    }
+    let results = measure(&bins)?;
+    report(&results)
+}
+fn report(results: &Results) -> Result<()> {
     println!(
         "{:<14}{:<10}{:>14}{:>14}{:>10}",
         "sequence", "pass", "C us/frame", "Rust us/frame", "speed-up"

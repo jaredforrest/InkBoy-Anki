@@ -21,11 +21,8 @@ fn copy_contents(source: &Path, destination: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn fetch(destination: Option<&Path>) -> Result<()> {
-    let standard = root().join("standalone/vendor");
-    let destination = destination.unwrap_or(&standard);
-    let work = tempfile::tempdir()?;
-    let archive = work.path().join("sqlite.zip");
+fn sqlite_source(work: &Path) -> Result<std::path::PathBuf> {
+    let archive = work.join("sqlite.zip");
     run(Command::new("curl")
         .args([
             "--fail",
@@ -40,7 +37,7 @@ pub fn fetch(destination: Option<&Path>) -> Result<()> {
         format!("{:x}", Sha256::digest(fs::read(&archive)?)) == SQLITE_SHA256,
         "SQLite SHA-256 mismatch"
     );
-    let sqlite = work.path().join("sqlite");
+    let sqlite = work.join("sqlite");
     fs::create_dir(&sqlite)?;
     for name in ["sqlite3.c", "sqlite3.h"] {
         let output = Command::new("unzip")
@@ -54,7 +51,10 @@ pub fn fetch(destination: Option<&Path>) -> Result<()> {
         );
         fs::write(sqlite.join(name), output.stdout)?;
     }
-    let repo = work.path().join("zstd");
+    Ok(sqlite)
+}
+fn zstd_source(work: &Path) -> Result<std::path::PathBuf> {
+    let repo = work.join("zstd");
     run(Command::new("git")
         .args([
             "clone",
@@ -74,6 +74,14 @@ pub fn fetch(destination: Option<&Path>) -> Result<()> {
         revision.status.success() && std::str::from_utf8(&revision.stdout)?.trim() == ZSTD_COMMIT,
         "Zstandard commit mismatch"
     );
+    Ok(repo)
+}
+pub fn fetch(destination: Option<&Path>) -> Result<()> {
+    let standard = root().join("standalone/vendor");
+    let destination = destination.unwrap_or(&standard);
+    let work = tempfile::tempdir()?;
+    let sqlite = sqlite_source(work.path())?;
+    let repo = zstd_source(work.path())?;
     copy_contents(&sqlite, &destination.join("sqlite"))?;
     let zstd = destination.join("zstd");
     fs::create_dir_all(&zstd)?;

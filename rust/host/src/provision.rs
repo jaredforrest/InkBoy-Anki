@@ -106,17 +106,9 @@ fn extract(archive: &Path, sd: &Path, name: &str) -> Result<()> {
 }
 
 impl Provision {
-    pub fn run(&self) -> Result<()> {
-        ensure!(self.sd.is_dir(), "SD card mount directory not found");
-        let directory = self.sd.join("inkboy");
-        fs::create_dir_all(&directory)?;
-        let target = directory.join("standalone.cfg");
-        ensure!(
-            !target.exists() || self.replace,
-            "standalone configuration already exists; use --replace to update it"
-        );
+    fn fields(&self, target: &Path) -> Result<[(&'static str, String, usize); 4]> {
         let old: HashMap<String, String> = if target.exists() {
-            fs::read_to_string(&target)?
+            fs::read_to_string(target)?
                 .lines()
                 .filter(|line| !line.starts_with('#'))
                 .filter_map(|line| line.split_once('='))
@@ -147,6 +139,19 @@ impl Provision {
             ("key", key, 128),
             ("timezone", self.timezone.clone(), 95),
         ];
+        Ok(fields)
+    }
+
+    pub fn run(&self) -> Result<()> {
+        ensure!(self.sd.is_dir(), "SD card mount directory not found");
+        let directory = self.sd.join("inkboy");
+        fs::create_dir_all(&directory)?;
+        let target = directory.join("standalone.cfg");
+        ensure!(
+            !target.exists() || self.replace,
+            "standalone configuration already exists; use --replace to update it"
+        );
+        let fields = self.fields(&target)?;
         for (field, value, maximum) in &fields {
             ensure!(
                 (!value.is_empty() || *field == "password")
