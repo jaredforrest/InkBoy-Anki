@@ -75,6 +75,21 @@ pub unsafe extern "C" fn inkboy_mapping_valid(mapping: *const [u8; 8]) -> bool {
     }
     used == 255
 }
+fn commit_mapping(candidate: &[u8; 8]) -> bool {
+    if !unsafe { inkboy_input_commit_mapping(candidate.as_ptr()) } {
+        unsafe {
+            screen_message(
+                c"SETUP ERROR".as_ptr(),
+                c"CANNOT SAVE BUTTON MAPPING".as_ptr(),
+                c"PREVIOUS MAPPING KEPT".as_ptr(),
+                c"".as_ptr(),
+            );
+        }
+        return false;
+    }
+    true
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn input_calibrate() -> bool {
     let names = [
@@ -124,16 +139,5 @@ pub extern "C" fn input_calibrate() -> bool {
             }
         }
     }
-    if !unsafe { inkboy_input_commit_mapping(candidate.as_ptr()) } {
-        unsafe {
-            screen_message(
-                c"SETUP ERROR".as_ptr(),
-                c"CANNOT SAVE BUTTON MAPPING".as_ptr(),
-                c"PREVIOUS MAPPING KEPT".as_ptr(),
-                c"".as_ptr(),
-            );
-        }
-        return false;
-    }
-    true
+    commit_mapping(&candidate)
 }
