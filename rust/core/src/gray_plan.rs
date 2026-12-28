@@ -7,11 +7,12 @@ mod dose;
 mod policy;
 mod pulses;
 pub(crate) use dose::{base_budget, delivered_level, gray_routes, route, scaled_budgets};
-use policy::Policy;
+mod targets;
 pub use pulses::{
     gray_plan_complete, gray_plan_complete_pair, gray_plan_masks, gray_plan_prepare,
     gray_plan_prepare_pair,
 };
+pub use targets::gray_plan_target;
 
 const PIXELS: usize = 40000;
 const BYTES: usize = PIXELS / 8;
@@ -168,120 +169,4 @@ pub unsafe extern "C" fn gray_plan_seed(p: *mut Plan, binary: *const u8) {
     p.had_game = false;
     p.history_returns = 0;
     p.history_reversals = 0;
-}
-/// # Safety
-/// p is an initialized, uniquely borrowed plan with valid geometry and optional history; binary is a readable 5000-byte frame; game is null or a distinct packed frame matching the view.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gray_plan_target(p: *mut Plan, binary: *const u8, game: *const u8) {
-    let p = unsafe { &mut *p };
-    let binary = unsafe { slice::from_raw_parts(binary, BYTES) };
-    let mut policy = Policy::new(p);
-    let mut pending = p.pending;
-    let view = classic(p.view);
-    let old = classic(p.had_view);
-    let (vx, vy, vw, vh) = (
-        view.x as usize,
-        view.y as usize,
-        view.width as usize,
-        view.height as usize,
-    );
-    let (ox, oy, ow, oh) = (
-        old.x as usize,
-        old.y as usize,
-        old.width as usize,
-        old.height as usize,
-    );
-    let row = vw / 4;
-    let same = !game.is_null() && p.had_game && view == old;
-    let game = if game.is_null() {
-        None
-    } else {
-        Some(unsafe { slice::from_raw_parts(game, row * vh) })
-    };
-    for y in 0..200 {
-        let in_new = game.is_some() && y >= vy && y < vy + vh;
-        let in_old = p.had_game && y >= oy && y < oy + oh;
-        let line = y * 25;
-        let changed = p.previous_binary[line..line + 25] != binary[line..line + 25]
-            || ((in_new || in_old)
-                && (!same
-                    || p.previous_game[(y - vy) * row..(y - vy + 1) * row]
-                        != game.unwrap()[(y - vy) * row..(y - vy + 1) * row]));
-        if !changed {
-            continue;
-        }
-        for group in 0..50 {
-            let x0 = group * 4;
-            let byte = line + group / 2;
-            let new_game = in_new && x0 >= vx && x0 < vx + vw;
-            let old_game = in_old && x0 >= ox && x0 < ox + ow;
-            let incoming = if new_game {
-                let j = (y - vy) * row + (x0 - vx) / 4;
-                let incoming = game.unwrap()[j];
-                if same && incoming == p.previous_game[j] {
-                    continue;
-                }
-                incoming
-            } else {
-                let shift = if group & 1 != 0 { 0 } else { 4 };
-                let incoming = (binary[byte] >> shift) & 15;
-                if !old_game && incoming == (p.previous_binary[byte] >> shift) & 15 {
-                    continue;
-                }
-                incoming
-            };
-            for k in 0..4 {
-                let x = x0 + k;
-                let i = y * 200 + x;
-                let bit = 128 >> (x % 8);
-                let next = if new_game {
-                    3 - ((incoming >> (2 * k)) & 3)
-                } else if incoming & (8 >> k) != 0 {
-                    3
-                } else {
-                    0
-                };
-                let pixel = p.pixel[i];
-                if usize::from(next) == target(pixel) {
-                    continue;
-                }
-                let was_pending = remaining(pixel) != 0;
-                let history = if p.history.is_null() {
-                    None
-                } else {
-                    Some(unsafe { &mut *p.history.add(i) })
-                };
-                let (value, weak) = policy.retarget(pixel, history, usize::from(next));
-                p.pixel[i] = value;
-                if weak {
-                    p.weak_wl[i / 8] |= bit;
-                } else {
-                    p.weak_wl[i / 8] &= !bit;
-                }
-                if remaining(value) != 0 {
-                    p.active[i / 8] |= bit;
-                    if !was_pending {
-                        pending += 1;
-                    }
-                } else {
-                    p.active[i / 8] &= !bit;
-                    if was_pending {
-                        pending -= 1;
-                    }
-                }
-            }
-        }
-        p.previous_binary[line..line + 25].copy_from_slice(&binary[line..line + 25]);
-        if in_new {
-            let start = (y - vy) * row;
-            p.previous_game[start..start + row].copy_from_slice(&game.unwrap()[start..start + row]);
-        }
-    }
-    p.had_game = game.is_some();
-    if p.had_game {
-        p.had_view = view;
-    }
-    p.pending = pending;
-    p.history_returns = policy.returns;
-    p.history_reversals = policy.reversals;
 }
