@@ -80,11 +80,9 @@ fn spoken(
     }
     Ok(clean)
 }
+mod worker;
 impl Mandarin {
-    pub fn prepare(&self, root: &Path, tasks: &[(String, &str)]) -> Result<usize> {
-        if tasks.is_empty() {
-            return Ok(0);
-        }
+    fn model_and_worker(&self) -> Result<(PathBuf, PathBuf)> {
         let model = self
             .kokoro
             .as_ref()
@@ -106,6 +104,14 @@ impl Mandarin {
             Some(p) => p.canonicalize()?,
             None => PathBuf::from("inkboy-kokoro"),
         };
+        Ok((model, worker))
+    }
+    fn pending(
+        &self,
+        root: &Path,
+        model: &Path,
+        tasks: &[(String, &str)],
+    ) -> Result<Vec<(PathBuf, String)>> {
         let readings: HashMap<String, Reading> = match &self.readings {
             Some(p) => serde_json::from_slice(&fs::read(p)?)?,
             None => HashMap::new(),
@@ -127,62 +133,21 @@ impl Mandarin {
             }
             pending.push((path, spoken(text, &readings, &vocabulary)?));
         }
+        Ok(pending)
+    }
+    pub fn prepare(&self, root: &Path, tasks: &[(String, &str)]) -> Result<usize> {
+        if tasks.is_empty() {
+            return Ok(0);
+        }
+        let (model, worker) = self.model_and_worker()?;
+        let pending = self.pending(root, &model, tasks)?;
         let jobs = usize::from(self.kokoro_jobs).min(pending.len());
         eprintln!(
             "Mandarin: {} requested, {} to generate, {jobs} workers",
             tasks.len(),
             pending.len()
         );
-        let next = AtomicUsize::new(0);
-        let done = AtomicUsize::new(0);
-        let run = || -> Result<()> {
-            let dir = tempfile::tempdir_in(root)?;
-            let wav = dir.path().canonicalize()?.join("voice.wav");
-            let pcm = dir.path().join("voice.pcm");
-            let mut child = Command::new(&worker)
-                .current_dir(&model)
-                .arg(self.kokoro_voice.to_string())
-                .arg(&wav)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()
-                .context("starting inkboy-kokoro")?;
-            let result = (|| -> Result<()> {
-                let mut input = child.stdin.take().unwrap();
-                let mut replies = BufReader::new(child.stdout.take().unwrap());
-                while let Some((path, text)) = pending.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    writeln!(input, "{text}")?;
-                    let mut reply = String::new();
-                    replies.read_line(&mut reply)?;
-                    ensure!(
-                        reply.trim() == "ok",
-                        "Mandarin synthesis failed for {}",
-                        path.display()
-                    );
-                    super::convert(&wav, &pcm)?;
-                    fs::remove_file(&wav)?;
-                    fs::rename(&pcm, path)?;
-                    let n = done.fetch_add(1, Ordering::Relaxed) + 1;
-                    if n.is_multiple_of(100) || n == pending.len() {
-                        eprintln!("Mandarin: {n}/{}", pending.len());
-                    }
-                }
-                Ok(())
-            })();
-            let status = child.wait()?;
-            result?;
-            ensure!(status.success(), "Mandarin worker failed: {status}");
-            Ok(())
-        };
-        std::thread::scope(|scope| -> Result<()> {
-            let handles: Vec<_> = (0..jobs).map(|_| scope.spawn(run)).collect();
-            for h in handles {
-                h.join()
-                    .map_err(|_| anyhow::anyhow!("Mandarin worker panicked"))??;
-            }
-            Ok(())
-        })?;
-        Ok(pending.len())
+        self.generate(root, &model, &worker, &pending, jobs)
     }
 }
 

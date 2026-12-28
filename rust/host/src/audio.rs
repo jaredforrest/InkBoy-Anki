@@ -67,96 +67,8 @@ fn audio_pairs(metadata: &str, names: &HashMap<String, usize>) -> Vec<FieldPair>
         .collect()
 }
 
-fn clips(collection: &Path) -> Result<BTreeMap<String, Clip>> {
-    let db = Connection::open_with_flags(collection, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    db.create_collation("unicase", |a, b| a.case_fold().cmp(b.case_fold()))?;
-    let mut field_names: HashMap<i64, HashMap<String, usize>> = HashMap::new();
-    let mut stmt = db.prepare("select ntid,ord,name from fields")?;
-    for row in stmt.query_map([], |row| {
-        Ok((
-            row.get::<_, i64>(0)?,
-            row.get::<_, u32>(1)?,
-            row.get::<_, String>(2)?,
-        ))
-    })? {
-        let (model, ordinal, name) = row?;
-        field_names
-            .entry(model)
-            .or_default()
-            .insert(name, ordinal as usize);
-    }
-    let mut templates = HashMap::new();
-    let mut stmt = db.prepare("select ntid,ord,config from templates not indexed")?;
-    let comment = regex::bytes::Regex::new(r"<!-- (inkboy:v[12]:[^\r\n]*?)\s*-->")?;
-    let empty = HashMap::new();
-    for row in stmt.query_map([], |row| {
-        Ok((
-            row.get::<_, i64>(0)?,
-            row.get::<_, i64>(1)?,
-            row.get::<_, Vec<u8>>(2)?,
-        ))
-    })? {
-        let (model, ordinal, config) = row?;
-        if let Some(capture) = comment.captures(&config) {
-            templates.insert(
-                (model, ordinal),
-                audio_pairs(
-                    std::str::from_utf8(&capture[1])?,
-                    field_names.get(&model).unwrap_or(&empty),
-                ),
-            );
-        }
-    }
-    let mut stmt =
-        db.prepare("select distinct n.mid,c.ord,n.flds from notes n join cards c on c.nid=n.id")?;
-    let sound = Regex::new(r"\[sound:([^\]\x1f]{1,255})\]")?;
-    let html = Regex::new(r"<[^>]*>")?;
-    let mut entries = BTreeMap::new();
-    for row in stmt.query_map([], |row| {
-        Ok((
-            row.get::<_, i64>(0)?,
-            row.get::<_, i64>(1)?,
-            row.get::<_, String>(2)?,
-        ))
-    })? {
-        let (model, ordinal, raw_fields) = row?;
-        let fields: Vec<_> = raw_fields.split('\x1f').collect();
-        let fallback;
-        let pairs = match templates
-            .get(&(model, ordinal))
-            .filter(|pairs| !pairs.is_empty())
-        {
-            Some(pairs) => pairs,
-            None => {
-                fallback = fields
-                    .iter()
-                    .find(|s| s.starts_with("inkboy:v1:") || s.starts_with("inkboy:v2:"))
-                    .map(|s| audio_pairs(s, field_names.get(&model).unwrap_or(&empty)))
-                    .unwrap_or_default();
-                &fallback
-            }
-        };
-        for &(recording, source) in pairs {
-            let raw = source.and_then(|i| fields.get(i).copied()).unwrap_or("");
-            let stripped = html.replace_all(raw, "");
-            let text = html_escape::decode_html_entities(&stripped)
-                .trim()
-                .to_owned();
-            if let Some(name) = recording
-                .and_then(|i| fields.get(i))
-                .and_then(|f| sound.captures(f))
-                .map(|c| c[1].to_owned())
-                .filter(|s| s.len() <= 255)
-            {
-                entries.insert(name.clone(), (Some(name), text));
-            } else if !raw.is_empty() && !text.is_empty() {
-                entries.insert(format!("tts:{raw}"), (None, text));
-            }
-        }
-    }
-    Ok(entries)
-}
-
+mod collection;
+use collection::clips;
 fn valid_source(directory: &Path, name: &str) -> Option<PathBuf> {
     if name.is_empty() || name.contains(['/', '\\']) || matches!(name, "." | "..") {
         return None;
@@ -187,6 +99,35 @@ fn convert(source: &Path, temporary: &Path) -> Result<()> {
 }
 
 impl PrepareAudio {
+    fn write_clip(
+        &self,
+        root: &Path,
+        filename: &str,
+        text: &str,
+        original: Option<PathBuf>,
+    ) -> Result<()> {
+        let directory = tempfile::tempdir_in(root)?;
+        let source = if let Some(source) = original {
+            source
+        } else {
+            let speech = directory.path().join("speech.wav");
+            let mut process = Command::new("piper")
+                .arg("--model")
+                .arg(self.tts_model.as_ref().unwrap())
+                .arg("--output_file")
+                .arg(&speech)
+                .stdin(Stdio::piped())
+                .spawn()?;
+            process.stdin.take().unwrap().write_all(text.as_bytes())?;
+            ensure!(process.wait()?.success(), "Piper synthesis failed");
+
+            speech
+        };
+        let temporary = directory.path().join("clip.pcm");
+        convert(&source, &temporary)?;
+        fs::rename(temporary, root.join(filename))?;
+        Ok(())
+    }
     pub fn run(&self) -> Result<()> {
         ensure!(
             self.collection.is_file() && self.media.is_dir() && self.sd.is_dir(),
@@ -199,12 +140,7 @@ impl PrepareAudio {
         let mut names = HashMap::new();
         let (mut converted, mut missing, mut synthesized) = (0, 0, 0);
         for (key, (name, text)) in &clips {
-            let hash = if let Some(value) = key.strip_prefix("tts:").filter(|_| name.is_none()) {
-                media::cache_key(value.as_bytes(), u32::MAX, 0).unwrap()
-            } else {
-                let field = format!("[sound:{key}]");
-                media::cache_key(field.as_bytes(), 0, u32::MAX).unwrap()
-            };
+            let hash = clip_hash(key, name.is_none());
             let filename = media::filename(hash);
             let filename = std::str::from_utf8(&filename[..20])?;
             ensure!(
@@ -222,26 +158,11 @@ impl PrepareAudio {
                 missing += 1;
                 continue;
             }
-            let directory = tempfile::tempdir_in(&root)?;
-            let source = if let Some(source) = original {
-                source
-            } else {
-                let speech = directory.path().join("speech.wav");
-                let mut process = Command::new("piper")
-                    .arg("--model")
-                    .arg(self.tts_model.as_ref().unwrap())
-                    .arg("--output_file")
-                    .arg(&speech)
-                    .stdin(Stdio::piped())
-                    .spawn()?;
-                process.stdin.take().unwrap().write_all(text.as_bytes())?;
-                ensure!(process.wait()?.success(), "Piper synthesis failed");
+            let generated = original.is_none();
+            self.write_clip(&root, filename, text, original)?;
+            if generated {
                 synthesized += 1;
-                speech
-            };
-            let temporary = directory.path().join("clip.pcm");
-            convert(&source, &temporary)?;
-            fs::rename(temporary, root.join(filename))?;
+            }
             converted += 1;
         }
         let generated = self.mandarin.prepare(&root, &tasks)?;
@@ -255,29 +176,13 @@ impl PrepareAudio {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn named_audio_components_resolve_independent_of_deck() {
-        let names = HashMap::from([
-            ("Prompt".into(), 0),
-            ("Answer".into(), 1),
-            ("Clip".into(), 3),
-        ]);
-        assert_eq!(
-            audio_pairs(
-                "inkboy:v2:front=text(@{Prompt});back=voice(@{Answer},@{Clip},@{Answer})",
-                &names
-            ),
-            vec![(Some(3), Some(1))]
-        );
-        assert!(
-            audio_pairs("inkboy:v2:front=text(@{Missing});back=voice(1,3,1)", &names).is_empty()
-        );
-        assert_eq!(
-            audio_pairs("inkboy:v1:language", &names),
-            vec![(Some(4), Some(0)), (Some(6), Some(5))]
-        );
+fn clip_hash(key: &str, synthesize: bool) -> u64 {
+    if let Some(value) = key.strip_prefix("tts:").filter(|_| synthesize) {
+        media::cache_key(value.as_bytes(), u32::MAX, 0).unwrap()
+    } else {
+        let field = format!("[sound:{key}]");
+        media::cache_key(field.as_bytes(), 0, u32::MAX).unwrap()
     }
 }
+#[cfg(test)]
+mod tests;

@@ -2,14 +2,8 @@
 use inkboy_core::media;
 use std::{env, fs, process::Command};
 
-#[test]
-#[ignore = "set INKBOY_KOKORO to the output directory of setup-linux-x64.sh"]
-fn offline_mandarin_cache() {
-    let assets = std::path::PathBuf::from(env::var_os("INKBOY_KOKORO").unwrap());
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let collection = root.join("collection.anki2");
-    let db = rusqlite::Connection::open(&collection).unwrap();
+fn collection_fixture(collection: &std::path::Path) {
+    let db = rusqlite::Connection::open(collection).unwrap();
     db.execute_batch("create table fields(ntid,ord,name);
         create table templates(ntid,ord,config);
         create table notes(id,mid,flds);
@@ -35,7 +29,9 @@ fn offline_mandarin_cache() {
             .unwrap();
     }
     drop(db);
-    let snapshot = fs::read(&collection).unwrap();
+}
+
+fn media_fixture(root: &std::path::Path) {
     let input = root.join("original.pcm.wav");
     assert!(
         Command::new("ffmpeg")
@@ -54,6 +50,18 @@ fn offline_mandarin_cache() {
             .unwrap()
             .success()
     );
+}
+
+#[test]
+#[ignore = "set INKBOY_KOKORO to the output directory of setup-linux-x64.sh"]
+fn offline_mandarin_cache() {
+    let assets = std::path::PathBuf::from(env::var_os("INKBOY_KOKORO").unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let collection = root.join("collection.anki2");
+    collection_fixture(&collection);
+    let snapshot = fs::read(&collection).unwrap();
+    media_fixture(root);
     let readings = root.join("readings.json");
     fs::write(&readings, r#"{"长":["ㄔ","ㄤ","2","."]}"#).unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_inkboy-tools"));
