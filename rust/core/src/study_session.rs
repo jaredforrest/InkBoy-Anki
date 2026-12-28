@@ -131,4 +131,4 @@ pub use grading::anki_study_grade;
 #[cfg(all(feature = "app", target_arch = "xtensa"))]
 mod reviewer;
 #[cfg(all(feature = "app", target_arch = "xtensa"))]
-pub(crate) use reviewer::ReviewSession;
+pub(crate) use reviewer::{ReviewCard, ReviewSession};
