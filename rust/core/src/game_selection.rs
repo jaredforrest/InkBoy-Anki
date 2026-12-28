@@ -29,99 +29,6 @@ unsafe extern "C" {
     fn screen_failed() -> bool;
 }
 
-#[derive(Clone, Copy)]
-enum Row {
-    Back,
-    Continue,
-    StartNew,
-    LoadState,
-    Video,
-}
-
-/// # Safety
-/// Name must be a valid C string for the duration of the menu.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn inkboy_choose_game_start(
-    name: *const c_char,
-    error: bool,
-    resumable: bool,
-    slots_present: bool,
-) -> bool {
-    if !error && !resumable && !slots_present {
-        return true;
-    }
-    let mut rows = [Row::Back; 5];
-    let mut count = 0;
-    let mut push = |row| {
-        rows[count] = row;
-        count += 1;
-    };
-    if error {
-        push(Row::Back);
-    } else if resumable {
-        push(Row::Continue);
-    }
-    if slots_present && !resumable {
-        push(Row::LoadState);
-    }
-    push(Row::StartNew);
-    if slots_present && resumable {
-        push(Row::LoadState);
-    }
-    push(Row::Video);
-    if !error {
-        push(Row::Back);
-    }
-    let items = rows.map(|row| match row {
-        Row::Back => c"\x1bBACK".as_ptr(),
-        Row::Continue => c"CONTINUE SAVED".as_ptr(),
-        Row::StartNew => c"START NEW".as_ptr(),
-        Row::LoadState => c"LOAD STATE".as_ptr(),
-        Row::Video => c"VIDEO SETTINGS".as_ptr(),
-    });
-    let mut selected = 0;
-    loop {
-        let choice = unsafe {
-            menu_choose(
-                if error {
-                    c"SAVE UNAVAILABLE".as_ptr()
-                } else {
-                    c"SAVED GAME".as_ptr()
-                },
-                if error {
-                    c"OLD FILE KEPT UNTIL YOU PLAY".as_ptr()
-                } else {
-                    name
-                },
-                items.as_ptr(),
-                count as u32,
-                &mut selected,
-                ptr::null_mut(),
-            )
-        };
-        if choice < 0 || choice as usize >= count {
-            return false;
-        }
-        match rows[choice as usize] {
-            Row::Back => return false,
-            Row::StartNew => return true,
-            Row::Continue => {
-                if unsafe { game_session_load_checkpoint() } {
-                    return true;
-                }
-            }
-            Row::LoadState => {
-                if unsafe { save_ui_open_load() } {
-                    return true;
-                }
-            }
-            Row::Video => unsafe {
-                video_ui_open_game();
-            },
-        }
-    }
-}
-
 #[repr(C)]
 pub struct GameEntry {
     name: [c_char; 256],
@@ -130,17 +37,9 @@ crate::target_abi::layout!(GameEntry, GAME_ENTRY_T_SIZE, GAME_ENTRY_T_ALIGN,
     name => GAME_ENTRY_T_name,
 );
 
-/// # Safety
-/// The names and callback functions must remain valid for the selection loop.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn inkboy_select_game(
-    games: *mut GameEntry,
-    current: *const c_char,
-    load: unsafe extern "C" fn(*const GameEntry) -> bool,
-    choose: unsafe extern "C" fn() -> bool,
-    cancel: unsafe extern "C" fn(),
-) -> bool {
-    const CAPACITY: usize = 64;
+const CAPACITY: usize = 64;
+
+unsafe fn list_games(games: *mut GameEntry) -> Option<(usize, bool)> {
     let mut count = 0;
     let mut truncated = false;
     let error = unsafe { game_storage_list(games, CAPACITY, &mut count, &mut truncated) };
@@ -156,8 +55,24 @@ pub unsafe extern "C" fn inkboy_select_game(
                 c"POWER OFF BEFORE REMOVING CARD".as_ptr(),
             )
         };
-        return false;
+        return None;
     }
+    Some((count, truncated))
+}
+
+/// # Safety
+/// The names and callback functions must remain valid for the selection loop.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn inkboy_select_game(
+    games: *mut GameEntry,
+    current: *const c_char,
+    load: unsafe extern "C" fn(*const GameEntry) -> bool,
+    choose: unsafe extern "C" fn() -> bool,
+    cancel: unsafe extern "C" fn(),
+) -> bool {
+    let Some((count, truncated)) = (unsafe { list_games(games) }) else {
+        return false;
+    };
     let games = unsafe { core::slice::from_raw_parts(games, count) };
     let current = unsafe { CStr::from_ptr(current) };
     let mut items = [ptr::null(); CAPACITY + 1];
@@ -207,3 +122,6 @@ pub unsafe extern "C" fn inkboy_select_game(
         }
     }
 }
+
+mod start;
+pub use start::inkboy_choose_game_start;

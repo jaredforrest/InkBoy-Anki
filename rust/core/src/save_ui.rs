@@ -31,6 +31,65 @@ fn label(dst: &mut [u8], prefix: &[u8], slot: usize, suffix: &[u8]) {
     dst[index + 1..index + 1 + suffix.len()].copy_from_slice(suffix);
 }
 
+fn use_slot(index: usize, loading: bool, occupied: bool, error: c_int) -> Option<bool> {
+    if error != 0 {
+        unsafe {
+            menu_notice(
+                c"SLOT ERROR".as_ptr(),
+                c"COULD NOT READ SAVE SLOT".as_ptr(),
+                c"CHECK CARD / RETRY".as_ptr(),
+            );
+        }
+        return Some(false);
+    }
+    if loading && !occupied {
+        unsafe {
+            menu_notice(
+                c"EMPTY SLOT".as_ptr(),
+                c"THERE IS NO STATE HERE".as_ptr(),
+                c"CHOOSE AN OCCUPIED SLOT".as_ptr(),
+            );
+        }
+        return None;
+    }
+    if loading {
+        if !unsafe {
+            menu_confirm(
+                c"LOAD STATE".as_ptr(),
+                c"REPLACE CURRENT PROGRESS?".as_ptr(),
+                c"LOAD STATE".as_ptr(),
+            )
+        } {
+            return None;
+        }
+        return Some(unsafe { game_session_load_slot(index as u32 + 1) });
+    }
+    if occupied
+        && !unsafe {
+            menu_confirm(
+                c"OVERWRITE SLOT".as_ptr(),
+                c"REPLACE THIS SAVED STATE?".as_ptr(),
+                c"OVERWRITE".as_ptr(),
+            )
+        }
+    {
+        return None;
+    }
+    if unsafe { game_session_save_slot(index as u32 + 1) } {
+        let mut title = [0u8; 16];
+        label(&mut title, b"SLOT ", index + 1, b"");
+        unsafe {
+            menu_notice(
+                c"GAME SAVED".as_ptr(),
+                title.as_ptr().cast(),
+                c"STATE SAVED TO SD CARD".as_ptr(),
+            );
+        }
+        return Some(true);
+    }
+    Some(false)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_save_ui_choose_slot(loading: bool) -> bool {
     let mut labels = [[0u8; 32]; SLOTS];
@@ -79,62 +138,9 @@ pub extern "C" fn inkboy_save_ui_choose_slot(loading: bool) -> bool {
             return false;
         }
         let index = choice as usize;
-        if errors[index] != 0 {
-            unsafe {
-                menu_notice(
-                    c"SLOT ERROR".as_ptr(),
-                    c"COULD NOT READ SAVE SLOT".as_ptr(),
-                    c"CHECK CARD / RETRY".as_ptr(),
-                );
-            }
-            return false;
+        if let Some(result) = use_slot(index, loading, occupied[index], errors[index]) {
+            return result;
         }
-        if loading && !occupied[index] {
-            unsafe {
-                menu_notice(
-                    c"EMPTY SLOT".as_ptr(),
-                    c"THERE IS NO STATE HERE".as_ptr(),
-                    c"CHOOSE AN OCCUPIED SLOT".as_ptr(),
-                );
-            }
-            continue;
-        }
-        if loading {
-            if !unsafe {
-                menu_confirm(
-                    c"LOAD STATE".as_ptr(),
-                    c"REPLACE CURRENT PROGRESS?".as_ptr(),
-                    c"LOAD STATE".as_ptr(),
-                )
-            } {
-                continue;
-            }
-            return unsafe { game_session_load_slot(choice as u32 + 1) };
-        }
-        if occupied[index]
-            && !unsafe {
-                menu_confirm(
-                    c"OVERWRITE SLOT".as_ptr(),
-                    c"REPLACE THIS SAVED STATE?".as_ptr(),
-                    c"OVERWRITE".as_ptr(),
-                )
-            }
-        {
-            continue;
-        }
-        if unsafe { game_session_save_slot(choice as u32 + 1) } {
-            let mut title = [0u8; 16];
-            label(&mut title, b"SLOT ", index + 1, b"");
-            unsafe {
-                menu_notice(
-                    c"GAME SAVED".as_ptr(),
-                    title.as_ptr().cast(),
-                    c"STATE SAVED TO SD CARD".as_ptr(),
-                );
-            }
-            return true;
-        }
-        return false;
     }
 }
 #[unsafe(no_mangle)]
