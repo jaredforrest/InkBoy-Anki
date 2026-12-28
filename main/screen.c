@@ -36,6 +36,24 @@ static epd_present_t presenter = {.config = {.frame = panel, .mode = present_mod
                                              .log_tag = "player"}};
 
 void screen_set_gray_source(const uint8_t *image) { epd_present_set_gray_source(&presenter, image); }
+/* Keep this buffer alive through all deferred settling scans. */
+#ifdef ESP_PLATFORM
+#define CARD_RAM EXT_RAM_BSS_ATTR
+#else
+#define CARD_RAM
+#endif
+static CARD_RAM uint8_t card_shades[200 * 176 / 4];
+uint8_t *screen_card_buffer(void)
+{
+    return display_config_get().mode == DISPLAY_GRAYSCALE ? card_shades : NULL;
+}
+void screen_use_card_shades(bool enabled, bool rotated)
+{
+    const game_view_t body = {0, rotated ? 24 : 0, 200, 176};
+    epd_present_set_gray_view(&presenter, enabled ? card_shades : NULL,
+                              enabled ? body : GAME_VIEW_CLASSIC);
+}
+
 esp_err_t screen_full_refresh(ssd1681_handle_t d) { return epd_present_full_refresh(&presenter, d); }
 unsigned screen_partial_activations(void) { return epd_present_partial_activations(&presenter); }
 bool screen_lifetime_reached(void) { return epd_present_lifetime_reached(&presenter); }

@@ -29,6 +29,9 @@ bool screen_message(const char *title, const char *line1, const char *line2, con
 
 /* Borrowed, not copied: the image must stay valid until cleared with NULL. */
 void screen_set_gray_source(const uint8_t *packed);
+/* The card body excludes the independently redrawn 24-row binary footer. */
+uint8_t *screen_card_buffer(void);
+void screen_use_card_shades(bool enabled, bool rotated);
 bool screen_lifetime_reached(void);
 unsigned screen_updates(void);
 unsigned screen_pending(void);

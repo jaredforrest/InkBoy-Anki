@@ -1,4 +1,4 @@
-//! Reader and rasterizer for the stable IBF1 SD-card font format.
+//! Reader and rasterizer for IBF1 and IBF2 SD-card fonts.
 use crate::target_abi::posix::{SEEK_END, SEEK_SET};
 use core::{
     ffi::{CStr, c_char, c_int, c_long, c_void},
@@ -17,6 +17,48 @@ unsafe extern "C" {
     fn ftell(file: *mut c_void) -> c_long;
     fn malloc(size: usize) -> *mut c_void;
     fn free(memory: *mut c_void);
+}
+
+pub const BODY_BYTES: usize = 200 * 176 / 4;
+/// Return false for purely binary cards so legacy decks retain their old
+/// presentation path. Rotation reverses pixel pairs, never the bits in a pair.
+pub fn orient_body(body: &mut [u8; BODY_BYTES], rotated: bool) -> bool {
+    if !body.iter().any(|&b| (b ^ (b >> 1)) & 0x55 != 0) {
+        return false;
+    }
+    if rotated {
+        body.reverse();
+        for byte in body {
+            let b = *byte;
+            *byte = (b << 6) | ((b & 12) << 2) | ((b & 48) >> 2) | (b >> 6);
+        }
+    }
+    true
+}
+
+pub(crate) struct Surface<'a> {
+    pub mono: &'a mut [u8],
+    pub shades: Option<&'a mut [u8; BODY_BYTES]>,
+}
+impl Surface<'_> {
+    pub fn clear(&mut self) {
+        self.mono.fill(255);
+        if let Some(gray) = self.shades.as_mut() {
+            gray.fill(0);
+        }
+    }
+    pub fn ink(&mut self, x: usize, y: usize, shade: u8) {
+        if shade >= 2 {
+            self.mono[y * 25 + x / 8] &= !(0x80 >> (x % 8));
+        }
+        if let Some(gray) = self.shades.as_mut() {
+            let byte = &mut gray[y * 50 + x / 4];
+            let shift = 2 * (x % 4);
+            if (*byte >> shift) & 3 < shade {
+                *byte = (*byte & !(3 << shift)) | (shade << shift);
+            }
+        }
+    }
 }
 
 #[repr(C)]
@@ -117,7 +159,7 @@ impl Font {
         if self.file_size < HEADER as c_long
             || unsafe { fseek(self.file, 0, SEEK_SET) } != 0
             || !self.read(&mut header)
-            || header[..4] != *b"IBF1"
+            || (header[..4] != *b"IBF1" && header[..4] != *b"IBF2")
             || word(&header[4..]) != size
         {
             return false;
@@ -137,15 +179,20 @@ impl Font {
         if unsafe { fread(self.index.cast(), 1, bytes, self.file) } != bytes {
             return false;
         }
-        let index = unsafe { slice::from_raw_parts(self.index, bytes) };
+        let two_bit = header[..4] == *b"IBF2";
+        let index = unsafe { slice::from_raw_parts_mut(self.index, bytes) };
         let mut previous = None;
-        for entry in index.as_chunks::<ENTRY>().0 {
+        for entry in index.as_chunks_mut::<ENTRY>().0 {
+            // Cache the validated format in a reserved byte of the RAM index.
+            // Never trust the file's reserved bytes or change the C Font ABI.
+            entry[14] = u8::from(two_bit);
             let code = word(entry);
             if previous.is_some_and(|prev| code <= prev) {
                 return false;
             }
             previous = Some(code);
-            let length = (entry[10] as usize).div_ceil(8) * entry[11] as usize;
+            let length =
+                (entry[10] as usize).div_ceil(if two_bit { 4 } else { 8 }) * entry[11] as usize;
             let offset = word(&entry[4..]) as usize;
             if offset > bitmap_bytes || length > bitmap_bytes - offset {
                 return false;
@@ -196,7 +243,7 @@ impl Font {
             .fold(0u32, |width, entry| width.wrapping_add(advance(entry)))
     }
 
-    pub(crate) fn draw(&self, frame: &mut [u8], mut x: i32, y: i32, text: &[u32]) -> bool {
+    pub(crate) fn draw(&self, frame: &mut Surface, mut x: i32, y: i32, text: &[u32]) -> bool {
         if self.file.is_null() || self.index.is_null() {
             return false;
         }
@@ -205,14 +252,15 @@ impl Font {
                 return false;
             };
             let (width, height) = (entry[10] as usize, entry[11] as usize);
-            let stride = width.div_ceil(8);
+            let two_bit = entry[14] != 0;
+            let stride = width.div_ceil(if two_bit { 4 } else { 8 });
             let offset = HEADER + self.count as usize * ENTRY + word(&entry[4..]) as usize;
             if unsafe { fseek(self.file, offset as c_long, SEEK_SET) } != 0 {
                 return false;
             }
-            // IBF1 widths are u8. Reuse one maximum-width row of scratch
+            // IBF widths are u8. Reuse one maximum-width row of scratch
             // space for several narrow rows, without reading into the next glyph.
-            let mut batch = [0; 32];
+            let mut batch = [0; 64];
             let rows = batch.len() / stride.max(1);
             for row in 0..height {
                 let slot = row % rows;
@@ -221,11 +269,18 @@ impl Font {
                 }
                 let bits = &batch[slot * stride..][..stride];
                 for col in 0..width {
-                    if bits[col / 8] & (0x80 >> (col % 8)) == 0 {
+                    let ink = if two_bit {
+                        (bits[col / 4] >> (2 * (col % 4))) & 3
+                    } else if bits[col / 8] & (0x80 >> (col % 8)) == 0 {
+                        3
+                    } else {
+                        0
+                    };
+                    if ink != 0 {
                         let px = x + i32::from(entry[12] as i8) + col as i32;
                         let py = y + i32::from(entry[13] as i8) + row as i32;
                         if (0..200).contains(&px) && (0..176).contains(&py) {
-                            frame[py as usize * 25 + px as usize / 8] &= !(0x80 >> (px % 8));
+                            frame.ink(px as usize, py as usize, ink);
                         }
                     }
                 }
@@ -288,7 +343,10 @@ pub unsafe extern "C" fn ink_font_draw(
         unsafe { slice::from_raw_parts(text, length) }
     };
     font.draw(
-        unsafe { slice::from_raw_parts_mut(frame, FRAME_BYTES) },
+        &mut Surface {
+            mono: unsafe { slice::from_raw_parts_mut(frame, FRAME_BYTES) },
+            shades: None,
+        },
         x,
         y,
         text,
@@ -304,11 +362,11 @@ fn batched_rows_preserve_padding_and_short_final_batch() {
     let dir = std::env::temp_dir().join(std::format!("ibf-test-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let path = CString::new(dir.as_os_str().as_bytes()).unwrap();
-    // 17 pixels occupy three bytes. Ten rows fit, with one left at EOF.
+    // 17 pixels occupy three bytes. Twenty-one rows fit, with one left at EOF.
     let mut file = b"IBF1\x10\0\0\0\x01\0\0\0".to_vec();
-    file.extend_from_slice(b"A\0\0\0\0\0\0\0\x11\0\x11\x0b\0\0\0\0");
+    file.extend_from_slice(b"A\0\0\0\0\0\0\0\x11\0\x11\x16\0\0\0\0");
     let mut expected = [255; FRAME_BYTES];
-    for row in 0..11 {
+    for row in 0..22 {
         file.extend_from_slice(&[row as u8, 255, 0]);
         expected[25 * row] = row as u8;
         expected[25 * row + 2] = 127;
@@ -317,8 +375,50 @@ fn batched_rows_preserve_padding_and_short_final_batch() {
     let mut font = Font::new(path.as_ptr());
     let mut frame = [255; FRAME_BYTES];
     assert!(font.open(16));
-    assert!(font.draw(&mut frame, 0, 0, &[65]));
+    assert!(font.draw(
+        &mut Surface {
+            mono: &mut frame,
+            shades: None
+        },
+        0,
+        0,
+        &[65]
+    ));
     font.close();
     fs::remove_dir_all(dir).unwrap();
     assert_eq!(frame, expected);
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn ibf2_max_width_clipping_overlap_and_truncation() {
+    extern crate std;
+    use std::{ffi::CString, fs, os::unix::ffi::OsStrExt};
+    let dir = std::env::temp_dir().join(std::format!("ibf2-test-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = CString::new(dir.as_os_str().as_bytes()).unwrap();
+    let mut file = b"IBF2\x10\0\0\0\x01\0\0\0".to_vec();
+    file.extend_from_slice(b"A\0\0\0\0\0\0\0\xff\0\xff\x02\0\0\0\0");
+    file.extend_from_slice(&[0xe4; 128]);
+    let name = dir.join("font-16.ibf");
+    fs::write(&name, &file).unwrap();
+    let mut font = Font::new(path.as_ptr());
+    assert!(font.open(16));
+    let mut binary = [255; FRAME_BYTES];
+    let mut gray = [0; BODY_BYTES];
+    let mut surface = Surface {
+        mono: &mut binary,
+        shades: Some(&mut gray),
+    };
+    surface.ink(1, 175, 3);
+    assert!(font.draw(&mut surface, 0, 175, &[65]));
+    assert_eq!(binary[175 * 25], 0x8c);
+    assert_eq!(gray[175 * 50], 0xec);
+    assert_eq!(gray[BODY_BYTES - 1], 0xe4);
+    assert!(binary[4400..].iter().all(|&b| b == 255));
+    font.close();
+    file.pop();
+    fs::write(name, file).unwrap();
+    assert!(!font.open(16));
+    fs::remove_dir_all(dir).unwrap();
 }

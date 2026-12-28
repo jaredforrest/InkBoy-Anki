@@ -8,6 +8,7 @@
 int main(void) {
     host_fakes_reset(); host_panel_reset();
     display_config_t config={.mode=DISPLAY_STANDARD}; display_config_set(&config);
+    assert(!screen_card_buffer());
     uint8_t *p=screen_panel(); memset(p,255,5000);
     assert(screen_present(true));
     assert(host_panel.fulls==1 && !host_panel.explicit_masks && !host_panel.fast_transport);
@@ -26,7 +27,16 @@ int main(void) {
     host_clock_us+=1000000;
     assert(screen_service()==0 && !host_panel.analog_offs); /* CF already powered down. */
     config.mode=DISPLAY_GRAYSCALE; display_config_set(&config);
+    uint8_t *body=screen_card_buffer();
+    assert(body);
+    memset(body,0,8800);
+    body[0]=0xe4;
+    screen_use_card_shades(true,false);
     assert(screen_present(true) && host_panel.explicit_masks && host_panel.fast_transport);
+    assert(screen_pending());
+    for(unsigned i=0;i<64 && screen_pending();++i)assert(screen_service()>=0);
+    assert(!screen_pending());
+    screen_use_card_shades(false,false);
     config.mode=DISPLAY_STANDARD; display_config_set(&config);
     assert(screen_present(true) && !host_panel.explicit_masks && !host_panel.fast_transport);
     p[40]^=255; host_panel.scan_fails=true;

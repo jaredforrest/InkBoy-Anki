@@ -166,6 +166,19 @@ static void variable_layout_workload(unsigned base) {
     layout_delivery(base+9,game,full,true,full);
     layout_delivery(base+10,NULL,classic,false,full);
     layout_delivery(base+11,game,full,true,full);
+
+    /* Anki leaves a 24-row binary footer outside the shade source.
+     * Exercise a rating edit, rotation and return to binary menus. */
+    const game_view_t body={0,0,200,176}, rotated={0,24,200,176};
+    set_view_pixel(body,0,0,1); set_view_pixel(body,199,175,2);
+    layout_delivery(base+12,game,body,true,body);
+    binary[176*25] ^= 0x80;
+    layout_delivery(base+13,game,body,true,body);
+    set_view_pixel(rotated,0,24,2); set_view_pixel(rotated,199,199,1);
+    layout_delivery(base+14,game,rotated,true,rotated);
+    binary[23*25+24] ^= 0x01;
+    layout_delivery(base+15,game,rotated,true,rotated);
+    layout_delivery(base+16,NULL,classic,false,rotated);
     async_always=0;
 }
 static void prime_route_state(unsigned index, unsigned origin, unsigned route_step) {

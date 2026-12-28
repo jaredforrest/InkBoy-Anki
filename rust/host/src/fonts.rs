@@ -1,4 +1,4 @@
-//! Generate the IBF1 bitmap fonts consumed by the firmware.
+//! Generate IBF1 or four-shade IBF2 bitmap fonts consumed by the firmware.
 use anyhow::{Context, Result, ensure};
 use clap::Args;
 use freetype::{Library, RenderMode, face::LoadFlag, ffi};
@@ -10,6 +10,9 @@ const SIZES: [u32; 12] = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64];
 #[derive(Args)]
 pub struct BuildFonts {
     directory: PathBuf,
+    /// Keep two bits of ink coverage per pixel for Fast grayscale.
+    #[arg(long)]
+    four_shade: bool,
     #[arg(long)]
     font: PathBuf,
     #[arg(long)]
@@ -112,8 +115,9 @@ impl BuildFonts {
                     0,
                     0,
                 ]);
-                let row_bytes = (width as usize).div_ceil(8);
-                let mut image = vec![255; row_bytes * height as usize];
+                let row_bytes = (width as usize).div_ceil(if self.four_shade { 4 } else { 8 });
+                let mut image =
+                    vec![if self.four_shade { 0 } else { 255 }; row_bytes * height as usize];
                 let pitch = bitmap.pitch().unsigned_abs() as usize;
                 for y in 0..bitmap.rows() as usize {
                     let row = if bitmap.pitch() < 0 {
@@ -122,22 +126,27 @@ impl BuildFonts {
                         y
                     };
                     for x in 0..bitmap.width() as usize {
-                        if bitmap.buffer()[row * pitch + x] >= 128 {
-                            let x = x + (bx - left) as usize;
-                            image[(y + (bitmap_top - top) as usize) * row_bytes + x / 8] &=
-                                !(0x80 >> (x % 8));
+                        let coverage = bitmap.buffer()[row * pitch + x];
+                        let x = x + (bx - left) as usize;
+                        let y = y + (bitmap_top - top) as usize;
+                        if self.four_shade {
+                            // Same low-pair-first order as the game shade source.
+                            let ink = ((u16::from(coverage) + 42) / 85) as u8;
+                            image[y * row_bytes + x / 4] |= ink << (2 * (x % 4));
+                        } else if coverage >= 128 {
+                            image[y * row_bytes + x / 8] &= !(0x80 >> (x % 8));
                         }
                     }
                 }
                 // IBF1 preserves the original zero padding of each packed row.
-                if width % 8 != 0 {
+                if !self.four_shade && width % 8 != 0 {
                     for row in image.chunks_exact_mut(row_bytes) {
                         row[row_bytes - 1] &= 0xff << (8 - width % 8);
                     }
                 }
                 bitmaps.extend(image);
             }
-            let mut file = b"IBF1".to_vec();
+            let mut file = (if self.four_shade { b"IBF2" } else { b"IBF1" }).to_vec();
             file.extend(size.to_le_bytes());
             file.extend(u32::try_from(codepoints.len())?.to_le_bytes());
             file.extend(index);

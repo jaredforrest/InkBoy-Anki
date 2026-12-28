@@ -2,7 +2,7 @@
 use crate::{
     card_sections::{self, Kind, Section},
     card_text::{Text, fraction},
-    font::Font,
+    font::{BODY_BYTES, Font, Surface as Frame},
 };
 use core::{
     ffi::{CStr, c_char, c_void},
@@ -14,7 +14,7 @@ const SIZES: [u32; 12] = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64];
 const FRAME_BYTES: usize = 5000;
 const MAX_LINES: usize = 128;
 const NONE: u32 = u32::MAX;
-type Frame = [u8; FRAME_BYTES];
+type Binary = [u8; FRAME_BYTES];
 #[derive(Clone, Copy, Default)]
 struct Line {
     start: usize,
@@ -121,11 +121,11 @@ fn line(frame: &mut Frame, start: u32, end: u32, y: u32) {
         return;
     }
     for x in start..=end {
-        frame[(y * 25 + x / 8) as usize] &= !(0x80 >> (x % 8));
+        frame.ink(x as usize, y as usize, 3);
     }
 }
 fn header(font: &mut Font, frame: &mut Frame, title: &[u8]) -> bool {
-    frame.fill(255);
+    frame.clear();
     for y in 8..=20 {
         line(frame, 8, 11, y);
     }
@@ -1078,7 +1078,40 @@ pub unsafe extern "C" fn inkboy_render_card_with_media(
     pages: *mut u32,
     audio: *mut u32,
     audio_source: *mut u32,
-    frame: *mut Frame,
+    frame: *mut Binary,
+) -> bool {
+    unsafe {
+        render_card_shaded(
+            directory,
+            _deck,
+            fields,
+            explicit,
+            answer,
+            page,
+            pages,
+            audio,
+            audio_source,
+            frame,
+            None,
+        )
+    }
+}
+
+/// # Safety
+/// Same pointer contract as inkboy_render_card_with_media. The optional
+/// shade buffer must be distinct from all inputs and outputs.
+pub unsafe fn render_card_shaded(
+    directory: *const c_char,
+    _deck: *const c_char,
+    fields: *const c_char,
+    explicit: *const c_char,
+    answer: bool,
+    page: u32,
+    pages: *mut u32,
+    audio: *mut u32,
+    audio_source: *mut u32,
+    frame: *mut Binary,
+    shades: Option<&mut [u8; BODY_BYTES]>,
 ) -> bool {
     let (mut sound, mut source) = (NONE, NONE);
     if !audio.is_null() {
@@ -1112,7 +1145,10 @@ pub unsafe extern "C" fn inkboy_render_card_with_media(
     unsafe {
         ptr::write_bytes(frame, 0, 1);
     }
-    let frame = unsafe { &mut *frame };
+    let frame = &mut Frame {
+        mono: unsafe { &mut *frame },
+        shades,
+    };
     let mut total = 0;
     let ok = if raw.starts_with(b"inkboy:v2:") {
         let (front, back) = sides(raw, 2).unwrap();
@@ -1176,7 +1212,7 @@ pub unsafe extern "C" fn inkboy_render_card_from_template(
     page: u32,
     pages: *mut u32,
     audio: *mut u32,
-    frame: *mut Frame,
+    frame: *mut Binary,
 ) -> bool {
     unsafe {
         inkboy_render_card_with_media(
@@ -1204,7 +1240,7 @@ pub unsafe extern "C" fn inkboy_render_card_with_audio(
     page: u32,
     pages: *mut u32,
     audio: *mut u32,
-    frame: *mut Frame,
+    frame: *mut Binary,
 ) -> bool {
     unsafe {
         inkboy_render_card_from_template(
@@ -1230,7 +1266,7 @@ pub unsafe extern "C" fn inkboy_render_card(
     answer: bool,
     page: u32,
     pages: *mut u32,
-    frame: *mut Frame,
+    frame: *mut Binary,
 ) -> bool {
     unsafe {
         inkboy_render_card_with_audio(

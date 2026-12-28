@@ -1,8 +1,9 @@
 //! InkBoy's Anki deck picker and offline review UI.
 use crate::{
-    card_layout::inkboy_render_card_with_media,
+    card_layout::render_card_shaded,
     collection::{Card, anki_collection_open},
     deck_config::Statement,
+    font::{BODY_BYTES, orient_body},
     frame::orientation_rotated,
     review_controls::{Action, Rating, ReviewControls},
     study_session::ReviewSession,
@@ -45,6 +46,8 @@ unsafe extern "C" {
     fn inkboy_anki_minutes_west(seconds: i64) -> c_int;
     fn inkboy_anki_current_millis() -> i64;
     fn clock_now(now: *mut i64) -> bool;
+    fn screen_card_buffer() -> *mut u8;
+    fn screen_use_card_shades(enabled: bool, rotated: bool);
     fn screen_panel() -> *mut u8;
     fn screen_draw_anki_footer(
         frame: *mut [u8; 5000],
@@ -221,6 +224,7 @@ fn inkboy_anki_finish(config: &mut LocalConfig) {
 
 fn notice(title: &CStr, first: &CStr, second: &CStr) {
     unsafe {
+        screen_use_card_shades(false, false);
         menu_notice(title.as_ptr(), first.as_ptr(), second.as_ptr());
     }
 }
@@ -239,7 +243,10 @@ fn draw(
 ) -> bool {
     unsafe {
         let frame = screen_panel().cast::<[u8; 5000]>();
-        if !inkboy_render_card_with_media(
+        // The UI owns both buffers between synchronous presenter calls.
+        screen_use_card_shades(false, false);
+        let mut shades = screen_card_buffer().cast::<[u8; BODY_BYTES]>().as_mut();
+        if !render_card_shaded(
             FONTS.as_ptr(),
             card.deck_name,
             card.fields,
@@ -250,10 +257,17 @@ fn draw(
             audio_field,
             audio_source,
             frame,
+            shades.as_deref_mut(),
         ) {
             return false;
         }
-        if orientation_rotated() {
+        let rotated = orientation_rotated();
+        if let Some(body) = shades {
+            if orient_body(body, rotated) {
+                screen_use_card_shades(true, rotated);
+            }
+        }
+        if rotated {
             let frame = &mut *frame;
             for i in 0..2500 {
                 let left = frame[i];
@@ -429,6 +443,7 @@ fn review_deck(deck: *const c_char) {
         }
     }
     audio.stop();
+    unsafe { screen_use_card_shades(false, false) };
     reset_buttons();
 }
 

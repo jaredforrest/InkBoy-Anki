@@ -118,6 +118,21 @@ BOOT never submits a rating. A rating selected with PWR commits after the
 click gap (four taps are unambiguous). The footer changes from page navigation
 to the rating buttons on the last answer page.
 
+## Four-shade text on the 1.54-inch V2
+
+For anti-aliased text, use firmware with IBF2 support, add `--four-shade`
+to the `build-fonts` command above and select **Fast grayscale**. Install the
+regenerated fonts in `inkboy/fonts`. Keep the previous set for older firmware.
+Without the flag the generator still writes compatible one-bit IBF1 files.
+
+The optional IBF2 files pack four pixels per byte, starting with the low
+two bits. FreeType coverage becomes white, light gray, dark gray or black.
+The reader preserves a 5,000-byte binary frame and uses an extra 8,800 bytes
+of external RAM for the 200 × 176 card body. The 24-row footer stays binary
+and can change independently. Old fonts, Fast dithered and Standard Waveshare
+keep binary text. This uses the existing grayscale waveforms. Physical
+contrast, settling time and ghosting with these fonts still need device tests.
+
 ## Optional audio and pronunciation
 
 The speaker uses the existing mono 31,250 Hz PCM output. Copy recordings from

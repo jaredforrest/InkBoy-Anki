@@ -1,0 +1,78 @@
+use std::{ffi::CString, os::unix::ffi::OsStrExt};
+
+#[test]
+#[ignore = "set INKBOY_TEST_FONT to a scalable font with Latin glyphs"]
+fn four_shade_atlas_matches_binary_layout_and_threshold() {
+    use inkboy_core::{
+        card_layout::render_card_shaded,
+        font::{BODY_BYTES, orient_body},
+    };
+    use std::process::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("notes.sqlite");
+    rusqlite::Connection::open(&database)
+        .unwrap()
+        .execute_batch("create table notes(flds text); insert into notes values('Hello');")
+        .unwrap();
+    let root = CString::new(dir.path().as_os_str().as_bytes()).unwrap();
+    let mut mono = [0u8; 5000];
+    let mut body = [0u8; BODY_BYTES];
+    let mut baseline: Vec<[u8; 5000]> = Vec::new();
+    for gray in [false, true] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_inkboy-tools"));
+        cmd.arg("build-fonts")
+            .arg(dir.path())
+            .arg("--font")
+            .arg(std::env::var_os("INKBOY_TEST_FONT").unwrap())
+            .arg("--collection")
+            .arg(&database);
+        if gray {
+            cmd.arg("--four-shade");
+        }
+        assert!(cmd.status().unwrap().success());
+        for answer in [false, true] {
+            let mut pages = 0;
+            body.fill(0xff);
+            assert!(unsafe {
+                render_card_shaded(
+                    root.as_ptr(),
+                    c"Test".as_ptr(),
+                    c"Hello\x1fExample".as_ptr(),
+                    c"inkboy:v2:front=hero(0,TEST,TRANSLATE);back=hero(1,ENGLISH,TEST)".as_ptr(),
+                    answer,
+                    0,
+                    &mut pages,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    &mut mono,
+                    Some(&mut body),
+                )
+            });
+            assert_eq!(pages, 1);
+            assert!(mono[4400..].iter().all(|&b| b == 255));
+            let mut seen = 0u8;
+            for n in 0..200 * 176 {
+                let ink = (body[n / 4] >> (2 * (n % 4))) & 3;
+                seen |= 1 << ink;
+                assert_eq!(ink >= 2, mono[n / 8] & (128 >> (n % 8)) == 0);
+            }
+            assert_eq!(seen, if gray { 15 } else { 9 });
+            if gray {
+                assert_eq!(&mono[..], &baseline[answer as usize][..]);
+            } else {
+                baseline.push(mono);
+            }
+            let upright = body;
+            assert_eq!(orient_body(&mut body, true), gray);
+            if gray {
+                for i in 0..200 * 176 {
+                    let j = 200 * 176 - 1 - i;
+                    assert_eq!(
+                        (body[i / 4] >> (2 * (i % 4))) & 3,
+                        (upright[j / 4] >> (2 * (j % 4))) & 3
+                    );
+                }
+            }
+        }
+    }
+}
