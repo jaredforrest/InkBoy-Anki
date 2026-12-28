@@ -1,13 +1,41 @@
 use std::{ffi::CString, os::unix::ffi::OsStrExt};
 
+use inkboy_core::{
+    card_layout::render_card_shaded,
+    font::{BODY_BYTES, orient_body},
+};
+use std::process::Command;
+fn build(dir: &std::path::Path, database: &std::path::Path, gray: bool) {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_inkboy-tools"));
+    cmd.arg("build-fonts")
+        .arg(dir)
+        .arg("--font")
+        .arg(std::env::var_os("INKBOY_TEST_FONT").unwrap())
+        .arg("--collection")
+        .arg(database);
+    if gray {
+        cmd.arg("--four-shade");
+    }
+    assert!(cmd.status().unwrap().success());
+}
+
+fn check_orientation(mut body: [u8; BODY_BYTES], gray: bool) {
+    let upright = body;
+    assert_eq!(orient_body(&mut body, true), gray);
+    if gray {
+        for i in 0..200 * 176 {
+            let j = 200 * 176 - 1 - i;
+            assert_eq!(
+                (body[i / 4] >> (2 * (i % 4))) & 3,
+                (upright[j / 4] >> (2 * (j % 4))) & 3
+            );
+        }
+    }
+}
+
 #[test]
 #[ignore = "set INKBOY_TEST_FONT to a scalable font with Latin glyphs"]
 fn four_shade_atlas_matches_binary_layout_and_threshold() {
-    use inkboy_core::{
-        card_layout::render_card_shaded,
-        font::{BODY_BYTES, orient_body},
-    };
-    use std::process::Command;
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("notes.sqlite");
     rusqlite::Connection::open(&database)
@@ -19,17 +47,7 @@ fn four_shade_atlas_matches_binary_layout_and_threshold() {
     let mut body = [0u8; BODY_BYTES];
     let mut baseline: Vec<[u8; 5000]> = Vec::new();
     for gray in [false, true] {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_inkboy-tools"));
-        cmd.arg("build-fonts")
-            .arg(dir.path())
-            .arg("--font")
-            .arg(std::env::var_os("INKBOY_TEST_FONT").unwrap())
-            .arg("--collection")
-            .arg(&database);
-        if gray {
-            cmd.arg("--four-shade");
-        }
-        assert!(cmd.status().unwrap().success());
+        build(dir.path(), &database, gray);
         for answer in [false, true] {
             let mut pages = 0;
             body.fill(0xff);
@@ -62,17 +80,7 @@ fn four_shade_atlas_matches_binary_layout_and_threshold() {
             } else {
                 baseline.push(mono);
             }
-            let upright = body;
-            assert_eq!(orient_body(&mut body, true), gray);
-            if gray {
-                for i in 0..200 * 176 {
-                    let j = 200 * 176 - 1 - i;
-                    assert_eq!(
-                        (body[i / 4] >> (2 * (i % 4))) & 3,
-                        (upright[j / 4] >> (2 * (j % 4))) & 3
-                    );
-                }
-            }
+            check_orientation(body, gray);
         }
     }
 }

@@ -53,6 +53,18 @@ impl BuildFonts {
         fs::create_dir_all(&self.directory)?;
         let library = Library::init()?;
         let mut face = library.new_face(&self.font, 0)?;
+        let codepoints = self.codepoints(&face)?;
+        for size in SIZES {
+            variation(&library, &mut face, size)?;
+            self.build_atlas(&face, size, &codepoints)?;
+        }
+        if let Some(license) = &self.license {
+            fs::copy(license, self.directory.join("OFL.txt"))?;
+        }
+        Ok(())
+    }
+
+    fn codepoints(&self, face: &freetype::Face) -> Result<Vec<u32>> {
         let supported: BTreeSet<_> = face.chars().map(|(cp, _)| cp as u32).collect();
         let requested = if let Some(collection) = &self.collection {
             let database =
@@ -73,95 +85,116 @@ impl BuildFonts {
             supported.clone()
         };
         let codepoints: Vec<_> = requested.intersection(&supported).copied().collect();
-        for size in SIZES {
-            variation(&library, &mut face, size)?;
-            face.set_pixel_sizes(0, size)?;
-            let ascender = (face
-                .size_metrics()
-                .context("missing font size metrics")?
-                .ascender
-                + 32)
-                / 64;
-            let mut index = Vec::with_capacity(codepoints.len() * 16);
-            let mut bitmaps = Vec::new();
-            for &cp in &codepoints {
-                face.load_char(cp as usize, LoadFlag::DEFAULT)?;
-                let glyph = face.glyph();
-                let advance = (glyph.advance().x as f64 / 64.0).round_ties_even() as i32;
-                glyph.render_glyph(RenderMode::Normal)?;
-                let bitmap = glyph.bitmap();
-                let bx = glyph.bitmap_left();
-                let bitmap_top = ascender as i32 - glyph.bitmap_top();
-                let top = bitmap_top.min(ascender as i32);
-                let left = bx.min(0);
-                let width = (bx + bitmap.width()).max(advance) - left;
-                let height = (bitmap_top + bitmap.rows()).max(ascender as i32) - top;
-                ensure!(
-                    (0..=255).contains(&width)
-                        && (0..=255).contains(&height)
-                        && (-128..=127).contains(&left)
-                        && (-128..=127).contains(&top),
-                    "unsupported glyph bounds: {cp}"
-                );
-                let advance = u16::try_from(advance)?;
-                index.extend(cp.to_le_bytes());
-                index.extend(u32::try_from(bitmaps.len())?.to_le_bytes());
-                index.extend(advance.to_le_bytes());
-                index.extend([
-                    width as u8,
-                    height as u8,
-                    left as i8 as u8,
-                    top as i8 as u8,
-                    0,
-                    0,
-                ]);
-                let row_bytes = (width as usize).div_ceil(if self.four_shade { 4 } else { 8 });
-                let mut image =
-                    vec![if self.four_shade { 0 } else { 255 }; row_bytes * height as usize];
-                let pitch = bitmap.pitch().unsigned_abs() as usize;
-                for y in 0..bitmap.rows() as usize {
-                    let row = if bitmap.pitch() < 0 {
-                        bitmap.rows() as usize - y - 1
-                    } else {
-                        y
-                    };
-                    for x in 0..bitmap.width() as usize {
-                        let coverage = bitmap.buffer()[row * pitch + x];
-                        let x = x + (bx - left) as usize;
-                        let y = y + (bitmap_top - top) as usize;
-                        if self.four_shade {
-                            // Same low-pair-first order as the game shade source.
-                            let ink = ((u16::from(coverage) + 42) / 85) as u8;
-                            image[y * row_bytes + x / 4] |= ink << (2 * (x % 4));
-                        } else if coverage >= 128 {
-                            image[y * row_bytes + x / 8] &= !(0x80 >> (x % 8));
-                        }
-                    }
-                }
-                // IBF1 preserves the original zero padding of each packed row.
-                if !self.four_shade && width % 8 != 0 {
-                    for row in image.chunks_exact_mut(row_bytes) {
-                        row[row_bytes - 1] &= 0xff << (8 - width % 8);
-                    }
-                }
-                bitmaps.extend(image);
-            }
-            let mut file = (if self.four_shade { b"IBF2" } else { b"IBF1" }).to_vec();
-            file.extend(size.to_le_bytes());
-            file.extend(u32::try_from(codepoints.len())?.to_le_bytes());
-            file.extend(index);
-            file.extend(bitmaps);
-            let path = self.directory.join(format!("font-{size}.ibf"));
-            fs::write(&path, &file)?;
-            println!(
-                "{} {}",
-                path.file_name().unwrap().to_string_lossy(),
-                file.len()
-            );
+        Ok(codepoints)
+    }
+
+    fn build_atlas(&self, face: &freetype::Face, size: u32, codepoints: &[u32]) -> Result<()> {
+        face.set_pixel_sizes(0, size)?;
+        let ascender = (face
+            .size_metrics()
+            .context("missing font size metrics")?
+            .ascender
+            + 32)
+            / 64;
+        let mut index = Vec::with_capacity(codepoints.len() * 16);
+        let mut bitmaps = Vec::new();
+        for &cp in codepoints {
+            self.append_glyph(face, cp, ascender as i32, &mut index, &mut bitmaps)?;
         }
-        if let Some(license) = &self.license {
-            fs::copy(license, self.directory.join("OFL.txt"))?;
-        }
+        let mut file = (if self.four_shade { b"IBF2" } else { b"IBF1" }).to_vec();
+        file.extend(size.to_le_bytes());
+        file.extend(u32::try_from(codepoints.len())?.to_le_bytes());
+        file.extend(index);
+        file.extend(bitmaps);
+        let path = self.directory.join(format!("font-{size}.ibf"));
+        fs::write(&path, &file)?;
+        println!(
+            "{} {}",
+            path.file_name().unwrap().to_string_lossy(),
+            file.len()
+        );
         Ok(())
+    }
+
+    fn append_glyph(
+        &self,
+        face: &freetype::Face,
+        cp: u32,
+        ascender: i32,
+        index: &mut Vec<u8>,
+        bitmaps: &mut Vec<u8>,
+    ) -> Result<()> {
+        face.load_char(cp as usize, LoadFlag::DEFAULT)?;
+        let glyph = face.glyph();
+        let advance = (glyph.advance().x as f64 / 64.0).round_ties_even() as i32;
+        glyph.render_glyph(RenderMode::Normal)?;
+        let bitmap = glyph.bitmap();
+        let bx = glyph.bitmap_left();
+        let bitmap_top = ascender - glyph.bitmap_top();
+        let top = bitmap_top.min(ascender);
+        let left = bx.min(0);
+        let width = (bx + bitmap.width()).max(advance) - left;
+        let height = (bitmap_top + bitmap.rows()).max(ascender) - top;
+        ensure!(
+            (0..=255).contains(&width)
+                && (0..=255).contains(&height)
+                && (-128..=127).contains(&left)
+                && (-128..=127).contains(&top),
+            "unsupported glyph bounds: {cp}"
+        );
+        let advance = u16::try_from(advance)?;
+        index.extend(cp.to_le_bytes());
+        index.extend(u32::try_from(bitmaps.len())?.to_le_bytes());
+        index.extend(advance.to_le_bytes());
+        index.extend([
+            width as u8,
+            height as u8,
+            left as i8 as u8,
+            top as i8 as u8,
+            0,
+            0,
+        ]);
+        let image = self.pack_bitmap(bitmap, width, height, bx - left, bitmap_top - top);
+        bitmaps.extend(image);
+        Ok(())
+    }
+
+    fn pack_bitmap(
+        &self,
+        bitmap: freetype::Bitmap,
+        width: i32,
+        height: i32,
+        x_offset: i32,
+        y_offset: i32,
+    ) -> Vec<u8> {
+        let row_bytes = (width as usize).div_ceil(if self.four_shade { 4 } else { 8 });
+        let mut image = vec![if self.four_shade { 0 } else { 255 }; row_bytes * height as usize];
+        let pitch = bitmap.pitch().unsigned_abs() as usize;
+        for y in 0..bitmap.rows() as usize {
+            let row = if bitmap.pitch() < 0 {
+                bitmap.rows() as usize - y - 1
+            } else {
+                y
+            };
+            for x in 0..bitmap.width() as usize {
+                let coverage = bitmap.buffer()[row * pitch + x];
+                let x = x + x_offset as usize;
+                let y = y + y_offset as usize;
+                if self.four_shade {
+                    // Same low-pair-first order as the game shade source.
+                    let ink = ((u16::from(coverage) + 42) / 85) as u8;
+                    image[y * row_bytes + x / 4] |= ink << (2 * (x % 4));
+                } else if coverage >= 128 {
+                    image[y * row_bytes + x / 8] &= !(0x80 >> (x % 8));
+                }
+            }
+        }
+        // IBF1 preserves the original zero padding of each packed row.
+        if !self.four_shade && width % 8 != 0 {
+            for row in image.chunks_exact_mut(row_bytes) {
+                row[row_bytes - 1] &= 0xff << (8 - width % 8);
+            }
+        }
+        image
     }
 }

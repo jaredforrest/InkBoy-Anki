@@ -5,29 +5,33 @@ use inkboy_core::{
 };
 use serde_json::Value;
 
+fn source_card(source: &Value) -> (Card, Option<Memory>) {
+    let n = |key: &str| source[key].as_i64().unwrap();
+    let memory = source["memory"].as_array().map(|m| Memory {
+        stability: m[0].as_f64().unwrap() as f32,
+        difficulty: m[1].as_f64().unwrap() as f32,
+    });
+    let card = Card {
+        kind: n("kind") as i32,
+        queue: n("queue") as i32,
+        due: n("due"),
+        interval: n("interval") as u32,
+        ease: n("ease") as u32,
+        reps: n("reps") as u32,
+        lapses: n("lapses") as u32,
+        remaining: n("remaining") as u32,
+        has_memory: memory.is_some(),
+        memory: memory.unwrap_or_default(),
+    };
+    (card, memory)
+}
+
 #[test]
 fn official_anki_learning_and_fsrs() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/anki/schedule.json")).unwrap();
     for case in cases {
-        let source = &case["card"];
-        let n = |key: &str| source[key].as_i64().unwrap();
-        let memory = source["memory"].as_array().map(|m| Memory {
-            stability: m[0].as_f64().unwrap() as f32,
-            difficulty: m[1].as_f64().unwrap() as f32,
-        });
-        let card = Card {
-            kind: n("kind") as i32,
-            queue: n("queue") as i32,
-            due: n("due"),
-            interval: n("interval") as u32,
-            ease: n("ease") as u32,
-            reps: n("reps") as u32,
-            lapses: n("lapses") as u32,
-            remaining: n("remaining") as u32,
-            has_memory: memory.is_some(),
-            memory: memory.unwrap_or_default(),
-        };
+        let (card, memory) = source_card(&case["card"]);
         let config = Config {
             fsrs_enabled: case["fsrs"].as_bool().unwrap(),
             ..Config::default()
