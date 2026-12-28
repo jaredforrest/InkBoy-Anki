@@ -210,11 +210,16 @@ impl Font {
             if unsafe { fseek(self.file, offset as c_long, SEEK_SET) } != 0 {
                 return false;
             }
+            // IBF1 widths are u8. Reuse one maximum-width row of scratch
+            // space for several narrow rows, without reading into the next glyph.
+            let mut batch = [0; 32];
+            let rows = batch.len() / stride.max(1);
             for row in 0..height {
-                let mut bits = [0; 32];
-                if stride > bits.len() || !self.read(&mut bits[..stride]) {
+                let slot = row % rows;
+                if slot == 0 && !self.read(&mut batch[..rows.min(height - row) * stride]) {
                     return false;
                 }
+                let bits = &batch[slot * stride..][..stride];
                 for col in 0..width {
                     if bits[col / 8] & (0x80 >> (col % 8)) == 0 {
                         let px = x + i32::from(entry[12] as i8) + col as i32;
@@ -288,4 +293,32 @@ pub unsafe extern "C" fn ink_font_draw(
         y,
         text,
     )
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn batched_rows_preserve_padding_and_short_final_batch() {
+    extern crate std;
+    use std::{ffi::CString, fs, os::unix::ffi::OsStrExt};
+
+    let dir = std::env::temp_dir().join(std::format!("ibf-test-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = CString::new(dir.as_os_str().as_bytes()).unwrap();
+    // 17 pixels occupy three bytes. Ten rows fit, with one left at EOF.
+    let mut file = b"IBF1\x10\0\0\0\x01\0\0\0".to_vec();
+    file.extend_from_slice(b"A\0\0\0\0\0\0\0\x11\0\x11\x0b\0\0\0\0");
+    let mut expected = [255; FRAME_BYTES];
+    for row in 0..11 {
+        file.extend_from_slice(&[row as u8, 255, 0]);
+        expected[25 * row] = row as u8;
+        expected[25 * row + 2] = 127;
+    }
+    fs::write(dir.join("font-16.ibf"), file).unwrap();
+    let mut font = Font::new(path.as_ptr());
+    let mut frame = [255; FRAME_BYTES];
+    assert!(font.open(16));
+    assert!(font.draw(&mut frame, 0, 0, &[65]));
+    font.close();
+    fs::remove_dir_all(dir).unwrap();
+    assert_eq!(frame, expected);
 }
