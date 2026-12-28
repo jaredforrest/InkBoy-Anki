@@ -1,0 +1,12 @@
+# Rules and local usage at https://github.com/jaredforrest/code-quality
+name: Shared code quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    uses: jaredforrest/code-quality/.github/workflows/quality.yml@main
