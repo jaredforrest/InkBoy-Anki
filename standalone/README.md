@@ -142,7 +142,11 @@ a read-only Anki collection and media directory using FFmpeg:
 cargo run --locked -p inkboy-tools -- prepare-audio /path/to/collection.anki2 /path/to/collection.media /path/to/sd
 ```
 
-If the notes have no sound tags, install [Piper](https://github.com/OHF-Voice/piper1-gpl)
+For Mandarin, [prepare speech offline with Kokoro](../tools/mandarin/README.md).
+The computer can generate both word and example audio, with optional corrections
+for ambiguous readings. Recorded media still takes priority.
+
+For the Piper workflow, install [Piper](https://github.com/OHF-Voice/piper1-gpl)
 with a compatible voice for the language and add
 `--tts-model /path/to/voice.onnx`. The tool generates the missing clips declared by the templates without
 editing the Anki collection. Synthesized speech can mispronounce polyphonic

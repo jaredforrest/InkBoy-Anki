@@ -1,3 +1,4 @@
+mod mandarin;
 use anyhow::{Result, ensure};
 use clap::Args;
 use inkboy_core::media;
@@ -19,6 +20,8 @@ pub struct PrepareAudio {
     sd: PathBuf,
     #[arg(long)]
     tts_model: Option<PathBuf>,
+    #[command(flatten)]
+    mandarin: mandarin::Mandarin,
 }
 
 type FieldPair = (Option<usize>, Option<usize>);
@@ -166,6 +169,23 @@ fn valid_source(directory: &Path, name: &str) -> Option<PathBuf> {
     }
 }
 
+fn convert(source: &Path, temporary: &Path) -> Result<()> {
+    crate::run(
+        Command::new("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-y", "-i"])
+            .arg(source)
+            .args(["-vn", "-ac", "1", "-ar", "31250", "-t", "60", "-f", "s16le"])
+            .arg(temporary),
+    )?;
+    let size = fs::metadata(temporary)?.len();
+    ensure!(
+        size > 0 && size % 2 == 0 && size <= 31250 * 60 * 2,
+        "invalid converted audio"
+    );
+    fs::File::open(temporary)?.sync_all()?;
+    Ok(())
+}
+
 impl PrepareAudio {
     pub fn run(&self) -> Result<()> {
         ensure!(
@@ -175,6 +195,7 @@ impl PrepareAudio {
         let root = self.sd.join("inkboy/audio");
         fs::create_dir_all(&root)?;
         let clips = clips(&self.collection)?;
+        let mut tasks = Vec::new();
         let mut names = HashMap::new();
         let (mut converted, mut missing, mut synthesized) = (0, 0, 0);
         for (key, (name, text)) in &clips {
@@ -193,6 +214,10 @@ impl PrepareAudio {
             let original = name
                 .as_ref()
                 .and_then(|name| valid_source(&self.media, name));
+            if original.is_none() && self.mandarin.kokoro.is_some() && mandarin::chinese(text) {
+                tasks.push((filename.to_owned(), text.as_str()));
+                continue;
+            }
             if original.is_none() && (self.tts_model.is_none() || text.is_empty()) {
                 missing += 1;
                 continue;
@@ -215,22 +240,13 @@ impl PrepareAudio {
                 speech
             };
             let temporary = directory.path().join("clip.pcm");
-            crate::run(
-                Command::new("ffmpeg")
-                    .args(["-nostdin", "-v", "error", "-y", "-i"])
-                    .arg(source)
-                    .args(["-vn", "-ac", "1", "-ar", "31250", "-t", "60", "-f", "s16le"])
-                    .arg(&temporary),
-            )?;
-            let size = fs::metadata(&temporary)?.len();
-            ensure!(
-                size > 0 && size % 2 == 0 && size <= 31250 * 60 * 2,
-                "invalid converted audio"
-            );
-            fs::File::open(&temporary)?.sync_all()?;
+            convert(&source, &temporary)?;
             fs::rename(temporary, root.join(filename))?;
             converted += 1;
         }
+        let generated = self.mandarin.prepare(&root, &tasks)?;
+        converted += generated;
+        synthesized += generated;
         println!(
             "Prepared {converted} clips ({synthesized} synthesized); {missing} unavailable; {} referenced",
             clips.len()
