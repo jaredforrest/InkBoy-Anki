@@ -23,6 +23,9 @@ fn scan(
         } else if path
             .extension()
             .is_some_and(|ext| ext == "c" || ext == "rs")
+            || path
+                .file_name()
+                .is_some_and(|name| name.as_encoded_bytes().ends_with(b"_impl.h"))
         {
             let source = fs::read_to_string(&path)?;
             // The separately selected GDEM first-light/probe driver is an
