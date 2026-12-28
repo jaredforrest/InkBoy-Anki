@@ -1,0 +1,45 @@
+use super::*;
+
+/// # Safety
+/// Client must be valid, paths must be C strings and uploaded writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn anki_sync_push(
+    client: *mut Client,
+    snapshot: *const c_char,
+    journal: *const c_char,
+    uploaded: *mut u32,
+) -> bool {
+    let Some(client) = (unsafe { client.as_ref() }) else {
+        return false;
+    };
+    if snapshot.is_null() || journal.is_null() || uploaded.is_null() {
+        return false;
+    }
+    unsafe {
+        uploaded.write(0);
+    }
+    let Some(db) = (unsafe { Database::open(snapshot) }) else {
+        return false;
+    };
+    let Some(mut p) = Pending::new(db.0, false) else {
+        return false;
+    };
+    if !scan(&mut p, journal) {
+        return false;
+    }
+    if p.count == 0 {
+        return true;
+    }
+    let mut started = false;
+    if let Some(count) = push(client, &p, &mut started) {
+        unsafe {
+            uploaded.write(count);
+        }
+        true
+    } else {
+        if started {
+            request(client, c"abort", None);
+        }
+        false
+    }
+}
