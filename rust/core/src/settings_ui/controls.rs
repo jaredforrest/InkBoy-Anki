@@ -1,0 +1,162 @@
+use super::*;
+
+fn select_transport(connections: [&CStr; 3]) -> bool {
+    let mut transport = unsafe { controller_saved() };
+    let items = connections.map(CStr::as_ptr);
+    let choice = choose(c"CONNECTION", &items, &mut transport, ptr::null_mut());
+    if choice < 0
+        || (choice as u32 == unsafe { controller_saved() }
+            && choice as u32 == unsafe { controller_transport() }
+            && unsafe { controller_running() })
+    {
+        return true;
+    }
+    if choice == 1
+        && !unsafe {
+            menu_confirm(
+                c"USB CONTROLLER".as_ptr(),
+                c"HOLD BOTH BUTTONS FOR SERIAL".as_ptr(),
+                c"USE USB".as_ptr(),
+            )
+        }
+    {
+        return true;
+    }
+    if unsafe { controller_needs_restart(choice as u32) } {
+        unsafe {
+            power_restart(choice as u32);
+        }
+        return true;
+    }
+    if !unsafe { screen_close() } {
+        return false;
+    }
+    if unsafe { controller_select(choice as u32) } != 0 {
+        notice(
+            c"CONTROLLER ERROR",
+            c"COULD NOT SWITCH CONTROLLER",
+            if unsafe { controller_running() } {
+                c"PREVIOUS CONTROLLER KEPT"
+            } else {
+                c"CHOOSE ONE AGAIN"
+            },
+        );
+    }
+    true
+}
+
+pub(super) fn controller_settings() {
+    let connections = [c"BLUETOOTH", c"USB", c"WIRED"];
+    let mut selected = 0;
+    while !unsafe { screen_failed() } {
+        let saved = unsafe { controller_saved() };
+        let mut connection = Label::new();
+        let _ = write!(
+            connection,
+            "CONNECTION: {}",
+            connections
+                .get(saved as usize)
+                .unwrap_or(&c"BLUETOOTH")
+                .to_str()
+                .unwrap_or("")
+        );
+        let items = [connection.ptr(), c"MAP BUTTONS".as_ptr()];
+        let choice = choose(c"CONTROLLER", &items, &mut selected, ptr::null_mut());
+        if choice < 0 {
+            return;
+        }
+        if choice == 1 {
+            unsafe {
+                input_remap();
+            }
+            continue;
+        }
+        if !select_transport(connections) {
+            return;
+        }
+    }
+}
+pub(super) fn sound_settings() {
+    let mut selected = 0;
+    while !unsafe { screen_failed() } {
+        let sound = SOUND.load(Relaxed);
+        let volume = VOLUME.load(Relaxed);
+        let mut label = Label::new();
+        let _ = write!(label, "GAME SOUND: {}", if sound { "ON" } else { "OFF" });
+        let mut level = Label::new();
+        let _ = write!(level, "VOLUME: {volume}");
+        let items = [label.ptr(), level.ptr()];
+        let mut direction = 1;
+        let choice = choose(c"SOUND", &items, &mut selected, &mut direction);
+        if choice < 0 {
+            return;
+        }
+        if choice == 0 {
+            if !save(c"sound", u8::from(!sound), u8::from(sound)) {
+                notice(
+                    c"SETTINGS ERROR",
+                    c"COULD NOT SAVE SETTING",
+                    c"PREVIOUS VALUE KEPT",
+                );
+            } else {
+                unsafe {
+                    SOUND.store(!sound, Relaxed);
+                    game_audio_set_enabled(SOUND.load(Relaxed));
+                }
+            }
+            continue;
+        }
+        let next = if direction < 0 {
+            volume.saturating_sub(1).max(1)
+        } else {
+            volume.saturating_add(1).min(10)
+        };
+        if next == volume {
+            continue;
+        }
+        if !save(c"volume", next, volume) {
+            notice(
+                c"SETTINGS ERROR",
+                c"COULD NOT SAVE VOLUME",
+                c"PREVIOUS VALUE KEPT",
+            );
+        } else {
+            unsafe {
+                VOLUME.store(next, Relaxed);
+                game_audio_set_volume(volume_db(next));
+            }
+            log(c"PLAYER_VOLUME,level", next as u32);
+        }
+    }
+}
+pub(super) fn fps_settings() {
+    let mut selected = 0;
+    while !unsafe { screen_failed() } {
+        let mut config = display_config_get();
+        let mut label = Label::new();
+        let _ = write!(
+            label,
+            "SHOW FPS: {}",
+            if config.show_fps { "ON" } else { "OFF" }
+        );
+        if choose(c"FPS", &[label.ptr()], &mut selected, ptr::null_mut()) < 0 {
+            return;
+        }
+        if !save(
+            c"show_fps",
+            u8::from(!config.show_fps),
+            u8::from(config.show_fps),
+        ) {
+            notice(
+                c"SETTINGS ERROR",
+                c"COULD NOT SAVE SETTING",
+                c"PREVIOUS VALUE KEPT",
+            );
+        } else {
+            config.show_fps = !config.show_fps;
+            unsafe {
+                display_config_set(&config);
+            }
+        }
+    }
+}
