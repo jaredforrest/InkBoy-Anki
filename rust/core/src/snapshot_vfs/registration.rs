@@ -1,0 +1,124 @@
+use super::*;
+
+unsafe extern "C" fn open_file(
+    _: *mut Vfs,
+    name: *const c_char,
+    file: *mut File,
+    flags: c_int,
+    actual: *mut c_int,
+) -> c_int {
+    unsafe {
+        ptr::write_bytes(file, 0, 1);
+    }
+    if name.is_null() || flags & 0x100 == 0 || flags & 1 == 0 {
+        return CANTOPEN;
+    }
+    let fd = unsafe { open(name, O_RDONLY) };
+    if fd < 0 {
+        return CANTOPEN;
+    }
+    unsafe {
+        file.write(File {
+            methods: &METHODS,
+            fd,
+        });
+        if !actual.is_null() {
+            actual.write(1);
+        }
+    }
+    OK
+}
+unsafe extern "C" fn delete_file(_: *mut Vfs, _: *const c_char, _: c_int) -> c_int {
+    READONLY
+}
+unsafe extern "C" fn access_file(
+    _: *mut Vfs,
+    name: *const c_char,
+    flags: c_int,
+    result: *mut c_int,
+) -> c_int {
+    unsafe {
+        result.write(c_int::from(flags != 1 && access(name, F_OK) == 0));
+    }
+    OK
+}
+unsafe extern "C" fn full_path(
+    _: *mut Vfs,
+    name: *const c_char,
+    capacity: c_int,
+    output: *mut c_char,
+) -> c_int {
+    if name.is_null() || capacity <= 0 {
+        return CANTOPEN;
+    }
+    let bytes = unsafe { CStr::from_ptr(name) }.to_bytes_with_nul();
+    if bytes.first() != Some(&b'/') || bytes.len() > capacity as usize {
+        return CANTOPEN;
+    }
+    unsafe {
+        ptr::copy_nonoverlapping(name, output, bytes.len());
+    }
+    OK
+}
+unsafe extern "C" fn random_bytes(_: *mut Vfs, n: c_int, output: *mut c_char) -> c_int {
+    if n > 0 {
+        unsafe {
+            ptr::write_bytes(output, 0, n as usize);
+        }
+    }
+    n
+}
+unsafe extern "C" fn sleep_us(_: *mut Vfs, n: c_int) -> c_int {
+    n
+}
+unsafe extern "C" fn current_time(_: *mut Vfs, now: *mut f64) -> c_int {
+    unsafe {
+        now.write(0.);
+    }
+    1
+}
+struct NativeVfs(UnsafeCell<Vfs>);
+// SAFETY: SQLite owns the VFS registration list and may change its link field.
+// All calls into the single-threaded SQLite runtime are restricted to the reviewer task.
+unsafe impl Sync for NativeVfs {}
+static VFS: NativeVfs = NativeVfs(UnsafeCell::new(Vfs {
+    version: 1,
+    file_size: mem::size_of::<File>() as c_int,
+    pathname: 1024,
+    next: ptr::null_mut(),
+    name: c"inkboy_snapshot".as_ptr(),
+    app_data: ptr::null_mut(),
+    open: open_file,
+    delete: delete_file,
+    access: access_file,
+    full_path,
+    dynamic: [None; 4],
+    randomness: random_bytes,
+    sleep: sleep_us,
+    current_time,
+    extensions: [None; 5],
+}));
+
+#[unsafe(no_mangle)]
+/// # Safety
+/// Caller must own the single-threaded SQLite runtime for the duration.
+pub unsafe extern "C" fn snapshot_vfs_register() -> c_int {
+    #[cfg(target_arch = "xtensa")]
+    {
+        let status = unsafe { allocator::configure() };
+        if status != 0 {
+            return status;
+        }
+    }
+    unsafe { sqlite3_vfs_register(VFS.0.get(), 0) }
+}
+#[unsafe(no_mangle)]
+/// # Safety
+/// Only SQLite's initialization routine may call this entry point.
+pub unsafe extern "C" fn sqlite3_os_init() -> c_int {
+    unsafe { sqlite3_vfs_register(VFS.0.get(), 1) }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sqlite3_os_end() -> c_int {
+    0
+}
