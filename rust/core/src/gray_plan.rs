@@ -4,8 +4,10 @@ use crate::viewport::{CLASSIC, View};
 use core::slice;
 
 mod dose;
+mod policy;
 mod pulses;
 pub(crate) use dose::{base_budget, delivered_level, gray_routes, route, scaled_budgets};
+use policy::Policy;
 pub use pulses::{
     gray_plan_complete, gray_plan_complete_pair, gray_plan_masks, gray_plan_prepare,
     gray_plan_prepare_pair,
@@ -166,112 +168,6 @@ pub unsafe extern "C" fn gray_plan_seed(p: *mut Plan, binary: *const u8) {
     p.had_game = false;
     p.history_returns = 0;
     p.history_reversals = 0;
-}
-struct Policy {
-    config: Config,
-    adaptive: Adaptive,
-    adaptive_configured: bool,
-    history_mode: u32,
-    returns: u32,
-    reversals: u32,
-    budget: [[u8; 4]; 193],
-    scaled: [[u8; MAX_DOSE + 1]; ROUTES + 1],
-}
-impl Policy {
-    fn new(p: &Plan) -> Self {
-        let mut policy = Self {
-            config: p.config,
-            adaptive: p.adaptive,
-            adaptive_configured: p.adaptive_configured,
-            history_mode: p.history_mode,
-            returns: p.history_returns,
-            reversals: p.history_reversals,
-            budget: [[0; 4]; 193],
-            scaled: [[0; MAX_DOSE + 1]; ROUTES + 1],
-        };
-        for (level, row) in policy.budget.iter_mut().enumerate() {
-            for (target, budget) in row.iter_mut().enumerate() {
-                *budget = base_budget(&policy.config, level, target);
-            }
-        }
-        policy.scaled =
-            scaled_budgets(&policy.config, &policy.adaptive, policy.adaptive_configured);
-        policy
-    }
-    fn retarget(&mut self, pixel: u16, history: Option<&mut History>, next: usize) -> (u16, bool) {
-        let l = level(pixel);
-        let pending = remaining(pixel) != 0;
-        let old = target(pixel);
-        let base = usize::from(self.budget[l][next]);
-        let mut budget = if pending && base != 0 {
-            usize::from(self.scaled[0][base])
-        } else {
-            base
-        };
-        if let Some(h) = history {
-            let gray = self.adaptive_configured && gray_routes(&self.adaptive);
-            let steps = if old == 0 {
-                h.black_steps
-            } else if old == 3 {
-                h.white_steps
-            } else if gray && h.origin < 4 {
-                if old < usize::from(h.origin) {
-                    h.black_steps
-                } else {
-                    h.white_steps
-                }
-            } else {
-                0
-            };
-            if let Some(route) = if steps != 0 {
-                route(h.origin, old, next)
-            } else {
-                None
-            } && (self.adaptive_configured || route == 0)
-            {
-                if !pending
-                    && (self.history_mode & 1) != 0
-                    && l == old * 64
-                    && steps == self.config.dose[h.origin as usize][old]
-                {
-                    let delta = if self.adaptive_configured {
-                        self.adaptive.return_delta[route]
-                    } else {
-                        -1
-                    };
-                    if delta != 0 {
-                        budget =
-                            (base as i32 + i32::from(delta)).clamp(1, MAX_DOSE as i32) as usize;
-                        self.returns += 1;
-                    }
-                } else if pending && base != 0 && (self.history_mode & 2) != 0 {
-                    let gain = if self.adaptive_configured {
-                        self.adaptive.reverse_percent[route]
-                    } else {
-                        150
-                    };
-                    if gain != 0 {
-                        budget = usize::from(self.scaled[route + 1][base]);
-                        self.reversals += 1;
-                    }
-                }
-            }
-            h.origin = if (next == 0 || next == 3 || gray) && !pending && l.is_multiple_of(64) {
-                (l / 64) as u8
-            } else {
-                4
-            };
-            h.black_steps = 0;
-            h.white_steps = 0;
-        }
-        let weak = self.adaptive_configured
-            && self.adaptive.weak_wl != 0
-            && next == 2
-            && old == 3
-            && !pending
-            && l == 192;
-        (pack(l, budget, next, (l + 32) / 64), weak)
-    }
 }
 /// # Safety
 /// p is an initialized, uniquely borrowed plan with valid geometry and optional history; binary is a readable 5000-byte frame; game is null or a distinct packed frame matching the view.
