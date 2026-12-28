@@ -20,6 +20,10 @@ pub fn valid(p: &[u8; SIZE]) -> bool {
     {
         return false;
     }
+    valid_doses(p) && valid_routes(p)
+}
+
+fn valid_doses(p: &[u8; SIZE]) -> bool {
     for source in 0..4 {
         for target in 0..4 {
             let dose = p[2 + source * 4 + target];
@@ -32,6 +36,10 @@ pub fn valid(p: &[u8; SIZE]) -> bool {
             }
         }
     }
+    true
+}
+
+fn valid_routes(p: &[u8; SIZE]) -> bool {
     for i in 0..6 {
         let gain = p[32 + i];
         if !(-3..=3).contains(&(p[26 + i] as i8))
