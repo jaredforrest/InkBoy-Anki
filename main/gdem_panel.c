@@ -43,6 +43,21 @@ static esp_err_t reg_write(uint8_t cmd, const uint8_t *data, size_t len)
     return err;
 }
 
+static esp_err_t reset_panel(bool full)
+{
+    esp_err_t err = gpio_set_level(WS154_EPD_RST, 0);
+    if (err) return err;
+    vTaskDelay(pdMS_TO_TICKS(full ? 20 : 10));
+    err = gpio_set_level(WS154_EPD_RST, 1);
+    if (err) return err;
+    vTaskDelay(pdMS_TO_TICKS(full ? 50 : 10));
+    if (!full) return ESP_OK;
+    err = reg_write(0x12, NULL, 0);
+    if (err) return err;
+    vTaskDelay(pdMS_TO_TICKS(10));
+    return ESP_OK;
+}
+
 esp_err_t gdem_panel_open(void)
 {
     /* Set the inactive latch before enabling the supply GPIO output. */
@@ -78,82 +93,13 @@ esp_err_t gdem_panel_open(void)
     err = gpio_set_level(WS154_EPD_RST, 1);
     if (err) return err;
     vTaskDelay(pdMS_TO_TICKS(50));
-    err = gpio_set_level(WS154_EPD_RST, 0);
-    if (err) return err;
-    vTaskDelay(pdMS_TO_TICKS(20));
-    err = gpio_set_level(WS154_EPD_RST, 1);
-    if (err) return err;
-    vTaskDelay(pdMS_TO_TICKS(50));
-    err = reg_write(0x12, NULL, 0);
-    if (err) return err;
-    vTaskDelay(pdMS_TO_TICKS(10));
-    return idle(10000);
+    err = reset_panel(true);
+    return err ? err : idle(10000);
 }
 
-esp_err_t gdem_panel_refresh(const uint8_t *frame, bool full, bool seed_previous)
+static esp_err_t activate(void)
 {
-    const uint8_t gates[] = {0x97, 0, 0};
-    const uint8_t entry[] = {0x01};
-    const uint8_t temp[] = {0x80};
-    const uint8_t xwin[] = {0, 24};
-    /* Match the vendor sample's descending Y addressing. Pattern rows are
-     * generated in wire order, starting at RAM Y=151. */
-    const uint8_t ywin[] = {151, 0, 0, 0};
-    const uint8_t xcur[] = {0};
-    const uint8_t ycur[] = {151, 0};
-    const uint8_t border[] = {0x05};
-    const uint8_t update[] = {0xf7};
-    const uint8_t partial_border[] = {0x80};
-    const uint8_t partial_update[] = {0xff};
-    esp_err_t err;
-    if (full && refreshed) {
-        err = gpio_set_level(WS154_EPD_RST, 0);
-        if (err) return err;
-        vTaskDelay(pdMS_TO_TICKS(20));
-        err = gpio_set_level(WS154_EPD_RST, 1);
-        if (err) return err;
-        vTaskDelay(pdMS_TO_TICKS(50));
-        err = reg_write(0x12, NULL, 0);
-        if (err) return err;
-        vTaskDelay(pdMS_TO_TICKS(10));
-    }
-    if (!full) {
-        err = gpio_set_level(WS154_EPD_RST, 0);
-        if (err) return err;
-        vTaskDelay(pdMS_TO_TICKS(10));
-        err = gpio_set_level(WS154_EPD_RST, 1);
-        if (err) return err;
-        vTaskDelay(pdMS_TO_TICKS(10));
-        err = reg_write(0x3c, partial_border, sizeof partial_border);
-        if (err) return err;
-    }
-#define WRITE(cmd, bytes) do { \
-    err = reg_write(cmd, bytes, sizeof(bytes)); \
-    if (err) return err; \
-} while (0)
-    if (full) {
-        WRITE(0x01, gates);
-        WRITE(0x11, entry);
-    }
-    WRITE(0x44, xwin);
-    WRITE(0x45, ywin);
-    if (full) {
-        WRITE(0x3c, border);
-        WRITE(0x18, temp);
-    }
-    WRITE(0x4e, xcur);
-    WRITE(0x4f, ycur);
-    err = reg_write(0x24, frame, GDEM_FRAME_BYTES);
-    if (err) return err;
-    if (full && seed_previous) {
-        WRITE(0x4e, xcur);
-        WRITE(0x4f, ycur);
-        err = reg_write(0x26, frame, GDEM_FRAME_BYTES);
-        if (err) return err;
-    }
-    if (full) { WRITE(0x22, update); }
-    else { WRITE(0x22, partial_update); }
-    err = reg_write(0x20, NULL, 0);
+    esp_err_t err = reg_write(0x20, NULL, 0);
     if (err) return err;
     /* BUSY can assert shortly after activation. Require an observed pulse. */
     int64_t deadline = esp_timer_get_time() + 1000000;
@@ -167,7 +113,51 @@ esp_err_t gdem_panel_refresh(const uint8_t *frame, bool full, bool seed_previous
     err = idle(30000);
     if (!err) refreshed = true;
     return err;
-#undef WRITE
+}
+
+static esp_err_t reg_byte(uint8_t cmd, uint8_t value)
+{
+    return reg_write(cmd, &value, sizeof value);
+}
+
+static esp_err_t write_frame(uint8_t cmd, const uint8_t *frame)
+{
+    const uint8_t ycur[] = {151, 0};
+    esp_err_t err = reg_byte(0x4e, 0);
+    if (!err) err = reg_write(0x4f, ycur, sizeof ycur);
+    if (!err) err = reg_write(cmd, frame, GDEM_FRAME_BYTES);
+    return err;
+}
+
+static esp_err_t configure_window(bool full)
+{
+    const uint8_t gates[] = {0x97, 0, 0};
+    const uint8_t xwin[] = {0, 24};
+    /* Match the vendor sample's descending Y addressing. Pattern rows are
+     * generated in wire order, starting at RAM Y=151. */
+    const uint8_t ywin[] = {151, 0, 0, 0};
+    esp_err_t err = (!full || refreshed) ? reset_panel(full) : ESP_OK;
+    if (err) return err;
+    if (full) {
+        err = reg_write(0x01, gates, sizeof gates);
+        if (!err) err = reg_byte(0x11, 0x01);
+    } else {
+        err = reg_byte(0x3c, 0x80);
+    }
+    if (!err) err = reg_write(0x44, xwin, sizeof xwin);
+    if (!err) err = reg_write(0x45, ywin, sizeof ywin);
+    if (!err && full) err = reg_byte(0x3c, 0x05);
+    if (!err && full) err = reg_byte(0x18, 0x80);
+    return err;
+}
+
+esp_err_t gdem_panel_refresh(const uint8_t *frame, bool full, bool seed_previous)
+{
+    esp_err_t err = configure_window(full);
+    if (!err) err = write_frame(0x24, frame);
+    if (!err && full && seed_previous) err = write_frame(0x26, frame);
+    if (!err) err = reg_byte(0x22, full ? 0xf7 : 0xff);
+    return err ? err : activate();
 }
 
 static void record_error(esp_err_t *result, esp_err_t error, const char *operation)
@@ -182,8 +172,7 @@ esp_err_t gdem_panel_close(bool success)
 {
     esp_err_t result = ESP_OK;
     if (success && spi) {
-        const uint8_t sleep[] = {1};
-        record_error(&result, reg_write(0x10, sleep, sizeof sleep), "Panel sleep");
+        record_error(&result, reg_byte(0x10, 1), "Panel sleep");
         vTaskDelay(pdMS_TO_TICKS(100));
     }
     if (spi) {

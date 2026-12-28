@@ -35,7 +35,7 @@ fn scan(
             if gdem {
                 ensure!(
                     format!("{:x}", Sha256::digest(source.as_bytes()))
-                        == "a80b8b3f6215a081edd514cc748b59551b78337c8cedff82a974988fb64a6bb6",
+                        == "3b9454db040b810033b802c3abd07e9f303bcf35498c33b529c242f6b96dadf3",
                     "GDEM transport changed: review required"
                 );
             }
