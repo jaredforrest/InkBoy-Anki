@@ -184,11 +184,11 @@ static void every_control_edits_the_active_preset(void)
 int main(int argc, char **argv)
 {
     assert(argc == 2);
-    if (!strcmp(argv[1], "load")) load_applies_the_active_profile();
-    else if (!strcmp(argv[1], "dose")) change_dose_and_save();
-    else if (!strcmp(argv[1], "restart")) persists_across_restart();
-    else if (!strcmp(argv[1], "failure")) failed_save_keeps_value();
-    else if (!strcmp(argv[1], "controls")) every_control_edits_the_active_preset();
-    else assert(0);
-    return 0;
+    if (!strcmp(argv[1], "load")) return load_applies_the_active_profile(), 0;
+    if (!strcmp(argv[1], "dose")) return change_dose_and_save(), 0;
+    if (!strcmp(argv[1], "restart")) return persists_across_restart(), 0;
+    if (!strcmp(argv[1], "failure")) return failed_save_keeps_value(), 0;
+    if (!strcmp(argv[1], "controls")) return every_control_edits_the_active_preset(), 0;
+    assert(0);
+    return 1;
 }
