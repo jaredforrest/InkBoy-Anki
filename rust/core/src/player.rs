@@ -30,6 +30,35 @@ unsafe extern "C" {
     fn game_session_ensure_saved() -> bool;
 }
 
+fn choose_action(choice: i32) -> bool {
+    match choice {
+        0 => unsafe { save_ui_open_game() },
+        1 => unsafe { game_session_select() },
+        2 => {
+            if unsafe { game_session_suspend_for_anki() } {
+                unsafe {
+                    anki_standalone_open();
+                    game_session_resume_after_anki();
+                }
+            }
+            false
+        }
+        3 => {
+            unsafe {
+                settings_ui_open();
+            }
+            false
+        }
+        4 => {
+            unsafe {
+                power_off();
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_player_loop() {
     let mut selected = 0;
@@ -63,32 +92,7 @@ pub extern "C" fn inkboy_player_loop() {
         if choice >= 0 && !ready {
             choice += 1;
         }
-        let mut play = match choice {
-            0 => unsafe { save_ui_open_game() },
-            1 => unsafe { game_session_select() },
-            2 => {
-                if unsafe { game_session_suspend_for_anki() } {
-                    unsafe {
-                        anki_standalone_open();
-                        game_session_resume_after_anki();
-                    }
-                }
-                false
-            }
-            3 => {
-                unsafe {
-                    settings_ui_open();
-                }
-                false
-            }
-            4 => {
-                unsafe {
-                    power_off();
-                }
-                false
-            }
-            _ => false,
-        };
+        let mut play = choose_action(choice);
         while play && !unsafe { screen_failed() } && unsafe { input_wait_controller() } {
             if !unsafe { screen_close() } {
                 break;

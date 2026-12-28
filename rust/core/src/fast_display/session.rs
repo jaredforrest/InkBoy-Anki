@@ -1,0 +1,89 @@
+use super::*;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fast_display_pending(d: Handle) -> u32 {
+    STATE.try_lock().map_or(0, |s| s.pending(d))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fast_display_wait_slot(d: Handle, deadline: i64) {
+    let Some(s) = STATE.try_lock() else {
+        return;
+    };
+    if d.is_null() || d != s.owner {
+        return;
+    }
+    loop {
+        let current = now();
+        let ready = if s.last_start != 0 {
+            s.last_start + drive_period(s.selected)
+        } else {
+            current
+        };
+        let earliest = current.max(ready);
+        let wake = if s.selected == Mode::Gray
+            && s.settings.scan_policy == 0
+            && !s.immediate
+            && (current >= deadline || (s.pending(d) != 0 && earliest + s.scan_cost <= deadline))
+        {
+            earliest
+        } else {
+            deadline.max(ready)
+        };
+        if current >= wake {
+            return;
+        }
+        delay(wake - current);
+    }
+}
+/// # Safety
+/// d is a live display handle and frame is a readable 5000-byte image; caller owns the display task.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fast_display_full(d: Handle, frame: *const u8, mode: u32) -> i32 {
+    let Ok(mode) = Mode::try_from(mode) else {
+        return INVALID_ARG;
+    };
+    STATE.try_lock().map_or(INVALID_STATE, |mut s| {
+        s.start_reference(d, frame, mode, false)
+    })
+}
+/// # Safety
+/// d is a live display handle and frame is a readable 5000-byte image matching the panel; caller owns the display task.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fast_display_adopt(d: Handle, frame: *const u8, mode: u32) -> i32 {
+    let Ok(mode) = Mode::try_from(mode) else {
+        return INVALID_ARG;
+    };
+    STATE.try_lock().map_or(INVALID_STATE, |mut s| {
+        s.start_reference(d, frame, mode, true)
+    })
+}
+/// # Safety
+/// d is a live display handle and frame is readable for 5000 bytes; caller owns the display task.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fast_display_finish(d: Handle, frame: *const u8) -> i32 {
+    if d.is_null() || frame.is_null() {
+        return INVALID_ARG;
+    }
+    let Some(mut s) = STATE.try_lock() else {
+        return INVALID_STATE;
+    };
+    s.owner = ptr::null_mut();
+    s.prepared = false;
+    s.hold_pending = false;
+    let mut timing = Timing::default();
+    let error = unsafe { ssd1681_vendor_full(d, frame, FRAME, &mut timing) };
+    log!(
+        c"PLAYER_DISPLAY_FINISH,busy_us,%lld,error,%d",
+        timing.busy,
+        error
+    );
+    error
+}
+/// # Safety
+/// d is a live display handle and frame is readable for 5000 bytes; previously supplied gray frame and dose pointers remain valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fast_display_update(d: Handle, frame: *const u8) -> i32 {
+    STATE
+        .try_lock()
+        .map_or(INVALID_STATE, |mut s| s.update(d, frame))
+}

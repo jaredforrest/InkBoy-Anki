@@ -29,6 +29,19 @@ fn month_days(year: i64, month: i64) -> i64 {
         _ => 31,
     }
 }
+fn decode_hour(control: u8, value: u8) -> Option<u8> {
+    let hour = if control & TWELVE_HOUR != 0 {
+        let hour = from_bcd(value & 0x1f, 12)?;
+        if hour == 0 {
+            return None;
+        }
+        hour % 12 + if value & 0x20 != 0 { 12 } else { 0 }
+    } else {
+        from_bcd(value & 0x3f, 23)?
+    };
+    Some(hour)
+}
+
 pub fn decode(control: u8, time: &[u8; 7]) -> Option<i64> {
     if time[0] & OSCILLATOR_STOPPED != 0 || control & STOP != 0 {
         return None;
@@ -41,15 +54,7 @@ pub fn decode(control: u8, time: &[u8; 7]) -> Option<i64> {
     if day == 0 || month == 0 || i64::from(day) > month_days(year, i64::from(month)) {
         return None;
     }
-    let hour = if control & TWELVE_HOUR != 0 {
-        let hour = from_bcd(time[2] & 0x1f, 12)?;
-        if hour == 0 {
-            return None;
-        }
-        hour % 12 + if time[2] & 0x20 != 0 { 12 } else { 0 }
-    } else {
-        from_bcd(time[2] & 0x3f, 23)?
-    };
+    let hour = decode_hour(control, time[2])?;
     let mut days = 0;
     for y in 1970..year {
         days += year_days(y);
