@@ -22,13 +22,8 @@ pub struct Section {
     pub(crate) labels: [[u8; 48]; 4],
 }
 
-pub(crate) fn parse(
-    input: &[u8],
-    fields_count: u32,
-    metadata_index: u32,
-) -> Option<(Section, usize)> {
-    let open = input.iter().position(|&b| b == b'(')?;
-    let (kind, required, labels) = match &input[..open] {
+fn signature(name: &[u8]) -> Option<(Kind, usize, usize)> {
+    Some(match name {
         b"text" => (Kind::Text, 0, 0),
         b"compare" => (Kind::Compare, 4, 0),
         b"precision" => (Kind::Precision, 3, 0),
@@ -37,7 +32,46 @@ pub(crate) fn parse(
         b"context" => (Kind::Context, 5, 4),
         b"voice" => (Kind::Voice, 3, 0),
         _ => return None,
-    };
+    })
+}
+
+fn parse_field(argument: &[u8], fields_count: u32, metadata_index: u32) -> Option<u32> {
+    if argument == b"-" {
+        return Some(u32::MAX);
+    }
+    let mut value = 0;
+    for &digit in argument {
+        if !digit.is_ascii_digit() {
+            return None;
+        }
+        value = value * 10 + u32::from(digit - b'0');
+        if value >= 32 {
+            return None;
+        }
+    }
+    if value >= fields_count || value == metadata_index {
+        return None;
+    }
+    Some(value)
+}
+
+fn next_section(input: &[u8], mut pos: usize) -> Option<usize> {
+    if pos < input.len() {
+        if input[pos] != b'|' || pos + 1 == input.len() {
+            return None;
+        }
+        pos += 1;
+    }
+    Some(pos)
+}
+
+pub(crate) fn parse(
+    input: &[u8],
+    fields_count: u32,
+    metadata_index: u32,
+) -> Option<(Section, usize)> {
+    let open = input.iter().position(|&b| b == b'(')?;
+    let (kind, required, labels) = signature(&input[..open])?;
     let mut section = Section {
         kind,
         fields: [0; 6],
@@ -59,24 +93,7 @@ pub(crate) fn parse(
             if section.count == 6 {
                 return None;
             }
-            let value = if argument == b"-" {
-                u32::MAX
-            } else {
-                let mut value = 0;
-                for &digit in argument {
-                    if !digit.is_ascii_digit() {
-                        return None;
-                    }
-                    value = value * 10 + u32::from(digit - b'0');
-                    if value >= 32 {
-                        return None;
-                    }
-                }
-                if value >= fields_count || value == metadata_index {
-                    return None;
-                }
-                value
-            };
+            let value = parse_field(argument, fields_count, metadata_index)?;
             section.fields[section.count as usize] = value;
             section.count += 1;
         } else {
@@ -99,13 +116,7 @@ pub(crate) fn parse(
     } {
         return None;
     }
-    if pos < input.len() {
-        if input[pos] != b'|' || pos + 1 == input.len() {
-            return None;
-        }
-        pos += 1;
-    }
-    Some((section, pos))
+    Some((section, next_section(input, pos)?))
 }
 
 /// # Safety
