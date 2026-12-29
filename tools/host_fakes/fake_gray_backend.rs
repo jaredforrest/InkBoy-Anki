@@ -3,15 +3,15 @@ use inkboy_core::gray_plan::{Adaptive, Config, DEFAULT_CONFIG, valid};
 
 #[repr(C)]
 pub struct Backend {
-    config: Config,
-    adaptive: Adaptive,
-    strength: u32,
-    holds: u32,
-    applies: u32,
-    immediate: bool,
-    adaptive_alloc_error: bool,
-    history_memory: bool,
-    weak_memory: bool,
+    pub(crate) config: Config,
+    pub(crate) adaptive: Adaptive,
+    pub(crate) strength: u32,
+    pub(crate) holds: u32,
+    pub(crate) applies: u32,
+    pub(crate) immediate: bool,
+    pub(crate) adaptive_alloc_error: bool,
+    pub(crate) history_memory: bool,
+    pub(crate) weak_memory: bool,
 }
 const EMPTY: Backend = unsafe { std::mem::zeroed() };
 fn check(c: &Adaptive) {

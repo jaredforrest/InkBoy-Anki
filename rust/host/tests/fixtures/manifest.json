@@ -1349,7 +1349,7 @@
   },
   {
     "name": "preset_ui",
-    "fixture": "preset_ui.c",
+    "fixture": "preset_ui.rs",
     "modules": [
       "settings_ui.c",
       "controller.c",
