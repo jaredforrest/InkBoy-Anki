@@ -16,6 +16,17 @@ const NOT_SUPPORTED: c_int = 0x106;
 const INVALID_CRC: c_int = 0x109;
 const PATH: usize = 288;
 const ROM_DIR: &CStr = c"/sdcard/roms";
+fn rom_dir() -> *const c_char {
+    #[cfg(not(target_arch = "xtensa"))]
+    {
+        // The host regression harness owns a fresh directory per scenario.
+        let scratch = unsafe { libc::getenv(c"HOST_TEST_DIR".as_ptr()) };
+        if !scratch.is_null() {
+            return scratch;
+        }
+    }
+    ROM_DIR.as_ptr()
+}
 const TAG: &CStr = c"storage";
 
 unsafe extern "C" {
@@ -105,7 +116,7 @@ fn paths(entry: *const GameEntry) -> Option<(PathBuffer, PathBuffer)> {
     let mut save = [0; PATH];
     if unsafe {
         inkboy_storage_mounted()
-            && game_catalog_paths(ROM_DIR.as_ptr(), entry, rom.as_mut_ptr(), save.as_mut_ptr())
+            && game_catalog_paths(rom_dir(), entry, rom.as_mut_ptr(), save.as_mut_ptr())
     } {
         Some((rom, save))
     } else {
@@ -153,7 +164,7 @@ pub unsafe extern "C" fn game_storage_list(
     if error != OK {
         return error;
     }
-    if unsafe { game_catalog_scan(ROM_DIR.as_ptr(), entries, capacity, count, truncated) } {
+    if unsafe { game_catalog_scan(rom_dir(), entries, capacity, count, truncated) } {
         OK
     } else {
         FAIL
