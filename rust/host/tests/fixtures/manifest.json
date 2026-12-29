@@ -1425,7 +1425,7 @@
   },
   {
     "name": "settings_ui",
-    "fixture": "settings_ui.c",
+    "fixture": "settings_ui.rs",
     "modules": [
       "settings_ui.c",
       "preset_ui.c",
