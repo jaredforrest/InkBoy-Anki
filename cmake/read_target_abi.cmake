@@ -1,7 +1,7 @@
 # Use an SDK SPI compile command for first light and the Anki codec for the player.
 # Extract compile-time values without attempting to run Xtensa code.
 file(READ "${BUILD_DIR}/compile_commands.json" commands)
-if(PROBE MATCHES "gdem_panel[.]h$")
+if(PROBE MATCHES "gdem_layout[.]rs$")
     set(unit "spi_master[.]c")
 else()
     set(unit "common/entropy_common[.]c")
@@ -14,24 +14,23 @@ string(JSON command GET "${entry}" command)
 string(JSON source GET "${entry}" file)
 string(JSON directory GET "${entry}" directory)
 separate_arguments(args NATIVE_COMMAND "${command}")
-if(PROBE MATCHES "gdem_panel[.]h$")
+# Generate declarations only. Compile them with the actual ESP-IDF flags
+# so conditional SDK fields and the target ABI match the linked libraries.
+find_program(host_rustc rustc REQUIRED)
+set(generator "${OUTPUT}.generator")
+if(CMAKE_HOST_WIN32)
+    string(APPEND generator ".exe")
+endif()
+set(declarations "${OUTPUT}.probe.c")
+execute_process(COMMAND "${host_rustc}" --edition=2024 -Dwarnings "${PROBE}" -o "${generator}"
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${generator}" "${declarations}" COMMAND_ERROR_IS_FATAL ANY)
+get_filename_component(probe_dir "${PROBE}" DIRECTORY)
+list(APPEND args -iquote "${probe_dir}" "${declarations}")
+if(PROBE MATCHES "gdem_layout[.]rs$")
     get_filename_component(repo "${PROBE}/../.." ABSOLUTE)
-    list(APPEND args "-I${repo}/components/esp32-ws154/components/ws154_pins/include"
-        -DINKBOY_FIRST_LIGHT_ABI -include "${PROBE}" -x c /dev/null)
+    list(APPEND args "-I${repo}/components/esp32-ws154/components/ws154_pins/include")
 else()
-    # Generate declarations only. Compile them with the actual ESP-IDF flags
-    # so conditional SDK fields and the target ABI match the linked libraries.
-    find_program(host_rustc rustc REQUIRED)
-    set(generator "${OUTPUT}.generator")
-    if(CMAKE_HOST_WIN32)
-        string(APPEND generator ".exe")
-    endif()
-    set(declarations "${OUTPUT}.probe.c")
-    execute_process(COMMAND "${host_rustc}" --edition=2024 -Dwarnings "${PROBE}" -o "${generator}"
-        COMMAND_ERROR_IS_FATAL ANY)
-    execute_process(COMMAND "${generator}" "${declarations}" COMMAND_ERROR_IS_FATAL ANY)
-    get_filename_component(probe_dir "${PROBE}" DIRECTORY)
-    list(APPEND args -iquote "${probe_dir}" "${declarations}")
     get_filename_component(managed "${PROBE}/../../managed_components" ABSOLUTE)
     list(APPEND args "-DCFG_TUSB_MCU=OPT_MCU_ESP32S3" "-I${managed}/espressif__esp_tinyusb/include" "-I${managed}/espressif__tinyusb/src")
     list(APPEND args "-I${IDF_ROOT}/components/esp_driver_usb_serial_jtag/include")

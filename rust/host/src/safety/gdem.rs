@@ -5,8 +5,8 @@ use sha2::{Digest, Sha256};
 use std::{fs, path::Path};
 const REVIEWED: [(&str, &str); 3] = [
     (
-        "gdem_panel.h",
-        "e2dfb7d418b180c63aaefde1bc51af3b51f240faf58a5992cee88f1749fa1087",
+        "gdem_layout.rs",
+        "881979aae61fbf7ed7980d13ae03c394133bc6bd83f0a13b412a3fa77d2bdbc8",
     ),
     (
         "gdem_panel.rs",
