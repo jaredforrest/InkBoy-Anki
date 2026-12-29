@@ -1,4 +1,5 @@
 //! Controller transport selection, report state, and automatic USB probe parking.
+mod sdk;
 use crate::exclusive::Critical;
 use core::{
     ffi::c_char,
@@ -48,14 +49,7 @@ static USB_REPORTS: AtomicU32 = AtomicU32::new(0);
 // The menu/application task owns the USB lifecycle and its probe deadline.
 static PROBE_UNTIL: Critical<i64> = Critical::new(0);
 unsafe extern "C" {
-    fn inkboy_controller_usb_start() -> i32;
-    fn inkboy_controller_load(settings: u32) -> u8;
-    fn inkboy_controller_save(transport: u8) -> i32;
-    fn inkboy_controller_log(transport: u32, error: i32, warning: bool);
-    fn inkboy_controller_log_access(serial: bool, error: i32);
-    fn inkboy_controller_log_park(error: i32, after_probe: bool, ignore: bool);
     fn inkboy_controller_diagnostic() -> i32;
-    fn inkboy_controller_watch(on: bool);
     fn ble_gamepad_start() -> i32;
     fn ble_gamepad_stop() -> i32;
     fn ble_gamepad_connected() -> bool;

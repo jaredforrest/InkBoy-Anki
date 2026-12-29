@@ -1,9 +1,12 @@
 #![no_std]
 #![deny(clashing_extern_declarations)]
 
-mod target_abi;
-#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "power")))]
+#[cfg(all(
+    feature = "app",
+    any(target_arch = "xtensa", feature = "power", feature = "controller",)
+))]
 mod player_log;
+mod target_abi;
 
 #[cfg(all(feature = "app", target_arch = "xtensa"))]
 pub mod anki_ui;

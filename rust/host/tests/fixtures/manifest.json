@@ -30,7 +30,7 @@
   },
   {
     "name": "controller",
-    "fixture": "controller.c",
+    "fixture": "controller.rs",
     "modules": [
       "controller.c"
     ],
@@ -39,7 +39,7 @@
       "fake_usb_gamepad.rs"
     ],
     "optimize": "-O1",
-    "extra_sources": [],
+    "extra_sources": ["rust/host/tests/fixtures/controller.c"],
     "vendor_sources": [],
     "scenarios": [
       [

@@ -5,7 +5,7 @@ pub(super) fn attach() {
         return;
     }
     unsafe {
-        inkboy_controller_watch(false);
+        sdk::watch(false);
         usb_detect_end();
     }
     PARKED.store(false, SeqCst);
@@ -36,14 +36,10 @@ fn park(after_probe: bool) -> bool {
         let ignore = after_probe && unsafe { usb_detect_plugged() };
         IGNORE_DP.store(ignore, SeqCst);
         if !ignore {
-            unsafe {
-                inkboy_controller_watch(true);
-            }
+            sdk::watch(true);
         }
     }
-    unsafe {
-        inkboy_controller_log_park(error, after_probe, IGNORE_DP.load(SeqCst));
-    }
+    sdk::park(error, after_probe, IGNORE_DP.load(SeqCst));
     error == 0
 }
 fn probe() {
@@ -76,15 +72,11 @@ pub extern "C" fn controller_menu_service() -> bool {
     } else if IGNORE_DP.load(SeqCst) {
         if !unsafe { usb_detect_plugged() } {
             IGNORE_DP.store(false, SeqCst);
-            unsafe {
-                inkboy_controller_watch(true);
-            }
+            sdk::watch(true);
         }
         return false;
     } else if !unsafe { usb_detect_plugged() } {
-        unsafe {
-            inkboy_controller_watch(true);
-        }
+        sdk::watch(true);
         return false;
     }
     probe();

@@ -17,7 +17,7 @@ fn start_transport(transport: Transport) -> i32 {
     if CONSOLE.load(SeqCst) {
         return 0;
     }
-    let error = unsafe { inkboy_controller_usb_start() };
+    let error = sdk::usb_start();
     if error == 0 {
         let deadline = unsafe { esp_timer_get_time() } + PROBE_US;
         PROBE_UNTIL.with(|until| *until = deadline);
@@ -49,9 +49,7 @@ pub(super) fn start_and_log(transport: Transport) -> i32 {
     if error == 0 {
         ACTIVE.store(transport as u32, SeqCst);
     }
-    unsafe {
-        inkboy_controller_log(transport as u32, error, false);
-    }
+    sdk::log(transport as u32, error, false);
     error
 }
 #[unsafe(no_mangle)]
@@ -62,7 +60,7 @@ pub extern "C" fn controller_save(transport: u32) -> i32 {
     save_transport(transport)
 }
 fn save_transport(transport: Transport) -> i32 {
-    let error = unsafe { inkboy_controller_save(transport as u8) };
+    let error = sdk::save(transport as u8);
     if error == 0 {
         SAVED.store(transport as u32, SeqCst);
     }
@@ -70,7 +68,7 @@ fn save_transport(transport: Transport) -> i32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_load(settings: u32) {
-    let stored = unsafe { inkboy_controller_load(settings) };
+    let stored = sdk::load(settings);
     let saved = Transport::try_from(u32::from(stored)).unwrap_or(Transport::Ble);
     CONSOLE.store(false, SeqCst);
     SAVED.store(saved as u32, SeqCst);
@@ -132,9 +130,7 @@ pub extern "C" fn controller_select(transport: u32) -> i32 {
         0
     };
     if error != 0 {
-        unsafe {
-            inkboy_controller_log(transport as u32, error, true);
-        }
+        sdk::log(transport as u32, error, true);
         return error;
     }
     RUNNING.store(false, SeqCst);
@@ -177,8 +173,6 @@ pub extern "C" fn controller_toggle_usb() -> i32 {
         }
         error
     };
-    unsafe {
-        inkboy_controller_log_access(CONSOLE.load(SeqCst), error);
-    }
+    sdk::access(CONSOLE.load(SeqCst), error);
     error
 }

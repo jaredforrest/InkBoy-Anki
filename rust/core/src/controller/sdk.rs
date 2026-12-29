@@ -1,0 +1,99 @@
+//! The application task owns the NVS handle and controls USB host lifetime.
+use super::*;
+use crate::player_log::player_log;
+use core::{ffi::c_void, ptr::null_mut};
+
+static SETTINGS: AtomicU32 = AtomicU32::new(0);
+type Event = extern "C" fn(*mut c_void);
+
+// usb_gamepad_start copies this config. Every callback uses static state.
+#[repr(C)]
+struct UsbConfig {
+    report: extern "C" fn(u8, *mut c_void),
+    disconnected: Event,
+    release: unsafe extern "C" fn(*mut c_void),
+    restore: unsafe extern "C" fn(*mut c_void),
+    context: *mut c_void,
+}
+unsafe extern "C" {
+    fn usb_gamepad_start(config: *const UsbConfig) -> i32;
+    fn inkboy_release_console(context: *mut c_void);
+    fn inkboy_restore_console(context: *mut c_void);
+    fn usb_detect_watch(on: bool, isr: Option<Event>, context: *mut c_void);
+    fn input_notify_from_isr();
+    fn nvs_get_u8(handle: u32, key: *const c_char, value: *mut u8) -> i32;
+    fn nvs_set_u8(handle: u32, key: *const c_char, value: u8) -> i32;
+    fn nvs_commit(handle: u32) -> i32;
+    fn esp_err_to_name(error: i32) -> *const c_char;
+}
+extern "C" fn plugged(_: *mut c_void) {
+    unsafe { input_notify_from_isr() }
+}
+extern "C" fn report(mask: u8, _: *mut c_void) {
+    inkboy_controller_usb_report(mask)
+}
+extern "C" fn disconnected(_: *mut c_void) {
+    inkboy_controller_usb_disconnected()
+}
+pub(super) fn watch(on: bool) {
+    unsafe { usb_detect_watch(on, on.then_some(plugged), null_mut()) }
+}
+pub(super) fn usb_start() -> i32 {
+    let config = UsbConfig {
+        report,
+        disconnected,
+        release: inkboy_release_console,
+        restore: inkboy_restore_console,
+        context: null_mut(),
+    };
+    unsafe { usb_gamepad_start(&config) }
+}
+pub(super) fn load(handle: u32) -> u8 {
+    SETTINGS.store(handle, SeqCst);
+    let mut value = 0;
+    if unsafe { nvs_get_u8(handle, c"controller".as_ptr(), &mut value) } == 0 {
+        value
+    } else {
+        0
+    }
+}
+pub(super) fn save(value: u8) -> i32 {
+    let handle = SETTINGS.load(SeqCst);
+    let error = unsafe { nvs_set_u8(handle, c"controller".as_ptr(), value) };
+    if error == 0 {
+        unsafe { nvs_commit(handle) }
+    } else {
+        error
+    }
+}
+pub(super) fn log(transport: u32, error: i32, warning: bool) {
+    unsafe {
+        player_log!(
+            warning,
+            c"PLAYER_CONTROLLER,transport,%s,result,%s",
+            controller_transport_name(transport),
+            esp_err_to_name(error)
+        );
+    }
+}
+pub(super) fn access(serial: bool, error: i32) {
+    unsafe {
+        player_log!(
+            false,
+            c"PLAYER_USB_ACCESS,serial,%u,result,%s",
+            u32::from(serial),
+            esp_err_to_name(error)
+        );
+    }
+}
+pub(super) fn park(error: i32, after_probe: bool, ignore: bool) {
+    unsafe {
+        player_log!(
+            false,
+            c"PLAYER_USB_DETECT,park,%s,after_probe,%u,ignore,%u",
+            esp_err_to_name(error),
+            u32::from(after_probe),
+            u32::from(ignore)
+        );
+    }
+}
