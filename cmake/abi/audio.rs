@@ -32,7 +32,7 @@ pub(super) fn inspect(p: &mut Probe) {
         ("WS154_CODEC_RAIL", 42),
         ("WS154_AMP_ENABLE", 46),
     ] {
-        p.emit("VALUE_IS", &format!("{name}, {value}"));
+        p.expect(name, value);
     }
     p.constants("CONFIG_XTAL_FREQ");
     p.layout(
@@ -48,17 +48,15 @@ pub(super) fn inspect(p: &mut Probe) {
         ("WS", "gpio_cfg.ws"),
         ("DOUT", "gpio_cfg.dout"),
     ] {
-        p.emit(
-            "NAMED_OFFSET",
-            &format!("I2S_{symbol}, i2s_std_config_t, {path}"),
-        );
+        p.offset(&format!("I2S_{symbol}"), "i2s_std_config_t", path);
     }
     defaults(p);
 }
 fn defaults(p: &mut Probe) {
-    p.emit(
-        "SDK_DEFAULT",
-        "channel, i2s_chan_config_t, I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER)",
+    p.section(
+        "channel",
+        "i2s_chan_config_t",
+        "I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER)",
     );
     let fields = [
         ("clk_cfg.clk_src", "I2S_CLK_SRC_XTAL"),
@@ -70,8 +68,9 @@ fn defaults(p: &mut Probe) {
         ("gpio_cfg.din", "I2S_GPIO_UNUSED"),
     ]
     .map(|(field, value)| format!(".{field} = {value}"));
-    p.emit(
-        "SDK_FIELDS",
-        &format!("i2s_std, i2s_std_config_t, {}", fields.join(", ")),
+    p.section(
+        "i2s_std",
+        "i2s_std_config_t",
+        &format!("{{ {} }}", fields.join(", ")),
     );
 }

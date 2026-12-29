@@ -5,6 +5,8 @@ use std::{env, fs, io};
 mod audio;
 #[path = "abi/checks.rs"]
 mod checks;
+#[path = "abi/declarations.rs"]
+mod declarations;
 #[path = "abi/layouts.rs"]
 mod layouts;
 #[path = "abi/native.rs"]
@@ -20,32 +22,30 @@ impl Probe {
             self.0.push_str(&format!("#include \"{name}.h\"\n"));
         }
     }
-    fn emit(&mut self, kind: &str, args: &str) {
-        self.0.push_str(&format!("{kind}({args});\n"));
-    }
     fn constants(&mut self, items: &str) {
         for name in items.split_whitespace() {
-            self.emit("CONSTANT", name);
+            self.symbol(name, name);
         }
     }
     fn layout(&mut self, name: &str, ty: &str, fields: &str) {
-        self.emit("TYPE", &format!("{name}, {ty}"));
+        self.symbol(&format!("{name}_SIZE"), &format!("sizeof({ty})"));
+        self.symbol(&format!("{name}_ALIGN"), &format!("_Alignof({ty})"));
         self.offsets(name, ty, fields);
     }
     fn offsets(&mut self, name: &str, ty: &str, fields: &str) {
         for field in fields.split_whitespace() {
-            self.emit("FIELD", &format!("{name}, {ty}, {field}"));
+            self.offset(&format!("{name}_{field}"), ty, field);
         }
     }
     fn flag(&mut self, key: &str, symbol: &str) {
         self.0.push_str(&format!("#ifdef {key}\n"));
-        self.emit("ABI", &format!("{symbol}, 1"));
+        self.symbol(symbol, "1");
         self.0.push_str("#else\n");
-        self.emit("ABI", &format!("{symbol}, 0"));
+        self.symbol(symbol, "0");
         self.0.push_str("#endif\n");
     }
     fn posix(&mut self) {
-        self.includes("errno fcntl stddef stdint stdbool stdio sys/types unistd abi/probes");
+        self.includes("errno fcntl stddef stdint stdbool stdio sys/types unistd");
         self.constants(
             "O_RDONLY O_WRONLY O_CREAT O_EXCL F_OK ENOENT EINTR SEEK_SET SEEK_CUR SEEK_END",
         );
@@ -113,12 +113,10 @@ WS154_EPD_CLK WS154_EPD_MOSI WS154_BATTERY_LATCH GPIO_MODE_INPUT",
         self.layout("WIFI_HOOKS", "wpa_crypto_funcs_t", "");
         self.layout("WIFI_STATION", "wifi_config_t", "sta");
         for field in ["ssid", "password"] {
-            self.emit(
-                "ABI",
-                &format!(
-                    "WIFI_{}, offsetof(wifi_config_t, sta.{field})",
-                    field.to_uppercase()
-                ),
+            self.offset(
+                &format!("WIFI_{}", field.to_uppercase()),
+                "wifi_config_t",
+                &format!("sta.{field}"),
             );
         }
         self.constants("WIFI_MODE_STA WIFI_STORAGE_RAM WIFI_IF_STA WIFI_EVENT_STA_DISCONNECTED");
@@ -126,10 +124,7 @@ WS154_EPD_CLK WS154_EPD_MOSI WS154_BATTERY_LATCH GPIO_MODE_INPUT",
         // only the remaining g_wifi_osi_funcs reference in the default initializer.
         self.0
             .push_str("#define g_wifi_default_wpa_crypto_funcs {0}\n");
-        self.emit(
-            "INIT_SECTION",
-            "wifi, wifi_init_config_t, WIFI_INIT_CONFIG_DEFAULT",
-        );
+        self.section("wifi", "wifi_init_config_t", "WIFI_INIT_CONFIG_DEFAULT()");
         self.0.push_str("#undef g_wifi_default_wpa_crypto_funcs\n");
     }
 }

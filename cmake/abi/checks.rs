@@ -10,9 +10,9 @@ pub(super) fn validate(p: &mut Probe) {
         ("i2c_master_bus_config_t", 32),
         ("i2c_device_config_t", 20),
     ] {
-        p.emit("SIZE_IS", &format!("{ty}, {size}"));
+        p.expect(&format!("sizeof({ty})"), size);
     }
-    p.emit("ALIGN_IS", "portMUX_TYPE, 4");
+    p.expect("_Alignof(portMUX_TYPE)", 4);
     for (ty, field, offset) in [
         ("portMUX_TYPE", "owner", 0),
         ("portMUX_TYPE", "count", 4),
@@ -25,17 +25,17 @@ pub(super) fn validate(p: &mut Probe) {
         ("i2c_device_config_t", "device_address", 4),
         ("i2c_device_config_t", "scl_speed_hz", 8),
     ] {
-        p.emit("OFFSET_IS", &format!("{ty}, {field}, {offset}"));
+        p.expect(&format!("offsetof({ty}, {field})"), offset);
     }
     for (field, width) in [("ssid", 32), ("password", 64)] {
-        p.emit("WIDTH_IS", &format!("wifi_config_t, sta.{field}, {width}"));
+        p.expect(&format!("sizeof(((wifi_config_t *)0)->sta.{field})"), width);
     }
     for (name, value) in [
         ("SPINLOCK_FREE", 0xb33fffffi64),
         ("portMUX_NO_TIMEOUT", -1),
         ("tskNO_AFFINITY", 0x7fffffff),
     ] {
-        p.emit("VALUE_IS", &format!("{name}, {value}"));
+        p.expect(name, value);
     }
     http(p);
 }
@@ -57,10 +57,7 @@ fn http(p: &mut Probe) {
         ("is_complete_data_received", "bool", client.into()),
         ("cleanup", "esp_err_t", client.into()),
     ] {
-        p.emit(
-            "SIGNATURE",
-            &format!("esp_http_client_{name}, {result} (*)({args})"),
-        );
+        p.signature(&format!("esp_http_client_{name}"), result, &args);
     }
-    p.emit("SIGNATURE", "esp_crt_bundle_attach, esp_err_t (*)(void *)");
+    p.signature("esp_crt_bundle_attach", "esp_err_t", "void *");
 }
