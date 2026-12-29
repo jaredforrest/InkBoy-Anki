@@ -100,8 +100,7 @@ pub(super) fn features(case: &Case, source: &str, modules: &[&str]) -> Option<Ve
     let gray_recovery = modules.contains(&"gray_recovery.c") || case.name == "gray_recovery_rust";
     let fast_display = modules.contains(&"fast_display.c") || case.name == "fast_display_dithered";
     let game_audio = modules.contains(&"game_audio_sdk.c");
-    let gray_ui = source.contains("#include \"gray_settings_ui.c\"")
-        || modules.contains(&"gray_settings_ui.c");
+    let gray_ui = needs_gray_ui(&case.name);
     let features = [
         ("menu", modules.contains(&"menu.c")),
         (
@@ -148,4 +147,8 @@ fn needs_planner(case: &Case, modules: &[&str]) -> bool {
         || case.fakes.iter().any(|fake| fake == "fake_gray_backend.rs")
         || modules.contains(&"gray_doses.c")
         || case.name == "gray_plan_rust"
+}
+
+fn needs_gray_ui(name: &str) -> bool {
+    matches!(name, "gray_settings_ui" | "gray_adaptive_ui" | "preset_ui")
 }

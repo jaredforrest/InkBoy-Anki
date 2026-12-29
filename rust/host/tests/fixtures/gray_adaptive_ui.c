@@ -1,4 +1,12 @@
-#include "gray_settings_ui.c"
+#include "gray_settings_ui.h"
+#include "display_preset.h"
+#include "fast_display.h"
+#include "menu.h"
+#include "screen.h"
+#include "string.h"
+extern gray_profile_t gray_profile_current(void);
+extern void gray_adaptive_settings(void);
+extern void gray_adaptive_route_settings(unsigned route);
 extern void inkboy_test_gray_profile_seed(gray_profile_t profile);
 #include <assert.h>
 #include <stdio.h>

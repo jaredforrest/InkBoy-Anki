@@ -135,6 +135,7 @@ mod doses;
 mod menu;
 mod serialization;
 mod tuning;
+mod transition;
 
 pub use adaptive::{gray_adaptive_route_settings, gray_adaptive_settings};
 use backend::{adaptive_save, holds_save, immediate_save, settings_save, strength_save};

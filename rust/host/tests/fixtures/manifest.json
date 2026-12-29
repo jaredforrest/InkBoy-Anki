@@ -1354,7 +1354,6 @@
       "controller.c",
       "preset_ui.c",
       "display_config.c",
-      "gray_settings_ui.c",
       "gray_motion.c",
       "screen_draw.c",
       "display_preset.c",

@@ -1,6 +1,11 @@
 #include "display_preset_test.h"
 extern void inkboy_test_gray_profile_seed(gray_profile_t profile);
-#include "gray_settings_ui.c"
+#include "gray_settings_ui.h"
+#include "display_preset.h"
+#include "fast_display.h"
+#include "menu.h"
+#include "string.h"
+extern gray_profile_t gray_profile_current(void);
 #include <assert.h>
 #include <stdio.h>
 #include "gray_profile_store.h"
