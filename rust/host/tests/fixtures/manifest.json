@@ -1,19 +1,5 @@
 [
   {
-    "name": "anki_review_controls",
-    "fixture": "anki_review_controls.c",
-    "modules": [
-      "anki_review_controls.c"
-    ],
-    "fakes": [],
-    "optimize": "-O1",
-    "extra_sources": [],
-    "vendor_sources": [],
-    "scenarios": [
-      []
-    ]
-  },
-  {
     "name": "controller",
     "fixture": "controller.c",
     "modules": [

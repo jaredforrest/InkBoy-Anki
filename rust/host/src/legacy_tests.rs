@@ -25,6 +25,7 @@ struct Case {
 
 mod compiler;
 mod modules;
+mod review;
 
 fn checked_test(mut command: Command) -> Result<()> {
     let mut child = command
@@ -85,6 +86,13 @@ fn execute(case: &Case, fixtures: &Path, wake_early: Option<u16>) -> Result<()> 
 }
 
 pub fn execute_named(name: &str, wake_early: Option<u16>) -> Result<()> {
+    if name == "anki_review_controls" {
+        ensure!(
+            wake_early.is_none(),
+            "wake early applies to game_session_timing only"
+        );
+        return review::run();
+    }
     let fixtures = root().join("rust/host/tests/fixtures");
     let cases: Vec<Case> =
         serde_json::from_str(&fs::read_to_string(fixtures.join("manifest.json"))?)?;

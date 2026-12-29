@@ -48,38 +48,8 @@ case!(standard_display);
 case!(video_settings);
 case!(wired_pad);
 
-#[test]
-fn latest_frame() {
-    let root = inkboy_tools::root();
-    let work = tempfile::tempdir().unwrap();
-    let binary = work.path().join("frame-test");
-    let archive = inkboy_tools::legacy_tests::host_archive(&root).unwrap();
-    let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
-    inkboy_tools::run(
-        std::process::Command::new(cc)
-            .args([
-                "-std=c11",
-                "-O2",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-fsanitize=address,undefined",
-                "-pthread",
-                "-Wl,--gc-sections",
-            ])
-            .arg(format!("-I{}", root.join("main").display()))
-            .arg(format!(
-                "-I{}",
-                root.join("components/esp32-gameboy/src/gb_core").display()
-            ))
-            .arg(root.join("rust/host/tests/fixtures/latest_frame.c"))
-            .arg(archive)
-            .args(["-lm", "-ldl", "-o"])
-            .arg(&binary),
-    )
-    .unwrap();
-    inkboy_tools::run(&mut std::process::Command::new(binary)).unwrap();
-}
+#[path = "legacy/frames.rs"]
+mod frames;
 
 #[test]
 fn default_presets() {

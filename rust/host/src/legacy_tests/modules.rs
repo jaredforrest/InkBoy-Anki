@@ -57,8 +57,7 @@ pub(super) fn discover<'a>(case: &'a Case, source: &str) -> Result<Vec<&'a str>>
 pub(super) fn rust_module(module: &str) -> bool {
     matches!(
         module,
-        "anki_review_controls.c"
-            | "latest_frame.c"
+        "latest_frame.c"
             | "orientation.c"
             | "menu.c"
             | "gray_motion.c"
