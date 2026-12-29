@@ -100,20 +100,18 @@ pub(super) fn features(case: &Case, source: &str, modules: &[&str]) -> Option<Ve
     let gray_recovery = modules.contains(&"gray_recovery.c") || case.name == "gray_recovery_rust";
     let fast_display = modules.contains(&"fast_display.c") || case.name == "fast_display_dithered";
     let game_audio = modules.contains(&"game_audio_sdk.c");
-    let gray_plan = needs_planner(case, modules);
     let gray_ui = source.contains("#include \"gray_settings_ui.c\"")
         || modules.contains(&"gray_settings_ui.c");
-    let game_video = modules.contains(&"game_video.c");
-    let menu = modules.contains(&"menu.c");
-    let screen_draw = modules.contains(&"screen_draw.c");
-    let video_ui = modules.contains(&"video_ui.c");
     let features = [
-        ("menu", menu),
-        ("gdem", source.contains("#define INKBOY_GDEM_PLAYER")),
-        ("screen-draw", screen_draw),
-        ("video-ui", video_ui),
+        ("menu", modules.contains(&"menu.c")),
+        (
+            "gdem",
+            case.name == "display_preset_2" || source.contains("#define INKBOY_GDEM_PLAYER"),
+        ),
+        ("screen-draw", modules.contains(&"screen_draw.c")),
+        ("video-ui", modules.contains(&"video_ui.c")),
         ("gray-ui", gray_ui),
-        ("game-video", game_video),
+        ("game-video", modules.contains(&"game_video.c")),
         ("input-mapping", input_mapping),
         ("game-checkpoints", game_checkpoints),
         ("game-storage", game_storage),
@@ -123,7 +121,7 @@ pub(super) fn features(case: &Case, source: &str, modules: &[&str]) -> Option<Ve
         ("game-view", game_view),
         ("epd-present", epd_present),
         ("controller", controller),
-        ("gray-plan", gray_plan),
+        ("gray-plan", needs_planner(case, modules)),
         ("gray-host-threads", case.name == "gray_parallel_rust"),
         ("board-power", board_power),
         ("fast-display", fast_display),

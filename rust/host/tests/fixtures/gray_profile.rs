@@ -11,6 +11,12 @@ use std::{
     ptr,
 };
 
+unsafe extern "C" {
+    fn nvs_open(space: *const c_char, mode: u32, handle: *mut u32) -> i32;
+    fn nvs_close(handle: u32);
+    fn nvs_commit(handle: u32) -> i32;
+    static mut host_nvs_get_error: i32;
+}
 type Profile = [u8; 38];
 const SAMPLE: Profile = [
     3, 1, 0, 1, 2, 7, 3, 0, 1, 6, 4, 2, 0, 5, 7, 4, 3, 0, 3, 1, 2, 1, 0x27, 0x86, 3, 2, 254, 2,

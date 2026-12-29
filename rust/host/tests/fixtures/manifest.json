@@ -85,7 +85,7 @@
   },
   {
     "name": "display_preset",
-    "fixture": "display_preset.c",
+    "fixture": "display_preset.rs",
     "modules": [
       "gray_profile_store.c",
       "display_preset.c"
@@ -129,7 +129,7 @@
   },
   {
     "name": "display_preset_2",
-    "fixture": "display_preset_2.c",
+    "fixture": "display_preset_2.rs",
     "modules": [
       "gray_profile_store.c",
       "display_preset.c"
