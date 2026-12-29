@@ -14,7 +14,7 @@ pub struct Storage {
     load_state_error: i32,
     has_state_error: i32,
     list_error: i32,
-    close_error: i32,
+    pub(crate) close_error: i32,
     rom_size: usize,
     list_count: usize,
     save_fill: u8,

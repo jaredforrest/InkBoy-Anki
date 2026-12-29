@@ -1,4 +1,5 @@
 //! Save-before-sleep and restart policy for the Waveshare V2.
+use crate::player_log::player_log;
 use core::ffi::{CStr, c_char};
 unsafe extern "C" {
     fn game_session_ensure_saved() -> bool;
@@ -19,9 +20,7 @@ unsafe extern "C" {
     ) -> bool;
     fn menu_notice(title: *const c_char, first: *const c_char, second: *const c_char);
     fn gpio_hold_en(pin: i32) -> i32;
-    fn inkboy_power_log_off();
-    fn inkboy_power_log_restart(transport: u32);
-    fn inkboy_power_log_battery();
+    fn esp_deep_sleep_start();
     fn esp_restart();
 }
 const BOOT: i32 = 0;
@@ -33,7 +32,13 @@ fn notice(title: &CStr, line1: &CStr, line2: &CStr) {
     }
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn inkboy_power_prepare_off() -> bool {
+pub extern "C" fn power_off() {
+    if prepare_off() {
+        // The SDK never returns. The isolated host fake records the call and returns.
+        unsafe { esp_deep_sleep_start() };
+    }
+}
+fn prepare_off() -> bool {
     if !unsafe { game_session_ensure_saved() } {
         return false;
     }
@@ -59,7 +64,7 @@ pub extern "C" fn inkboy_power_prepare_off() -> bool {
     unsafe {
         ws154_power_wait_released(BOOT);
         game_audio_shutdown();
-        inkboy_power_log_off();
+        player_log!(false, c"PLAYER_OFF,saved,1,wake,BOOT");
     }
     true
 }
@@ -90,7 +95,7 @@ pub extern "C" fn power_restart(transport: u32) -> bool {
         game_audio_shutdown();
         screen_close();
         gpio_hold_en(LATCH);
-        inkboy_power_log_restart(transport);
+        player_log!(false, c"PLAYER_RESTART,controller,%d", transport as i32);
         esp_restart();
     }
     true
@@ -100,7 +105,7 @@ pub extern "C" fn power_enable_battery() -> i32 {
     let error = unsafe { ws154_power_latch_on(LATCH) };
     if error == 0 {
         unsafe {
-            inkboy_power_log_battery();
+            player_log!(false, c"PLAYER_BATTERY_LATCH,gpio,17,level,1");
         }
     }
     error

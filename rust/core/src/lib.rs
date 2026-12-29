@@ -2,6 +2,8 @@
 #![deny(clashing_extern_declarations)]
 
 mod target_abi;
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "power")))]
+mod player_log;
 
 #[cfg(all(feature = "app", target_arch = "xtensa"))]
 pub mod anki_ui;
