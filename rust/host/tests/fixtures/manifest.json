@@ -1300,7 +1300,7 @@
   },
   {
     "name": "preset_store",
-    "fixture": "preset_store.c",
+    "fixture": "preset_store.rs",
     "modules": [
       "display_preset.c",
       "gray_profile_store.c",

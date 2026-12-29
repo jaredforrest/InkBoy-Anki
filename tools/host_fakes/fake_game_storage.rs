@@ -5,8 +5,8 @@ mod checkpoints;
 type Entry = [c_char; 256];
 #[repr(C)]
 pub struct Storage {
-    root: [c_char; 256],
-    mount_error: i32,
+    pub(crate) root: [c_char; 256],
+    pub(crate) mount_error: i32,
     read_error: i32,
     load_save_error: i32,
     save_error: i32,
