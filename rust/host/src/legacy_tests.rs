@@ -1,4 +1,4 @@
-//! Host regression scenarios use Rust and C fixtures against the production ABI and fake hardware.
+//! Host regression scenarios use Rust fixtures against the production ABI and fake hardware.
 pub(crate) mod fixture_archive;
 use crate::{root, run};
 use anyhow::{Context, Result, ensure};

@@ -15,7 +15,7 @@ belongs to that process and assumes synchronous callbacks.
 The host runner builds the release version of `inkboy-core` with the selected
 features and links the Rust driver and callbacks into one static library.
 `host_app_stubs.rs` is compiled separately so only its fallback symbols are
-weakened. C drivers, upstream reference implementations and remaining C
+weakened. Upstream reference implementations and native
 dependencies use the sanitizers. The Rust code uses normal release compilation
 with assertions enabled through explicit `assert!` calls.
 

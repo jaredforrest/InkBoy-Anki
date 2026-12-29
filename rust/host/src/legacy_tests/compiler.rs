@@ -31,7 +31,6 @@ fn flags(case: &Case, root: &Path, fixtures: &Path) -> Vec<String> {
         module.join("game_audio/include"),
         module.join("ws154_pins/include"),
         module.join("ws154_power/include"),
-        root.join("components/ble_gamepad/include"),
         root.join("components/esp32-gameboy/include"),
         root.join("components/esp32-gameboy/src/gb_core"),
         root.join("components/esp32-gameboy/src/storage"),
