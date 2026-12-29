@@ -12,8 +12,8 @@ struct Pad {
 static FOUND: Critical<Option<Pad>> = Critical::new(None);
 static READY: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 #[repr(C, align(4))]
-struct Controller([u8; BT_INIT_SIZE]);
-const _: () = assert!(BT_INIT_ALIGN <= 4);
+struct Controller([u8; BT_SIZE]);
+const _: () = assert!(BT_ALIGN <= 4);
 #[repr(C)]
 struct Params {
     active: u32,

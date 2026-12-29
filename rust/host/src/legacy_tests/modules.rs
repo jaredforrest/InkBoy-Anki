@@ -70,6 +70,7 @@ pub(super) fn rust_module(module: &str) -> bool {
             | "epd_present.c"
             | "screen.c"
             | "input.c"
+            | "game_audio_sdk.c"
             | "gray_plan.c"
             | "gray_plan_parallel.c"
             | "gray_doses.c"

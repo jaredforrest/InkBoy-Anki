@@ -158,3 +158,4 @@ pub use lifecycle::{
     game_audio_init, game_audio_output_ready, game_audio_set_enabled, game_audio_set_playing,
     game_audio_shutdown, game_audio_submit,
 };
+mod hardware;

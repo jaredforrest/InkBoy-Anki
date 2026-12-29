@@ -3,10 +3,18 @@
 
 #[cfg(all(
     feature = "app",
-    any(target_arch = "xtensa", feature = "wired-pad", feature = "board-power")
+    any(
+        target_arch = "xtensa",
+        feature = "wired-pad",
+        feature = "board-power",
+        feature = "game-audio"
+    )
 ))]
 mod gpio;
-#[cfg(any(target_arch = "xtensa", all(feature = "app", feature = "wired-pad")))]
+#[cfg(any(
+    target_arch = "xtensa",
+    all(feature = "app", any(feature = "wired-pad", feature = "game-audio"))
+))]
 pub mod i2c;
 #[cfg(all(
     feature = "app",

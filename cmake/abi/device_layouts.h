@@ -177,7 +177,7 @@ CONSTANT(ESP_RST_SW);
 #include "esp_bt.h"
 #include "esp_bt_main.h"
 #include "esp_gap_ble_api.h"
-TYPE(BT_INIT, esp_bt_controller_config_t);
+TYPE(BT, esp_bt_controller_config_t);
 const esp_bt_controller_config_t bt_init __attribute__((section(".inkboy_bt"))) = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
 _Static_assert(sizeof(esp_bluedroid_config_t)==2 && ESP_BT_MODE_BLE==1 && ESP_BT_MODE_CLASSIC_BT==2,"Bluedroid config");
 #define SCAN_FIELD(member) ABI(BLE_##member, offsetof(esp_ble_gap_cb_param_t, scan_rst.member))
