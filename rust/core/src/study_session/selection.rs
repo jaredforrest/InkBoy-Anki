@@ -134,16 +134,14 @@ pub(super) unsafe fn next(
             other => return Err(other),
         }
         let (id, due, priority) = candidate(session, &stmt, &mut state)?;
-        if priority < best_priority
-            || (priority == best_priority && priority != i32::MAX && due < best_due)
-        {
-            if supported(session, id)? {
-                best_priority = priority;
-                best_due = due;
-                best_id = id;
-                unsafe {
-                    config.write(state.config);
-                }
+        let better = priority < best_priority
+            || (priority == best_priority && priority != i32::MAX && due < best_due);
+        if better && supported(session, id)? {
+            best_priority = priority;
+            best_due = due;
+            best_id = id;
+            unsafe {
+                config.write(state.config);
             }
         }
     }

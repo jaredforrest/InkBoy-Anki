@@ -12,7 +12,13 @@ fn estimate(card: &Card, config: &Config) -> Memory {
         2.5
     };
     let denominator = unsafe { expf(w[8]) * powf(stability, -w[9]) * expm1f(0.1 * w[10]) };
-    let difficulty = (11. - (ease - 1.) / denominator).max(1.).min(10.);
+    let estimate = 11. - (ease - 1.) / denominator;
+    // Preserve the lower bound for indeterminate estimates (e.g. zero weights).
+    let difficulty = if estimate.is_nan() {
+        1.
+    } else {
+        estimate.clamp(1., 10.)
+    };
     Memory {
         stability,
         difficulty,

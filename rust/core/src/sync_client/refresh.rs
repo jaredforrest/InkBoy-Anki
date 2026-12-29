@@ -18,9 +18,7 @@ unsafe fn unchanged(
     snapshot: *const c_char,
     snapshot_ok: bool,
 ) -> Option<bool> {
-    let Some(meta) = meta(unsafe { &*client }) else {
-        return None;
-    };
+    let meta = meta(unsafe { &*client })?;
     if !truth(meta.get(c"cont")) {
         return None;
     }

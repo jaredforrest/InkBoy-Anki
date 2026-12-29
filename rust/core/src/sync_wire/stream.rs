@@ -1,15 +1,24 @@
 use super::*;
 
+struct ResponseSink {
+    limit: usize,
+    sink: Sink,
+    context: *mut c_void,
+}
+
 unsafe fn receive(
     transport: &Transport,
     read: Read,
     input: &Buffer,
     output: &Buffer,
     decoder: &Decoder,
-    limit: usize,
-    sink: Sink,
-    context: *mut c_void,
+    response: ResponseSink,
 ) -> Option<bool> {
+    let ResponseSink {
+        limit,
+        sink,
+        context,
+    } = response;
     let (mut total, mut remaining) = (0, 1);
     let mut received = false;
     loop {
@@ -54,9 +63,7 @@ unsafe fn request(
     header: *const c_char,
     json: *const c_char,
     length: usize,
-    limit: usize,
-    sink: Sink,
-    context: *mut c_void,
+    response: ResponseSink,
 ) -> Option<bool> {
     let (open, read, close) = (transport.open?, transport.read?, transport.close?);
     let bound = unsafe { ZSTD_compressBound(length) };
@@ -87,11 +94,7 @@ unsafe fn request(
     if status != 200 {
         return None;
     }
-    unsafe {
-        receive(
-            transport, read, &input, &output, &decoder, limit, sink, context,
-        )
-    }
+    unsafe { receive(transport, read, &input, &output, &decoder, response) }
 }
 /// # Safety
 /// Transport and callbacks must be valid for the request. Method/header are C
@@ -115,7 +118,16 @@ pub unsafe extern "C" fn anki_wire_request(
     };
     unsafe {
         request(
-            transport, method, header, json, length, limit, sink, context,
+            transport,
+            method,
+            header,
+            json,
+            length,
+            ResponseSink {
+                limit,
+                sink,
+                context,
+            },
         )
     }
     .unwrap_or(false)
