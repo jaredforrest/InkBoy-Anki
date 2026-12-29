@@ -11,6 +11,8 @@ cargo run --locked -p inkboy-tools -- check-safety --config sdkconfig
 
 `tools/run_tests.sh` also runs `components/esp32-ws154/check-host.sh`. The module's tests need the native toolchain and the host Rust tools, and the Cargo safety command independently audits the application and component command surface.
 
+GCC 16 flags misleading indentation in the pinned WS154 grayscale test. The runner checks the fixture's Git blob ID, then applies `tools/ws154-gcc16.patch` in a temporary copy to make the loop boundary explicit. The assertion, sanitizers and strict warnings stay enabled. The submodule remains untouched. Run `sh tools/check_ws154.sh` to repeat just these checks.
+
 For the standalone reviewer, generate fonts as described in the [Anki guide](../standalone/README.md), set `INKBOY_FONT_DIR`, and run:
 
 ```sh

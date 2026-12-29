@@ -1,0 +1,12 @@
+--- a/tests/test_fast_display_grayscale.py
++++ b/tests/test_fast_display_grayscale.py
+@@ -106,7 +106,8 @@
+  one_target(3);assert(plan.pixel[first].remaining==6 && plan.pixel[first].level==160);
+  memset(bm,0,sizeof(bm));memset(wm,0,sizeof(wm));gray_plan_complete(&plan,bm,wm);
+  assert(plan.pixel[first].remaining==6 && plan.pixel[first].level==160);
+- while(plan.pending)deliver();assert(plan.pixel[first].level==192);
++ while(plan.pending) { deliver(); }
++ assert(plan.pixel[first].level==192);
+  /* Runtime gain affects only retargeted unfinished work; settled pairs keep
+   * their own table dose. Range validation keeps diagonals HOLD and doses <=12. */
+  gray_config_t tuning=TEST_TUNING;
