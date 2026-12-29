@@ -25,9 +25,6 @@ fetch_checked c-api.h https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.
 fetch_checked kokoro.tar.bz2 "$base/tts-models/$model.tar.bz2" 6875844c082121da6e448dcb1e7f22f579042589e48611907a7d4913e88bed62
 tar -xjf sdk.tar.bz2
 tar -xjf kokoro.tar.bz2
-cc=${CC:-cc}
-"$cc" -std=c11 -O2 -Wall -Wextra -I. "$source_dir/kokoro.c" \
-    -L"$PWD/$runtime/lib" -Wl,-rpath,"$PWD/$runtime/lib" \
-    -Wl,--no-as-needed -lstdc++ -lsherpa-onnx-c-api -o inkboy-kokoro
+bash "$source_dir/build-worker.sh"
 echo "Worker: $PWD/inkboy-kokoro"
 echo "Model:  $PWD/$model"

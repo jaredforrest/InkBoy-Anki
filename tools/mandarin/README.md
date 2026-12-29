@@ -11,7 +11,13 @@ and [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/k
 The setup script downloads and verifies the model archive, runtime and matching
 C header. Use a dedicated directory outside the repository. The worker links
 to that location, so rerun setup if you move it. You need curl, sha256sum,
-tar, bzip2, a C compiler, libstdc++, FFmpeg and the usual Rust host build tools.
+tar, bzip2, a linker, libstdc++, FFmpeg and Rust 2024 host build tools.
+
+The worker is Rust and calls the pinned upstream speech runtime. Its generated
+SDK declarations include compile-time layout checks. Maintainers with
+bindgen 0.72.1 and libclang can reproduce them on Linux x86-64 with
+`bash tools/mandarin/bindings.sh "$assets/c-api.h" > sdk.new.rs` and compare
+the result to `tools/mandarin/sdk.rs`. Normal builds use the checked-in copy.
 
 Run these commands in the checkout. Choose an empty staging directory before
 copying the result to the SD card.

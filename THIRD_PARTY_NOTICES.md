@@ -78,3 +78,10 @@ libraries, each under its own license in the ESP-IDF tree.
 - Zstandard 1.5.7: BSD 3-Clause license, pinned source and license fetched by `standalone/fetch_native_dependencies.py` in `standalone/vendor/zstd/`.
 - FSRS-6 model equations: adapted from fsrs-rs, Open Spaced Repetition, BSD 3-Clause license in `standalone/native/FSRS-LICENSE.txt`.
 - Bitmap font assets are generated locally from a user-selected licensed font. Follow its license when redistributing generated assets.
+
+## Optional Mandarin host worker
+
+The Linux x86-64 Rust bindings in `tools/mandarin/sdk.rs` are generated
+from the [sherpa-onnx v2.0.4 C API](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/sherpa-onnx/c-api/c-api.h),
+copyright 2023 Xiaomi Corporation, Apache-2.0. The setup script fetches
+the native inference runtime and model separately.
