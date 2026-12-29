@@ -45,9 +45,6 @@ fn flags(case: &Case, root: &Path, fixtures: &Path) -> Vec<String> {
         "-fsanitize=address,undefined".into(),
         case.optimize.clone(),
     ];
-    if case.name == "gray_parallel_rust" {
-        common.push("-DGRAY_PLAN_PARALLEL_HOST_THREADS".into());
-    }
     common.extend(includes.iter().map(|p| format!("-I{}", p.display())));
     common
 }

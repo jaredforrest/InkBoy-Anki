@@ -1688,7 +1688,7 @@
   },
   {
     "name": "gray_parallel_rust",
-    "fixture": "gray_parallel_rust.c",
+    "fixture": "gray_parallel_rust.rs",
     "modules": [
       "gray_plan.c",
       "gray_plan_parallel.c"
