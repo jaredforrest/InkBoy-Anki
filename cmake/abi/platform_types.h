@@ -48,8 +48,6 @@ FIELD(SQLITE3_MEM_METHODS, sqlite3_mem_methods, pAppData);
 #include "nvs.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
-#include "controller.h"
-#include "input.h"
 #include "game_audio.h"
 
 CONSTANT(EEXIST);
@@ -90,41 +88,6 @@ CONSTANT(SQLITE_ACCESS_READWRITE);
 CONSTANT(ZSTD_d_windowLogMax);
 
 #include "game_audio_sdk.h"
-#include "gray_parallel_bridge.h"
-TYPE(AUDIO_BLOCK_T, audio_block_t);
-FIELD(AUDIO_BLOCK_T, audio_block_t, count);
-FIELD(AUDIO_BLOCK_T, audio_block_t, nonzero_count);
-FIELD(AUDIO_BLOCK_T, audio_block_t, generation);
-FIELD(AUDIO_BLOCK_T, audio_block_t, samples);
-TYPE(TARGET_POLICY_T, target_policy_t);
-FIELD(TARGET_POLICY_T, target_policy_t, config);
-FIELD(TARGET_POLICY_T, target_policy_t, adaptive);
-FIELD(TARGET_POLICY_T, target_policy_t, adaptive_configured);
-FIELD(TARGET_POLICY_T, target_policy_t, weak_enabled);
-FIELD(TARGET_POLICY_T, target_policy_t, origin_targets);
-FIELD(TARGET_POLICY_T, target_policy_t, budget);
-FIELD(TARGET_POLICY_T, target_policy_t, scaled);
-TYPE(PARALLEL_RESULT_T, parallel_result_t);
-FIELD(PARALLEL_RESULT_T, parallel_result_t, pending_delta);
-FIELD(PARALLEL_RESULT_T, parallel_result_t, returns);
-FIELD(PARALLEL_RESULT_T, parallel_result_t, reversals);
-FIELD(PARALLEL_RESULT_T, parallel_result_t, active_count);
-TYPE(PARALLEL_JOB_T, parallel_job_t);
-FIELD(PARALLEL_JOB_T, parallel_job_t, plan);
-FIELD(PARALLEL_JOB_T, parallel_job_t, binary);
-FIELD(PARALLEL_JOB_T, parallel_job_t, game);
-FIELD(PARALLEL_JOB_T, parallel_job_t, follow_black_in);
-FIELD(PARALLEL_JOB_T, parallel_job_t, follow_white_in);
-FIELD(PARALLEL_JOB_T, parallel_job_t, black_out);
-FIELD(PARALLEL_JOB_T, parallel_job_t, white_out);
-FIELD(PARALLEL_JOB_T, parallel_job_t, follow_black_out);
-FIELD(PARALLEL_JOB_T, parallel_job_t, follow_white_out);
-FIELD(PARALLEL_JOB_T, parallel_job_t, black_in);
-FIELD(PARALLEL_JOB_T, parallel_job_t, white_in);
-FIELD(PARALLEL_JOB_T, parallel_job_t, hold_mask);
-FIELD(PARALLEL_JOB_T, parallel_job_t, do_target);
-FIELD(PARALLEL_JOB_T, parallel_job_t, do_masks);
-FIELD(PARALLEL_JOB_T, parallel_job_t, do_complete);
 
 /* Rust owns the SQLite VFS subclass and only reads the cJSON list prefix. */
 TYPE(SQLITE_FILE, sqlite3_file);

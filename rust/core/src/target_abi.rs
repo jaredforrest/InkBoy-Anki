@@ -2,6 +2,8 @@
 #[cfg(target_arch = "xtensa")]
 #[allow(dead_code, non_upper_case_globals)]
 pub(crate) mod sdk {
+    include!("target_abi/review.rs");
+    include!("target_abi/player.rs");
     include!(env!("INKBOY_TARGET_ABI"));
 }
 
@@ -59,7 +61,7 @@ pub(crate) mod posix {
     pub(crate) const DIRENT_NAME_OFFSET: usize = core::mem::offset_of!(libc::dirent, d_name);
 }
 
-// Compare the target C compiler's layout with Rust's actual target layout.
+// Check SDK layouts against the target compiler and owned types against the published ABI.
 macro_rules! layout {
     ($type:ty, $size:ident, $align:ident, $($field:ident => $offset:ident,)*) => {
         #[cfg(target_arch = "xtensa")]

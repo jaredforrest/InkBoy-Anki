@@ -156,13 +156,6 @@ _Static_assert((mode_t)-1 > 0, "File modes must be unsigned");
 _Static_assert((TickType_t)-1 > 0 && (nvs_handle_t)-1 > 0, "Handles and ticks must be unsigned");
 _Static_assert(sizeof(float) == 4 && sizeof(double) == 8, "Unexpected floating-point ABI");
 
-#include "gdem_darkness.h"
-#include "snapshot_vfs.h"
-SIGNATURE(gdem_darkness_load, void (*)(nvs_handle_t));
-SIGNATURE(gdem_darkness, unsigned (*)(void));
-SIGNATURE(gdem_darkness_name, const char *(*)(unsigned));
-SIGNATURE(gdem_darkness_save, bool (*)(unsigned));
-SIGNATURE(snapshot_vfs_register, int (*)(void));
 
 #include "esp_sleep.h"
 #include "freertos/queue.h"

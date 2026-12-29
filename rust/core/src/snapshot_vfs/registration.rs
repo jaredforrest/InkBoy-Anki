@@ -120,3 +120,4 @@ pub unsafe extern "C" fn sqlite3_os_init() -> c_int {
 pub extern "C" fn sqlite3_os_end() -> c_int {
     0
 }
+const _: unsafe extern "C" fn() -> c_int = snapshot_vfs_register;

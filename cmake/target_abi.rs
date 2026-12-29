@@ -55,11 +55,10 @@ impl Probe {
     }
     fn application(&mut self) {
         self.includes(
-            "driver/gpio esp_pm esp_heap_caps esp_err ws154_power collection deck_config
-display_config display_preset epd_present ssd1681_fast font_atlas latest_frame fsrs
+            "driver/gpio esp_pm esp_heap_caps esp_err ws154_power cJSON sqlite3 esp_http_client
+display_mode gray_recovery epd_present ssd1681_fast gb_emulator
 game_catalog ../components/esp32-ws154/components/epd_fast/gray_doses gray_plan gray_profile
-anki_standalone_ui preset_store protobuf anki_review_controls scheduler study_session sync_client
-sync_wire esp_transport game_view drive_counters zstd",
+game_view drive_counters zstd",
         );
         self.includes(
             "abi/device_layouts abi/application_layouts abi/platform_types abi/signatures",
@@ -67,10 +66,10 @@ sync_wire esp_transport game_view drive_counters zstd",
     }
     fn device(&mut self) {
         self.includes(
-            "freertos/FreeRTOS freertos/task ws154_pins driver/i2c_master wired_pad sys/time",
+            "freertos/FreeRTOS freertos/task ws154_pins driver/i2c_master sys/time",
         );
         self.constants(
-            "CONFIG_FREERTOS_HZ WS154_BTN_PWR WIRED_PAD_SDA WIRED_PAD_SCL WIRED_PAD_INT
+            "CONFIG_FREERTOS_HZ WS154_BTN_PWR
 I2C_NUM_1 WS154_I2C_SDA WS154_I2C_SCL WS154_CODEC_RAIL WS154_AMP_ENABLE I2C_CLK_SRC_DEFAULT
 I2C_ADDR_BIT_LEN_7",
         );

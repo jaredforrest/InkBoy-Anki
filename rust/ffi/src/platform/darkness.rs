@@ -65,3 +65,8 @@ extern "C" fn gdem_darkness_save(level: u32) -> bool {
     apply(level);
     true
 }
+
+const _: extern "C" fn(u32) = gdem_darkness_load;
+const _: extern "C" fn() -> u32 = gdem_darkness;
+const _: extern "C" fn(u32) -> *const c_char = gdem_darkness_name;
+const _: extern "C" fn(u32) -> bool = gdem_darkness_save;

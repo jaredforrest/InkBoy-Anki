@@ -22,7 +22,7 @@ if(NOT INKBOY_GDEM0189T61_FIRST_LIGHT)
     set_property(TARGET ${inkboy_epd_component} PROPERTY SOURCES "${inkboy_epd_sources}")
     # IDF registers a static component. Retain its public ABI header as its
     # source while the Rust archive supplies the entire implementation.
-    target_sources(${inkboy_epd_component} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/main/gray_parallel_bridge.h")
+    target_sources(${inkboy_epd_component} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/rust/core/src/gray_parallel.rs")
     set_property(TARGET ${inkboy_epd_component} PROPERTY LINKER_LANGUAGE C)
     include("${CMAKE_CURRENT_LIST_DIR}/cmake/inkboy_rust.cmake")
     inkboy_link_rust(${inkboy_epd_component})
