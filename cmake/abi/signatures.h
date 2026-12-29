@@ -174,7 +174,6 @@ _Static_assert(tskNO_AFFINITY == 0x7fffffff && eIncrement == 2 &&
 
 #if CONFIG_BT_BLE_ENABLED
 #include "esp_hidh.h"
-#include "../../components/ble_gamepad/vendor/esp_hid_gap.h"
 CONSTANT(ESP_HIDH_OPEN_EVENT);
 CONSTANT(ESP_HIDH_INPUT_EVENT);
 CONSTANT(ESP_HIDH_CLOSE_EVENT);
@@ -183,7 +182,8 @@ CONSTANT(ESP_BLE_SM_IOCAP_MODE);
 CONSTANT(ESP_LE_AUTH_BOND);
 CONSTANT(ESP_IO_CAP_NONE);
 CONSTANT(ESP_HID_TRANSPORT_BLE);
-CONSTANT(HIDH_BLE_MODE);
+CONSTANT(ESP_GAP_BLE_NC_REQ_EVT);
+CONSTANT(ESP_GAP_BLE_SEC_REQ_EVT);
 TYPE(HID_CONFIG, esp_hidh_config_t);
 FIELD(HID_CONFIG, esp_hidh_config_t, callback);
 FIELD(HID_CONFIG, esp_hidh_config_t, event_stack_size);

@@ -166,3 +166,6 @@ pub mod gray_recovery;
 
 #[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "game-audio")))]
 pub mod game_audio;
+
+#[cfg(any(test, all(target_arch = "xtensa", feature = "app")))]
+mod advert;

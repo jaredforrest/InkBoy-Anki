@@ -1,7 +1,7 @@
 //! ESP-IDF Bluedroid adapter. HID and GAP own all callback and scan buffers.
 use super::*;
 use crate::target_abi::sdk::*;
-use core::ffi::{CStr, c_char};
+use core::ffi::c_char;
 type Handle = *mut c_void;
 type Event = extern "C" fn(Handle, *const c_char, usize, *const u8);
 type Gatt = unsafe extern "C" fn(u32, u8, Handle);
@@ -18,9 +18,6 @@ unsafe extern "C" {
     fn esp_hidh_dev_dump(dev: Handle, out: Handle);
     fn esp_hidh_dev_open(addr: *const u8, transport: usize, kind: u8) -> Handle;
     fn esp_hidh_dev_close(dev: Handle) -> i32;
-    fn esp_hid_scan(seconds: u32, count: *mut usize, result: *mut *const u8) -> i32;
-    fn esp_hid_scan_results_free(result: *const u8);
-    fn esp_hid_gap_init(mode: u8) -> i32;
     fn esp_ble_gattc_register_callback(callback: Gatt) -> i32;
     fn esp_hidh_gattc_event_handler(event: u32, interface: u8, data: Handle);
     fn esp_ble_gap_set_security_param(kind: usize, data: *mut u8, size: u8) -> i32;
@@ -75,52 +72,10 @@ extern "C" fn event(_: Handle, _: *const c_char, id: usize, data: *const u8) {
         _ => {}
     }
 }
-fn connect(mut item: *const u8) -> Handle {
-    while !item.is_null() && !inkboy_ble_stopping() {
-        let name = unsafe { item.add(HID_SCAN_name).cast::<*const c_char>().read() };
-        let transport = unsafe { item.add(HID_SCAN_transport).cast::<usize>().read() };
-        if transport == ESP_HID_TRANSPORT_BLE
-            && !name.is_null()
-            && unsafe { CStr::from_ptr(name) } == c"ESP32 Gamepad"
-        {
-            let rssi = unsafe { item.add(HID_SCAN_rssi).cast::<i8>().read() };
-            log!(3, c"PAD_CONNECT,rssi,%d", rssi as i32);
-            let opened = unsafe {
-                esp_hidh_dev_open(
-                    item.add(HID_SCAN_bda),
-                    transport,
-                    item.add(HID_ADDRESS_TYPE).cast::<u32>().read() as u8,
-                )
-            };
-            if opened.is_null() {
-                log!(2, c"PAD_CONNECT_FAILED; retrying");
-            }
-            return opened;
-        }
-        item = unsafe { item.add(HID_SCAN_next).cast::<*const u8>().read() };
-    }
-    ptr::null_mut()
-}
-#[unsafe(no_mangle)]
-extern "C" fn inkboy_ble_scan_connect() -> Handle {
-    let mut count = 0;
-    let mut results = ptr::null();
-    log!(3, c"PAD_SCAN: looking for ESP32 Gamepad");
-    let err = unsafe { esp_hid_scan(3, &mut count, &mut results) };
-    let dev = if err == 0 {
-        connect(results)
-    } else {
-        let name = unsafe { esp_err_to_name(err) };
-        log!(2, c"PAD_SCAN_FAILED,%s", name);
-        ptr::null_mut()
-    };
-    unsafe { esp_hid_scan_results_free(results) }
-    dev
-}
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_ble_init_stack() -> i32 {
     unsafe {
-        let mut err = esp_hid_gap_init(HIDH_BLE_MODE as u8);
+        let mut err = gap::init();
         if err != 0 {
             return err;
         }
@@ -177,3 +132,4 @@ extern "C" fn inkboy_ble_delay(ms: u32) {
 extern "C" fn inkboy_ble_log_buttons(buttons: u8) {
     log!(3, c"PAD_BUTTONS,%02x", buttons as u32);
 }
+mod gap;

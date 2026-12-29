@@ -174,11 +174,27 @@ CONSTANT(ESP_PM_CPU_FREQ_MAX);
 CONSTANT(ESP_RST_SW);
 #endif
 #if CONFIG_BT_BLE_ENABLED
-#include "../../components/ble_gamepad/vendor/esp_hid_gap.h"
-FIELD(HID_SCAN, esp_hid_scan_result_t, next);
-FIELD(HID_SCAN, esp_hid_scan_result_t, name);
-FIELD(HID_SCAN, esp_hid_scan_result_t, bda);
-FIELD(HID_SCAN, esp_hid_scan_result_t, rssi);
-FIELD(HID_SCAN, esp_hid_scan_result_t, transport);
-ABI(HID_ADDRESS_TYPE, offsetof(esp_hid_scan_result_t, ble.addr_type));
+#include "esp_bt.h"
+#include "esp_bt_main.h"
+#include "esp_gap_ble_api.h"
+TYPE(BT_INIT, esp_bt_controller_config_t);
+const esp_bt_controller_config_t bt_init __attribute__((section(".inkboy_bt"))) = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
+_Static_assert(sizeof(esp_bluedroid_config_t)==2 && ESP_BT_MODE_BLE==1 && ESP_BT_MODE_CLASSIC_BT==2,"Bluedroid config");
+#define SCAN_FIELD(member) ABI(BLE_##member, offsetof(esp_ble_gap_cb_param_t, scan_rst.member))
+SCAN_FIELD(search_evt);
+SCAN_FIELD(bda);
+SCAN_FIELD(ble_addr_type);
+SCAN_FIELD(rssi);
+SCAN_FIELD(ble_adv);
+SCAN_FIELD(adv_data_len);
+SCAN_FIELD(scan_rsp_len);
+ABI(BLE_REQ,offsetof(esp_ble_gap_cb_param_t,ble_security.ble_req.bd_addr));
+ABI(BLE_CONFIRM,offsetof(esp_ble_gap_cb_param_t,ble_security.key_notif.bd_addr));
+CONSTANT(ESP_GAP_BLE_SCAN_PARAM_SET_COMPLETE_EVT);
+CONSTANT(ESP_GAP_BLE_SCAN_RESULT_EVT);
+_Static_assert(ESP_GAP_SEARCH_INQ_RES_EVT==0 && ESP_GAP_SEARCH_INQ_CMPL_EVT==1, "BLE inquiry events");
+_Static_assert(sizeof(esp_ble_scan_params_t)==20 && offsetof(esp_ble_scan_params_t,scan_interval)==12 &&
+               offsetof(esp_ble_scan_params_t,scan_duplicate)==16, "scan config");
+_Static_assert(BLE_SCAN_TYPE_ACTIVE==1 && BLE_ADDR_TYPE_PUBLIC==0 && BLE_SCAN_FILTER_ALLOW_ALL==0 &&
+               BLE_SCAN_DUPLICATE_ENABLE==1, "scan settings");
 #endif

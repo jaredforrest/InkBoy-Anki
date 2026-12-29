@@ -48,6 +48,18 @@ execute_process(COMMAND "${copy}" -O binary -j .inkboy_wifi "${OUTPUT}.o" "${OUT
 file(READ "${OUTPUT}.wifi" defaults HEX)
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${defaults}")
 string(APPEND content "pub const WIFI_DEFAULTS: [u8; WIFI_INIT_SIZE] = [${bytes}];\n")
+if(content MATCHES "const BT_INIT_SIZE:")
+    execute_process(COMMAND "${dump}" -r -j .inkboy_bt "${OUTPUT}.o"
+        OUTPUT_VARIABLE relocations COMMAND_ERROR_IS_FATAL ANY)
+    if(relocations MATCHES "R_XTENSA_")
+        message(FATAL_ERROR "Review new SDK Bluetooth initializer pointers before linking")
+    endif()
+    execute_process(COMMAND "${copy}" -O binary -j .inkboy_bt "${OUTPUT}.o" "${OUTPUT}.bt"
+        COMMAND_ERROR_IS_FATAL ANY)
+    file(READ "${OUTPUT}.bt" defaults HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${defaults}")
+    string(APPEND content "pub const BT_DEFAULTS: [u8; BT_INIT_SIZE] = [${bytes}];\n")
+endif()
 file(WRITE "${OUTPUT}.tmp" "${content}")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${OUTPUT}.tmp" "${OUTPUT}"
     COMMAND_ERROR_IS_FATAL ANY)
