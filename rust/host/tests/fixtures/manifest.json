@@ -207,7 +207,7 @@
   },
   {
     "name": "game_session_autosave",
-    "fixture": "game_session_autosave.c",
+    "fixture": "game_session_autosave.rs",
     "modules": [
       "fast_display.c",
       "game_view.c",
@@ -239,7 +239,7 @@
   },
   {
     "name": "game_session_checkpoints",
-    "fixture": "game_session_checkpoints.c",
+    "fixture": "game_session_checkpoints.rs",
     "modules": [
       "fast_display.c",
       "game_view.c",
@@ -271,7 +271,7 @@
   },
   {
     "name": "game_session_loading",
-    "fixture": "game_session_loading.c",
+    "fixture": "game_session_loading.rs",
     "modules": [
       "fast_display.c",
       "game_view.c",
@@ -323,7 +323,7 @@
   },
   {
     "name": "game_session_recovery",
-    "fixture": "game_session_recovery.c",
+    "fixture": "game_session_recovery.rs",
     "modules": [
       "fast_display.c",
       "game_view.c",
@@ -355,7 +355,7 @@
   },
   {
     "name": "game_session_slots",
-    "fixture": "game_session_slots.c",
+    "fixture": "game_session_slots.rs",
     "modules": [
       "fast_display.c",
       "game_view.c",
@@ -388,7 +388,7 @@
   },
   {
     "name": "game_session_timing",
-    "fixture": "game_session_timing.c",
+    "fixture": "game_session_timing.rs",
     "modules": [
       "fast_display.c",
       "game_view.c",

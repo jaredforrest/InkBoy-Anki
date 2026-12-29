@@ -5,13 +5,6 @@ use regex::Regex;
 fn dependencies(module: &str) -> &'static [&'static str] {
     match module {
         "fast_display.c" => &["gray_doses.c"],
-        "game_session.c" => &[
-            "orientation.c",
-            "display_preset.c",
-            "gray_profile_store.c",
-            "gray_recovery.c",
-            "save_ui.c",
-        ],
         "screen.c" => &["epd_present.c"],
         "screen_draw.c"
         | "gray_motion.c"
@@ -92,8 +85,7 @@ pub(super) fn rust_module(module: &str) -> bool {
 
 pub(super) fn features(case: &Case, source: &str, modules: &[&str]) -> Option<Vec<&'static str>> {
     let input_mapping = modules.contains(&"input.c");
-    let game_checkpoints =
-        source.contains("#include \"game_session.c\"") || modules.contains(&"game_session.c");
+    let game_session = case.name.starts_with("game_session_");
     let game_storage = case.name == "game_storage";
     let wired_pad = modules.contains(&"wired_pad.c");
     let power = modules.contains(&"power.c");
@@ -117,7 +109,7 @@ pub(super) fn features(case: &Case, source: &str, modules: &[&str]) -> Option<Ve
         ("gray-ui", gray_ui),
         ("game-video", modules.contains(&"game_video.c")),
         ("input-mapping", input_mapping),
-        ("game-checkpoints", game_checkpoints),
+        ("game-session", game_session),
         ("game-storage", game_storage),
         ("wired-pad", wired_pad),
         ("power", power),

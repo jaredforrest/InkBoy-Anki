@@ -6,19 +6,19 @@ unsafe extern "C" {
 
 #[repr(C)]
 pub struct Emulator {
-    pixels: [u8; 5760],
-    live_save: [u8; 8192],
-    live_state: [u8; 16],
-    rom_save_size: usize,
-    save_size: usize,
-    state_size: usize,
-    last_rom_size: usize,
-    init_ok: bool,
-    save_dirty: bool,
-    save_copy_fails: bool,
-    state_copy_fails: bool,
-    state_load_fails: bool,
-    init_calls: u32,
+    pub(crate) pixels: [u8; 5760],
+    pub(crate) live_save: [u8; 8192],
+    pub(crate) live_state: [u8; 16],
+    pub(crate) rom_save_size: usize,
+    pub(crate) save_size: usize,
+    pub(crate) state_size: usize,
+    pub(crate) last_rom_size: usize,
+    pub(crate) init_ok: bool,
+    pub(crate) save_dirty: bool,
+    pub(crate) save_copy_fails: bool,
+    pub(crate) state_copy_fails: bool,
+    pub(crate) state_load_fails: bool,
+    pub(crate) init_calls: u32,
 }
 #[repr(C)]
 #[derive(Default)]

@@ -25,6 +25,8 @@ input-mapping = []
 diagnostics = []
 
 game-checkpoints = []
+game-session = ["game-checkpoints","gray-recovery","game-view","fast-display","screen-draw"]
+physical-test = []
 
 game-storage = []
 

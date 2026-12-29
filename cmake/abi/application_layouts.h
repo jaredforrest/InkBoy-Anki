@@ -185,3 +185,16 @@ TYPE(DRIVE_COUNTERS_T, drive_counters_t);
 FIELD(DRIVE_COUNTERS_T, drive_counters_t, target);
 FIELD(DRIVE_COUNTERS_T, drive_counters_t, count);
 FIELD(DRIVE_COUNTERS_T, drive_counters_t, pending_pixels);
+
+#include "gb_emulator.h"
+TYPE(GB_DIAG, gb_emulator_diagnostics_t);
+FIELD(GB_DIAG, gb_emulator_diagnostics_t, error);
+FIELD(GB_DIAG, gb_emulator_diagnostics_t, error_argument);
+FIELD(GB_DIAG, gb_emulator_diagnostics_t, error_pc);
+FIELD(GB_DIAG, gb_emulator_diagnostics_t, ignored_io_reads);
+FIELD(GB_DIAG, gb_emulator_diagnostics_t, ignored_io_writes);
+FIELD(GB_DIAG, gb_emulator_diagnostics_t, first_ignored_io_address);
+FIELD(GB_DIAG, gb_emulator_diagnostics_t, first_ignored_io_pc);
+CONSTANT(GB_AUDIO_FRAME_SAMPLES_MAX);
+CONSTANT(GAME_CATALOG_MAX);
+CONSTANT(GB_PACKED_BYTES);

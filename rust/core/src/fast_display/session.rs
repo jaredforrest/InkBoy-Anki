@@ -19,13 +19,8 @@ pub extern "C" fn fast_display_wait_slot(d: Handle, deadline: i64) {
         } else {
             current
         };
-        let earliest = current.max(ready);
-        let wake = if s.selected == Mode::Gray
-            && s.settings.scan_policy == 0
-            && !s.immediate
-            && (current >= deadline || (s.pending(d) != 0 && earliest + s.scan_cost <= deadline))
-        {
-            earliest
+        let wake = if s.selected == Mode::Gray && s.settings.scan_policy == 0 && !s.immediate {
+            wake_time(current, ready, deadline, s.pending(d) != 0, s.scan_cost)
         } else {
             deadline.max(ready)
         };
@@ -86,4 +81,18 @@ pub unsafe extern "C" fn fast_display_update(d: Handle, frame: *const u8) -> i32
     STATE
         .try_lock()
         .map_or(INVALID_STATE, |mut s| s.update(d, frame))
+}
+
+pub fn wake_time(now: i64, ready: i64, deadline: i64, pending: bool, cost: i64) -> i64 {
+    let earliest = now.max(ready);
+    if now >= deadline || (pending && earliest + cost <= deadline) {
+        earliest
+    } else {
+        deadline.max(earliest)
+    }
+}
+
+#[cfg(any(target_arch = "xtensa", feature = "game-session"))]
+pub(crate) fn analog_off(display: Handle) -> i32 {
+    unsafe { ssd1681_analog_power(display, false, &mut Timing::default()) }
 }

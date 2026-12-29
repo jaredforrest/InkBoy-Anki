@@ -99,6 +99,9 @@ pub mod input_mapping;
 ))]
 pub mod game_checkpoints;
 
+#[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "game-session")))]
+pub mod game_session;
+
 #[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "wired-pad")))]
 pub mod wired_pad;
 

@@ -1,0 +1,163 @@
+//! The application task changes cartridge metadata only after draining the
+//! writer and pausing the emulator. The writer owns its buffer until drained.
+use crate::{display_config::*, exclusive::Critical, frame::*, game_selection::GameEntry};
+use core::{
+    ffi::{c_char, c_void},
+    ptr,
+    sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering::SeqCst},
+};
+type Handle = *mut c_void;
+const PSRAM: u32 = (1 << 10) | (1 << 2);
+const IMAGE_PERIOD: i64 = 33334;
+const INTERNAL: u32 = 1 << 11;
+static PAUSED: AtomicBool = AtomicBool::new(true);
+static PUBLISH: AtomicBool = AtomicBool::new(false);
+static EMULATED: AtomicU32 = AtomicU32::new(0);
+static DEADLINE: Critical<i64> = Critical::new(0);
+static mut COMPLETED: LatestFrame = unsafe { core::mem::zeroed() };
+static mut CURRENT: GameEntry = unsafe { core::mem::zeroed() };
+static mut ROM: *mut u8 = ptr::null_mut();
+static mut SIZE: usize = 0;
+static mut CRC: u32 = 0;
+static mut READY: bool = false;
+static mut DIRTY: bool = false;
+// Keep the 16 KiB menu catalog outside scarce internal RAM.
+#[cfg_attr(target_arch = "xtensa", unsafe(link_section = ".ext_ram.bss"))]
+static mut GAMES: [GameEntry; 64] = unsafe { core::mem::zeroed() };
+static CORE: Mutex = Mutex::empty();
+static TASK_LOCK: Mutex = Mutex::empty();
+static mut TASK: Handle = ptr::null_mut();
+macro_rules! log {
+    ($severity:expr, $format:expr $(, $arg:expr)* $(,)?) => {{
+        #[allow(unused_unsafe)]
+        unsafe {
+            #[cfg(target_arch = "xtensa")]
+            {
+                unsafe extern "C" {
+                    fn esp_log_write(level: i32, tag: *const c_char, format: *const c_char, ...);
+                }
+                let level = match $severity { b'E' => 1, b'W' => 2, _ => 3 };
+                esp_log_write(level, c"player".as_ptr(), $format.as_ptr() $(, $arg)*);
+            }
+            #[cfg(not(target_arch = "xtensa"))]
+            {
+                unsafe extern "C" {
+                    fn host_log(level: c_char, tag: *const c_char, format: *const c_char, ...);
+                }
+                host_log($severity as c_char, c"player".as_ptr(), $format.as_ptr() $(, $arg)*);
+            }
+        }
+    }};
+}
+
+mod ffi;
+use ffi::*;
+mod tasks;
+use tasks::*;
+#[cfg(feature = "physical-test")]
+mod benchmark;
+mod checkpoints;
+mod display;
+mod emulator;
+#[cfg(not(target_arch = "xtensa"))]
+pub mod fixtures;
+mod saves;
+mod selection;
+mod video;
+pub use checkpoints::{game_session_slot_exists, inkboy_game_mark_dirty, inkboy_game_state_dirty};
+pub use display::game_session_play;
+pub use selection::{
+    game_session_resume_after_anki, game_session_select, game_session_suspend_for_anki,
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn game_session_ready() -> bool {
+    unsafe { READY }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn game_session_name() -> *const c_char {
+    (&raw const CURRENT).cast()
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn game_session_set_video(video: *const GameVideo) -> i32 {
+    let error = unsafe { game_video_save((&raw const CURRENT).cast(), video) };
+    if error == 0 {
+        unsafe { display_config_set_game_video(video) }
+    }
+    error
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn game_session_wake() {
+    if TASK_LOCK.ready() {
+        TASK_LOCK.with(|| unsafe {
+            if !TASK.is_null() {
+                notify(TASK)
+            }
+        })
+    }
+}
+
+fn pause(value: bool) {
+    PAUSED.store(value, SeqCst);
+    game_session_wake();
+}
+fn pause_core() {
+    DEADLINE.with(|d| *d = 0);
+    pause(true);
+    unsafe { game_audio_set_playing(false) };
+    CORE.with(|| PUBLISH.store(false, SeqCst));
+}
+
+fn start_completed_frames() {
+    CORE.with(|| unsafe {
+        latest_frame_seed(&raw mut COMPLETED, gb_emulator_pixels());
+        PUBLISH.store(true, SeqCst);
+    });
+}
+
+fn snapshot() {
+    unsafe {
+        let packed = screen_packed_image();
+        let copy = |frame| {
+            if orientation_rotated() {
+                orientation_rotate_packed(packed, frame)
+            } else {
+                ptr::copy_nonoverlapping(frame, packed, PACKED_BYTES)
+            }
+        };
+        if PUBLISH.load(SeqCst) && !PAUSED.load(SeqCst) {
+            copy(latest_frame_acquire(&raw mut COMPLETED));
+        } else {
+            CORE.with(|| copy(gb_emulator_pixels()));
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn game_session_start() -> bool {
+    if TASK_LOCK.init()
+        && CORE.init()
+        && saves::start()
+        && unsafe {
+            xTaskCreatePinnedToCore(
+                emulator::run,
+                c"gb_player".as_ptr(),
+                8192,
+                ptr::null_mut(),
+                4,
+                &raw mut TASK,
+                1,
+            )
+        } == 1
+    {
+        return true;
+    }
+    log!(
+        b'E',
+        c"PLAYER_START_FAILED,internal_free,%u,internal_largest,%u",
+        heap_caps_get_free_size(INTERNAL),
+        heap_caps_get_largest_free_block(INTERNAL)
+    );
+    false
+}

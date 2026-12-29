@@ -13,7 +13,7 @@ inkboy-core = { path = "../core" }
 
 [features]
 panel-probe = []
-physical-test = []
+physical-test = ["inkboy-core/physical-test"]
 standalone-probe = ["inkboy-core/standalone-probe"]
 diagnostics = ["inkboy-core/diagnostics"]
 default = ["snapshot"]

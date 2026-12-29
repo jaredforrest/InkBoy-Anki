@@ -189,3 +189,6 @@ pub use fixtures::{
     inkboy_test_display_weak_buffers,
 };
 mod scan;
+#[cfg(any(target_arch = "xtensa", feature = "game-session"))]
+pub(crate) use session::analog_off;
+pub use session::wake_time;
