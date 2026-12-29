@@ -121,8 +121,9 @@ fn scan() -> Result<Option<Pad>, i32> {
         active: 1,
         address: 0,
         policy: 0,
-        interval: 0x50,
-        window: 0x30,
+        // GAP uses 625 microsecond units. Scan 30 ms out of every 50 ms.
+        interval: 50_000 / 625,
+        window: 30_000 / 625,
         duplicate: 1,
     };
     let h = READY.load(SeqCst);
