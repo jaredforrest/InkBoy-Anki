@@ -43,3 +43,8 @@ pub extern "C" fn ssd1681_enable_continuous_play(_: *mut c_void) -> i32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn usb_sd_request() {}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn inkboy_host_stop_sampling() -> bool {
+    false
+}
