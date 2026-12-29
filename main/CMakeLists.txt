@@ -14,7 +14,7 @@ if(INKBOY_GDEM_PROBE)
 endif()
 
 idf_component_register(SRCS ${inkboy_entry} "controller.c" "game_session.c"
-    "input.c" "usb_sd.c"
+    "input.c"
     INCLUDE_DIRS "." PRIV_REQUIRES esp_driver_usb_serial_jtag esp_pm espressif__esp_tinyusb REQUIRES anki_standalone espressif__cjson game_audio ble_gamepad nvs_flash fatfs esp32-gameboy epd_fast ssd1681_fast ws154_pins ws154_power esp_timer esp_driver_gpio esp_driver_i2c esp_hw_support esp_wifi esp_netif esp_event esp_http_client)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/inkboy_rust.cmake")

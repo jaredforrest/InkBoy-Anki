@@ -156,3 +156,38 @@ FIELD(GB_VIDEO, gb_video_t, previous);
 FIELD(GB_VIDEO, gb_video_t, valid);
 #include "fast_display.h"
 _Static_assert(FAST_DISPLAY_IMAGE_PERIOD_US == 33334, "grayscale cadence");
+#ifdef CONFIG_TINYUSB_MSC_ENABLED
+#include "ws154_pins.h"
+#include "esp_system.h"
+#include "sdmmc_cmd.h"
+#include "tinyusb.h"
+#include "tinyusb_default_config.h"
+#include "tinyusb_msc.h"
+TYPE(USB, tinyusb_config_t);
+TYPE(MSC, tinyusb_msc_storage_config_t);
+TYPE(SD_CARD, sdmmc_card_t);
+FIELD(USB, tinyusb_config_t, port);
+FIELD(USB, tinyusb_config_t, event_cb);
+ABI(USB_VBUS, offsetof(tinyusb_config_t, phy.vbus_monitor_io));
+ABI(USB_STACK, offsetof(tinyusb_config_t, task.size));
+ABI(USB_PRIO, offsetof(tinyusb_config_t, task.priority));
+ABI(USB_CORE, offsetof(tinyusb_config_t, task.xCoreID));
+FIELD(MSC, tinyusb_msc_storage_config_t, mount_point);
+ABI(MSC_CARD, offsetof(tinyusb_msc_storage_config_t, medium.card));
+ABI(MSC_BASE, offsetof(tinyusb_msc_storage_config_t, fat_fs.base_path));
+ABI(MSC_PRESERVE, offsetof(tinyusb_msc_storage_config_t, fat_fs.do_not_format));
+FIELD(USB_EVENT, tinyusb_event_t, id);
+FIELD(MSC_EVENT, tinyusb_msc_event_t, id);
+FIELD(MSC_EVENT, tinyusb_msc_event_t, mount_point);
+CONSTANT(TINYUSB_PORT_FULL_SPEED_0);
+CONSTANT(TINYUSB_DEFAULT_TASK_PRIO);
+CONSTANT(TINYUSB_DEFAULT_TASK_AFFINITY);
+CONSTANT(TINYUSB_EVENT_ATTACHED);
+CONSTANT(TINYUSB_EVENT_DETACHED);
+CONSTANT(TINYUSB_MSC_STORAGE_MOUNT_USB);
+CONSTANT(TINYUSB_MSC_EVENT_MOUNT_COMPLETE);
+CONSTANT(TINYUSB_MSC_EVENT_FORMAT_REQUIRED);
+CONSTANT(ESP_PM_CPU_FREQ_MAX);
+CONSTANT(WS154_BATTERY_LATCH);
+CONSTANT(ESP_RST_SW);
+#endif

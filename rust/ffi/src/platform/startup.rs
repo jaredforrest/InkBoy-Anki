@@ -1,13 +1,7 @@
 use super::sdk::*;
 use core::ffi::c_char;
-#[repr(C)]
-struct Input {
-    mask: u64,
-    mode: u32,
-    pull: u32,
-    down: u32,
-    interrupt: u32,
-}
+mod board;
+use board::{Input, prepare_board};
 unsafe extern "C" {
     fn esp_reset_reason() -> usize;
     fn usb_sd_take_boot_request() -> bool;
@@ -54,28 +48,10 @@ unsafe extern "C" {
     #[cfg(not(feature = "physical-test"))]
     fn inkboy_player_loop();
 }
+mod usb;
 fn initialize() -> Option<u32> {
-    let pin = WS154_BTN_BOOT as i32;
-    let boot = Input {
-        mask: 1 << pin,
-        mode: GPIO_MODE_INPUT as u32,
-        pull: GPIO_PULLUP_ENABLE as u32,
-        down: 0,
-        interrupt: 0,
-    };
     unsafe {
-        let error = power_enable_battery();
-        gpio_deep_sleep_hold_dis();
-        gpio_hold_dis(WS154_EPD_PWR as i32);
-        rtc_gpio_deinit(pin);
-        if error != 0 || gpio_config(&boot) != 0 {
-            return None;
-        }
-        // Consume wake presses before enabling menu input. Never erase NVS on failure.
-        while gpio_get_level(pin) == 0 {
-            vTaskDelay((CONFIG_FREERTOS_HZ / 50) as u32);
-        }
-        if input_start_hardware_watch() != 0 || nvs_flash_init() != 0 {
+        if prepare_board() != 0 || input_start_hardware_watch() != 0 || nvs_flash_init() != 0 {
             return None;
         }
         let mut settings = 0;

@@ -152,3 +152,29 @@ unsafe extern "C" fn inkboy_storage_file_info(path: *const c_char, size: *mut us
     unsafe { size.write(bytes as usize) };
     OK
 }
+
+// USB owns the raw card throughout a dedicated boot. Never mount the app VFS here.
+#[unsafe(no_mangle)]
+extern "C" fn inkboy_sd_init_raw(card: *mut c_void) -> i32 {
+    unsafe extern "C" {
+        fn sdmmc_host_init() -> i32;
+        fn sdmmc_host_init_slot(slot: i32, config: *const Slot) -> i32;
+        fn sdmmc_card_init(host: *const Host, card: *mut c_void) -> i32;
+        fn sdmmc_host_deinit() -> i32;
+    }
+    let host = host::defaults();
+    unsafe {
+        let mut err = sdmmc_host_init();
+        if err != OK {
+            return err;
+        }
+        err = sdmmc_host_init_slot(SDMMC_HOST_SLOT_1 as i32, &SLOT);
+        if err == OK {
+            err = sdmmc_card_init(&host, card);
+        }
+        if err != OK {
+            sdmmc_host_deinit();
+        }
+        err
+    }
+}
