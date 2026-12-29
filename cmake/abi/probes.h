@@ -14,3 +14,15 @@
 #define VALUE_IS(name, expected) _Static_assert((name) == (expected), #name " value")
 #define INIT_SECTION(name, type, init) \
     const type name##_defaults __attribute__((section(".inkboy_" #name))) = init()
+#define SIGNATURE(function, type) \
+    _Static_assert(__builtin_types_compatible_p(__typeof__(&(function)), type), "Native signature changed: " #function)
+#define BUILTIN(function, result, arg) \
+    static result (*const check_##function)(arg) __attribute__((unused)) = function
+#define SIGNED_TYPE(type) _Static_assert((type)-1 < 0, #type " must be signed")
+#define UNSIGNED_TYPE(type) _Static_assert((type)-1 > 0, #type " must be unsigned")
+#define NAMED_OFFSET(name, type, member) ABI(name, offsetof(type, member))
+#define FIELD_WIDTH(name, type, member) ABI(name, sizeof(((type *)0)->member))
+#define SDK_DEFAULT(name, type, value) \
+    const type name##_defaults __attribute__((section(".inkboy_" #name))) = value
+#define SDK_FIELDS(name, type, ...) \
+    const type name##_defaults __attribute__((section(".inkboy_" #name))) = { __VA_ARGS__ }

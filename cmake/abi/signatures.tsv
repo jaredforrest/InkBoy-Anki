@@ -1,0 +1,124 @@
+open	int	const char *, int, ...
+close	int	int
+read	ssize_t	int, void *, size_t
+lseek	off_t	int, off_t, int
+ftruncate	int	int, off_t
+fsync	int	int
+access	int	const char *, int
+mkdir	int	const char *, mode_t
+unlink	int	const char *
+rename	int	const char *, const char *
+remove	int	const char *
+fopen	FILE *	const char *, const char *
+fdopen	FILE *	int, const char *
+fclose	int	FILE *
+fread	size_t	void *, size_t, size_t, FILE *
+fwrite	size_t	const void *, size_t, size_t, FILE *
+fseek	int	FILE *, long, int
+ftell	long	FILE *
+fflush	int	FILE *
+ferror	int	FILE *
+feof	int	FILE *
+fileno	int	FILE *
+fgets	char *	char *, int, FILE *
+fprintf	int	FILE *, const char *, ...
+fscanf	int	FILE *, const char *, ...
+opendir	DIR *	const char *
+readdir	struct dirent *	DIR *
+closedir	int	DIR *
+malloc	void *	size_t
+calloc	void *	size_t, size_t
+realloc	void *	void *, size_t
+free	void	void *
+strdup	char *	const char *
+logf	float	float
+expf	float	float
+expm1f	float	float
+powf	float	float, float
+heap_caps_malloc	void *	size_t, uint32_t
+heap_caps_calloc	void *	size_t, size_t, uint32_t
+heap_caps_realloc	void *	void *, size_t, uint32_t
+heap_caps_free	void	void *
+heap_caps_get_free_size	size_t	uint32_t
+heap_caps_get_largest_free_block	size_t	uint32_t
+heap_caps_get_allocated_size	size_t	void *
+esp_timer_get_time	int64_t	void
+esp_pm_configure	esp_err_t	const void *
+esp_pm_get_configuration	esp_err_t	void *
+gpio_config	esp_err_t	const gpio_config_t *
+gpio_set_level	esp_err_t	gpio_num_t, uint32_t
+gpio_get_level	int	gpio_num_t
+gpio_hold_en	esp_err_t	gpio_num_t
+gpio_hold_dis	esp_err_t	gpio_num_t
+gpio_deep_sleep_hold_en	void	void
+rtc_gpio_pullup_en	esp_err_t	gpio_num_t
+rtc_gpio_pulldown_dis	esp_err_t	gpio_num_t
+esp_sleep_enable_ext0_wakeup	esp_err_t	gpio_num_t, int
+esp_wifi_connect	esp_err_t	void
+vTaskDelay	void	TickType_t
+nvs_open	esp_err_t	const char *, nvs_open_mode_t, nvs_handle_t *
+nvs_close	void	nvs_handle_t
+nvs_commit	esp_err_t	nvs_handle_t
+nvs_get_blob	esp_err_t	nvs_handle_t, const char *, void *, size_t *
+nvs_get_str	esp_err_t	nvs_handle_t, const char *, char *, size_t *
+nvs_get_u8	esp_err_t	nvs_handle_t, const char *, uint8_t *
+nvs_set_blob	esp_err_t	nvs_handle_t, const char *, const void *, size_t
+nvs_set_str	esp_err_t	nvs_handle_t, const char *, const char *
+nvs_set_u8	esp_err_t	nvs_handle_t, const char *, uint8_t
+sqlite3_open_v2	int	const char *, sqlite3 **, int, const char *
+sqlite3_close	int	sqlite3 *
+sqlite3_prepare_v2	int	sqlite3 *, const char *, int, sqlite3_stmt **, const char **
+sqlite3_bind_int	int	sqlite3_stmt *, int, int
+sqlite3_bind_int64	int	sqlite3_stmt *, int, sqlite3_int64
+sqlite3_bind_text	int	sqlite3_stmt *, int, const char *, int, void (*)(void *)
+sqlite3_step	int	sqlite3_stmt *
+sqlite3_finalize	int	sqlite3_stmt *
+sqlite3_column_blob	const void *	sqlite3_stmt *, int
+sqlite3_column_bytes	int	sqlite3_stmt *, int
+sqlite3_column_int	int	sqlite3_stmt *, int
+sqlite3_column_int64	sqlite3_int64	sqlite3_stmt *, int
+sqlite3_column_text	const unsigned char *	sqlite3_stmt *, int
+sqlite3_exec	int	sqlite3 *, const char *, int (*)(void *, int, char **, char **), void *, char **
+sqlite3_vfs_register	int	sqlite3_vfs *, int
+sqlite3_config	int	int, ...
+sqlite3_os_init	int	void
+sqlite3_os_end	int	void
+cJSON_CreateObject	cJSON *	void
+cJSON_CreateArray	cJSON *	void
+cJSON_CreateNumber	cJSON *	double
+cJSON_CreateBool	cJSON *	cJSON_bool
+cJSON_CreateString	cJSON *	const char *
+cJSON_CreateNull	cJSON *	void
+cJSON_Delete	void	cJSON *
+cJSON_Parse	cJSON *	const char *
+cJSON_ParseWithLength	cJSON *	const char *, size_t
+cJSON_ParseWithLengthOpts	cJSON *	const char *, size_t, const char **, cJSON_bool
+cJSON_PrintUnformatted	char *	const cJSON *
+cJSON_GetArraySize	int	const cJSON *
+cJSON_GetArrayItem	cJSON *	const cJSON *, int
+cJSON_GetObjectItemCaseSensitive	cJSON *	const cJSON *, const char *
+cJSON_GetStringValue	char *	const cJSON *
+cJSON_GetNumberValue	double	const cJSON *
+cJSON_IsArray	cJSON_bool	const cJSON *
+cJSON_IsBool	cJSON_bool	const cJSON *
+cJSON_IsNull	cJSON_bool	const cJSON *
+cJSON_IsNumber	cJSON_bool	const cJSON *
+cJSON_IsObject	cJSON_bool	const cJSON *
+cJSON_IsString	cJSON_bool	const cJSON *
+cJSON_IsTrue	cJSON_bool	const cJSON *
+cJSON_Duplicate	cJSON *	const cJSON *, cJSON_bool
+cJSON_AddItemToObject	cJSON_bool	cJSON *, const char *, cJSON *
+cJSON_AddItemToArray	cJSON_bool	cJSON *, cJSON *
+cJSON_AddBoolToObject	cJSON *	cJSON *, const char *, cJSON_bool
+cJSON_ReplaceItemViaPointer	cJSON_bool	cJSON *, cJSON *, cJSON *
+cJSON_ReplaceItemInArray	cJSON_bool	cJSON *, int, cJSON *
+cJSON_ReplaceItemInObjectCaseSensitive	cJSON_bool	cJSON *, const char *, cJSON *
+cJSON_DeleteItemFromObjectCaseSensitive	void	cJSON *, const char *
+cJSON_free	void	void *
+ZSTD_compressBound	size_t	size_t
+ZSTD_compress	size_t	void *, size_t, const void *, size_t, int
+ZSTD_isError	unsigned	size_t
+ZSTD_createDCtx	ZSTD_DCtx *	void
+ZSTD_freeDCtx	size_t	ZSTD_DCtx *
+ZSTD_DCtx_setParameter	size_t	ZSTD_DCtx *, ZSTD_dParameter, int
+ZSTD_decompressStream	size_t	ZSTD_DStream *, ZSTD_outBuffer *, ZSTD_inBuffer *

@@ -1,8 +1,16 @@
 //! Emit an SDK inspection unit for the actual Xtensa compiler. The object
 //! supplies layout metadata and vendor defaults only, never firmware code.
 use std::{env, fs, io};
+#[path = "abi/audio.rs"]
+mod audio;
 #[path = "abi/checks.rs"]
 mod checks;
+#[path = "abi/layouts.rs"]
+mod layouts;
+#[path = "abi/native.rs"]
+mod native;
+#[path = "abi/platform.rs"]
+mod platform;
 
 #[derive(Default)]
 struct Probe(String);
@@ -60,14 +68,10 @@ display_mode gray_recovery epd_present ssd1681_fast gb_emulator
 game_catalog ../components/esp32-ws154/components/epd_fast/gray_doses gray_plan gray_profile
 game_view drive_counters zstd",
         );
-        self.includes(
-            "abi/device_layouts abi/application_layouts abi/platform_types abi/signatures",
-        );
+        native::inspect(self);
     }
     fn device(&mut self) {
-        self.includes(
-            "freertos/FreeRTOS freertos/task ws154_pins driver/i2c_master sys/time",
-        );
+        self.includes("freertos/FreeRTOS freertos/task ws154_pins driver/i2c_master sys/time");
         self.constants(
             "CONFIG_FREERTOS_HZ WS154_BTN_PWR
 I2C_NUM_1 WS154_I2C_SDA WS154_I2C_SCL WS154_CODEC_RAIL WS154_AMP_ENABLE I2C_CLK_SRC_DEFAULT
