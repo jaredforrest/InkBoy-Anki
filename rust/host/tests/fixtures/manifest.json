@@ -1225,7 +1225,7 @@
   },
   {
     "name": "player_fps",
-    "fixture": "player_fps.c",
+    "fixture": "player_fps.rs",
     "modules": [
       "screen_draw.c"
     ],

@@ -34,6 +34,8 @@ pub mod menu;
 #[cfg(all(feature = "app", target_arch = "xtensa"))]
 pub mod player;
 #[cfg(feature = "app")]
+pub mod player_fps;
+#[cfg(feature = "app")]
 pub mod preset_json;
 #[cfg(feature = "app")]
 pub mod preset_store;
