@@ -86,6 +86,13 @@ fn local_test_server_is_limited_to_the_disposable_lan() {
         cfg.line(bad);
         assert!(!cfg.valid(false));
     }
+    for url in [
+        b"endpoint=http://192.168.1.7/".as_slice(),
+        b"endpoint=http://192.168.1.23:8080/anki",
+    ] {
+        cfg.line(url);
+        assert!(cfg.valid(false));
+    }
     cfg.line(b"endpoint=http://192.168.1.23:8080");
     assert!(cfg.valid(false));
     assert_eq!(unsafe { CStr::from_ptr(cfg.password.as_ptr()) }, c"b=c");

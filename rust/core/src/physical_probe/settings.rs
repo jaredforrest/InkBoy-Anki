@@ -54,7 +54,8 @@ pub(crate) fn local(endpoint: &[u8]) -> bool {
     let Ok(host) = core::str::from_utf8(rest) else {
         return false;
     };
-    let mut parts = host.split(':');
+    let authority = host.split_once('/').map_or(host, |(prefix, _)| prefix);
+    let mut parts = authority.split(':');
     let octet = parts.next().unwrap_or_default();
     if octet.is_empty()
         || octet.starts_with('0')
