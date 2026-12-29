@@ -19,11 +19,13 @@ For the standalone reviewer, generate fonts as described in the [Anki guide](../
 sh standalone/run_host_tests.sh
 ```
 
-This exercises the renderer, scheduling, persistent review journal and the official Anki sync protocol with disposable collections. The Python interpreter is needed only when using the official Anki server via its Python package.
+This exercises the renderer, scheduling, persistent review journal and the official Anki sync protocol with disposable collections. The official Anki server package, ESP-IDF utilities and the pinned WS154 host checks use Python.
 
 ## Target ABI checks
 
-The host Rust compiler builds `cmake/target_abi.rs` to generate SDK inspection declarations in the build directory. ESP-IDF compiles those declarations with the same compiler options and headers as the Anki component’s pinned Zstandard source. The probe checks the HTTP client signatures and extracts the TLS, request and event fields used by the Rust transport. CMake extracts compile-time values from the resulting object and generates Rust constants in the build directory. The probe object is excluded from the firmware. A normal `idf.py build` performs this step automatically before Cargo builds the target archive.
+A normal `idf.py build` runs the host Rust generator in `cmake/target_abi.rs`. The isolated first-light build uses `main/gdem_layout.rs`. Both generators write C declarations in the build directory. ESP-IDF compiles them with the target compiler and active SDK headers. CMake reads the resulting object without running it or linking it into the firmware.
+
+The production probe uses the same compiler options as the Anki component’s pinned Zstandard source. It checks native signatures, extracts the HTTP and TLS fields used by Rust and records Wi-Fi, Bluetooth and audio defaults. Unexpected pointer relocations fail the build. The Rust compiler checks application-owned layouts against the ESP32-S3 reference values in `rust/core/src/target_abi/player.rs` and `review.rs`.
 
 The checks cover file flags, error numbers, directory entries, scalar and offset types, shared structure sizes, alignments and field offsets, and native function signatures. The Rust compiler also rejects inconsistent extern declarations. This guards against host/target and SDK configuration differences. For example, ESP-IDF's Picolibc uses an `O_CREAT` value of 64, while Newlib uses 512. The Rust download code uses the build's generated value for exclusive file creation.
 
@@ -42,7 +44,7 @@ The script builds, runs host tests and the safety check, and writes `dist/inkboy
 
 ## Dependencies
 
-The emulator core is the `components/esp32-gameboy` git submodule. Clone with `--recursive`. ESP-IDF downloads `espressif/cjson` and `espressif/usb` on first configure; versions are pinned in `dependencies.lock`.
+The emulator and board support libraries are pinned in the `components/esp32-gameboy` and `components/esp32-ws154` Git submodules. Clone with `--recursive`. ESP-IDF downloads `espressif/cjson` and `espressif/usb` on first configure; versions are pinned in `dependencies.lock`.
 
 For repeated flashing and serial logging, select Bluetooth so USB stays available across resets. See [flashing and recovery](flashing.md).
 

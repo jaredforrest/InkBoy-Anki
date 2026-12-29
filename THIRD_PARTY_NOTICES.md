@@ -74,8 +74,10 @@ libraries, each under its own license in the ESP-IDF tree.
 
 ## Standalone Anki dependencies
 
-- SQLite 3.50.4: public domain, pinned amalgamation fetched by `standalone/fetch_native_dependencies.py` in `standalone/vendor/sqlite/`.
-- Zstandard 1.5.7: BSD 3-Clause license, pinned source and license fetched by `standalone/fetch_native_dependencies.py` in `standalone/vendor/zstd/`.
+Run `cargo run --locked -p inkboy-tools -- fetch-dependencies` to download and verify the pinned native sources.
+
+- SQLite 3.50.4: public domain, pinned amalgamation in `standalone/vendor/sqlite/`.
+- Zstandard 1.5.7: BSD 3-Clause license, pinned source and license in `standalone/vendor/zstd/`.
 - FSRS-6 model equations: adapted from fsrs-rs, Open Spaced Repetition, BSD 3-Clause license in `standalone/native/FSRS-LICENSE.txt`.
 - Bitmap font assets are generated locally from a user-selected licensed font. Follow its license when redistributing generated assets.
 
