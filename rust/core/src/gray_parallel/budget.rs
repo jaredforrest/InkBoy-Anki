@@ -77,18 +77,30 @@ fn set_flag(bits: &mut u8, bit: u8, enabled: bool) {
     }
 }
 
+/// Four pixels in a worker-owned row and the matching bit positions in the masks.
+pub(super) struct PixelGroup {
+    pub(super) pixel: *mut u16,
+    pub(super) history: *mut History,
+    pub(super) first_bit: usize,
+    pub(super) active: *mut u8,
+    pub(super) weak: *mut u8,
+}
+
 #[inline]
 pub(super) unsafe fn retarget_group(
     policy: &Policy,
     result: &mut ResultRow,
     history_mode: u32,
-    pixel: *mut u16,
-    history: *mut History,
     mut targets: u8,
-    first_bit: usize,
-    active: *mut u8,
-    weak: *mut u8,
+    group: PixelGroup,
 ) {
+    let PixelGroup {
+        pixel,
+        history,
+        first_bit,
+        active,
+        weak,
+    } = group;
     let (before_active, before_weak) = unsafe { (*active, *weak) };
     let (mut active_bits, mut weak_bits) = (before_active, before_weak);
     let mut delta = 0;

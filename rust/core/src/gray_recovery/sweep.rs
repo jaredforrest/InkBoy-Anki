@@ -36,10 +36,9 @@ impl Groups {
         let (small, edge) = (self.small_tiles, self.edge());
         let shift = usize::from(small);
         let (mut started, mut pending) = (0, 0);
-        for row in 0..self.rows() {
+        for (row, mut tiles) in ready[..self.rows()].iter().copied().enumerate() {
             let mut active = 0;
             let mut queued = self.regions.pending[row];
-            let mut tiles = ready[row];
             while tiles != 0 {
                 let tile = tiles.trailing_zeros() as usize;
                 tiles &= tiles - 1;
@@ -120,10 +119,10 @@ impl Groups {
         }
         let (mut queued, mut eligible) = (0, 0);
         let mut ready = [0; ROWS];
-        for row in 0..rows {
+        for (row, ready_row) in ready[..rows].iter_mut().enumerate() {
             queued |= self.regions.pending[row];
-            ready[row] = self.regions.pending[row] & !neighbors(spread(&blocked, row, rows), all);
-            eligible |= ready[row];
+            *ready_row = self.regions.pending[row] & !neighbors(spread(&blocked, row, rows), all);
+            eligible |= *ready_row;
         }
         self.pending = queued != 0;
         if eligible == 0 {

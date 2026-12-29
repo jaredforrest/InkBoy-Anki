@@ -1,4 +1,8 @@
-use super::{CLASSIC, Job, Policy, ResultRow, View, budget::retarget_group, ptr, slice};
+use super::{
+    CLASSIC, Job, Policy, ResultRow, View,
+    budget::{PixelGroup, retarget_group},
+    ptr, slice,
+};
 use core::ops::Range;
 
 fn classic(view: View) -> View {
@@ -75,16 +79,18 @@ unsafe fn apply_row(policy: &Policy, job: &Job, y: usize, data: Row<'_>, result:
                 policy,
                 result,
                 history_mode,
-                pixels.add(i),
-                if history.is_null() {
-                    ptr::null_mut()
-                } else {
-                    history.add(i)
-                },
                 targets,
-                group % 2 * 4,
-                active.add(byte),
-                weak.add(byte),
+                PixelGroup {
+                    pixel: pixels.add(i),
+                    history: if history.is_null() {
+                        ptr::null_mut()
+                    } else {
+                        history.add(i)
+                    },
+                    first_bit: group % 2 * 4,
+                    active: active.add(byte),
+                    weak: weak.add(byte),
+                },
             );
         }
     }

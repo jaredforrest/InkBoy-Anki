@@ -58,7 +58,7 @@ impl Groups {
         let word_mask = (1u32 << per) - 1;
         let mut changed = 0;
         let mut all = u32::MAX;
-        for row in 0..self.rows() {
+        for (row, activity_row) in activity[..self.rows()].iter_mut().enumerate() {
             let (mut touched, mut pending) = (0, 0);
             for y in row * edge..(row + 1) * edge {
                 for col in 0..10 {
@@ -89,7 +89,7 @@ impl Groups {
                     }
                 }
             }
-            activity[row] = touched;
+            *activity_row = touched;
             self.regions.pending[row] |= pending;
             self.pending |= pending != 0;
         }
