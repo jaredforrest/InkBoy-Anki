@@ -41,8 +41,7 @@ pub(super) fn heading(
     font: &mut Font,
     frame: &mut Frame,
     label: &[u8],
-    page: u32,
-    total: u32,
+    position: &SectionPage,
 ) -> bool {
     let mut heading = Heading {
         bytes: [0; 64],
@@ -51,7 +50,15 @@ pub(super) fn heading(
     let Ok(label) = core::str::from_utf8(label) else {
         return false;
     };
-    if write!(&mut heading, "{} {}/{}", label, page + 1, total).is_err() {
+    if write!(
+        &mut heading,
+        "{} {}/{}",
+        label,
+        position.global + 1,
+        position.total
+    )
+    .is_err()
+    {
         return false;
     }
     header(font, frame, &heading.bytes[..heading.len])
@@ -62,18 +69,16 @@ pub(super) fn render_detail(
     text: &mut [Text; 4],
     fields: &[u8],
     section: &Section,
-    page: u32,
-    global: u32,
-    total: u32,
+    position: SectionPage,
 ) -> bool {
     let mut lines = [Line::default(); MAX_LINES];
     let Some(count) = detail_lines(font, fields, section, text, &mut lines) else {
         return false;
     };
-    if !heading(font, frame, label(section, 0), global, total) {
+    if !heading(font, frame, label(section, 0), &position) {
         return false;
     }
-    if page == 0 {
+    if position.local == 0 {
         let compact = count >= 3;
         if !center(
             font,
@@ -106,7 +111,7 @@ pub(super) fn render_detail(
             }
         }
     } else {
-        let start = 3 + (page - 1) as usize * 5;
+        let start = 3 + (position.local - 1) as usize * 5;
         for (i, row) in lines[start..count.min(start + 5)].iter().enumerate() {
             if !center(font, frame, row.text(&text[2]), 43 + i as i32 * 24, 16, 16) {
                 return false;

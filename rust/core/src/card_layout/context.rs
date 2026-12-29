@@ -42,9 +42,7 @@ pub(super) fn render_context(
     text: &mut [Text; 4],
     fields: &[u8],
     section: &Section,
-    mut page: u32,
-    global: u32,
-    total: u32,
+    position: SectionPage,
 ) -> bool {
     let Some(counts) = context_lines(font, fields, section, text) else {
         return false;
@@ -54,6 +52,7 @@ pub(super) fn render_context(
         return false;
     }
     if separate {
+        let mut page = position.local;
         let mut group = 0;
         while group < 2 && page >= pages[group] {
             page -= pages[group];
@@ -63,7 +62,7 @@ pub(super) fn render_context(
         let rows = CONTEXT_ROWS[group];
         let mut lines = [Line::default(); MAX_LINES];
         let count = wrap(font, &text[group], size, &mut lines);
-        if count == 0 || !heading(font, frame, label(section, group), global, total) {
+        if count == 0 || !heading(font, frame, label(section, group), &position) {
             return false;
         }
         let start = page as usize * rows;
@@ -81,7 +80,7 @@ pub(super) fn render_context(
         }
         true
     } else {
-        heading(font, frame, label(section, 3), global, total)
+        heading(font, frame, label(section, 3), &position)
             && (block(font, frame, &text[0], 39, 24, 2) || block(font, frame, &text[0], 39, 18, 2))
             && block(font, frame, &text[1], 106, 14, 2)
             && block(font, frame, &text[2], 146, 12, 2)

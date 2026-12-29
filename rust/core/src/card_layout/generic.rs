@@ -57,8 +57,7 @@ pub(super) fn generic(
     mut frame: Option<&mut Frame>,
     fields: &[u8],
     side: &Side,
-    answer: bool,
-    page: u32,
+    SidePage { answer, page }: SidePage,
     pages: &mut u32,
     text: &mut Text,
 ) -> bool {

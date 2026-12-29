@@ -101,7 +101,8 @@ unsafe fn cbytes<'a>(raw: *const c_char) -> Option<&'a [u8]> {
 }
 
 mod render;
-use render::render_side;
+pub use render::RenderRequest;
+use render::{Media, SectionPage, SidePage, render_side};
 
 unsafe fn write_audio(audio: *mut u32, audio_source: *mut u32, sound: u32, source: u32) {
     if !audio.is_null() {
@@ -129,19 +130,20 @@ unsafe fn checked_metadata<'a>(
 /// Same pointer contract as inkboy_render_card_with_media. The optional
 /// shade buffer must be distinct from all inputs and outputs.
 pub unsafe fn render_card_shaded(
-    directory: *const c_char,
-    _deck: *const c_char,
-    fields: *const c_char,
-    explicit: *const c_char,
-    answer: bool,
-    page: u32,
+    request: RenderRequest,
     pages: *mut u32,
     audio: *mut u32,
     audio_source: *mut u32,
     frame: *mut Binary,
     shades: Option<&mut [u8; BODY_BYTES]>,
 ) -> bool {
-    let (mut sound, mut source) = (NONE, NONE);
+    let RenderRequest {
+        directory,
+        fields,
+        explicit,
+        answer,
+        page,
+    } = request;
     unsafe { write_audio(audio, audio_source, NONE, NONE) };
     if directory.is_null() || pages.is_null() || frame.is_null() {
         return false;
@@ -162,24 +164,24 @@ pub unsafe fn render_card_shaded(
         mono: unsafe { &mut *frame },
         shades,
     };
-    let mut total = 0;
+    let mut media = Media {
+        pages: 0,
+        sound: NONE,
+        source: NONE,
+    };
     let ok = render_side(
         &mut font,
         frame,
         text,
         fields,
-        raw,
-        index,
-        answer,
-        page,
-        &mut total,
-        &mut sound,
-        &mut source,
+        (raw, index),
+        SidePage { answer, page },
+        &mut media,
     );
     font.close();
     unsafe {
-        pages.write(total);
+        pages.write(media.pages);
     }
-    unsafe { write_audio(audio, audio_source, sound, source) };
+    unsafe { write_audio(audio, audio_source, media.sound, media.source) };
     ok
 }

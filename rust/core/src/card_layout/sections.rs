@@ -6,8 +6,7 @@ fn text_section(
     text: &mut Text,
     fields: &[u8],
     section: &Section,
-    answer: bool,
-    page: u32,
+    request: SidePage,
     pages: &mut u32,
 ) -> bool {
     let count = if matches!(section.kind, Kind::Voice) {
@@ -26,7 +25,7 @@ fn text_section(
         side.order[i] = section.fields[i];
         side.joined[i] = i + 1 < count;
     }
-    generic(font, frame, fields, &side, answer, page, pages, text)
+    generic(font, frame, fields, &side, request, pages, text)
 }
 fn measure(
     font: &mut Font,
@@ -44,8 +43,7 @@ fn measure(
                 &mut text[0],
                 fields,
                 section,
-                answer,
-                NONE,
+                SidePage { answer, page: NONE },
                 &mut pages,
             )
             .then_some(pages)
@@ -83,20 +81,15 @@ fn select_section(
     fields: &[u8],
     mut side: &[u8],
     index: u32,
-    answer: bool,
-    page: u32,
+    SidePage { answer, page }: SidePage,
     pages: &mut u32,
 ) -> Option<(Section, u32)> {
     let (mut total, mut selected) = (0, None);
     let count = field_count(fields);
     while !side.is_empty() {
-        let Some((section, used)) = card_sections::parse(side, count, index) else {
-            return None;
-        };
+        let (section, used) = card_sections::parse(side, count, index)?;
         side = &side[used..];
-        let Some(pages) = measure(font, text, fields, &section, answer) else {
-            return None;
-        };
+        let pages = measure(font, text, fields, &section, answer)?;
         if page >= total && page - total < pages {
             selected = Some((section, page - total));
         }
@@ -111,37 +104,37 @@ pub(super) fn sections(
     frame: &mut Frame,
     text: &mut [Text; 4],
     fields: &[u8],
-    side: &[u8],
-    index: u32,
-    answer: bool,
-    page: u32,
-    pages: &mut u32,
-    sound: &mut u32,
-    source: &mut u32,
+    (side, index): (&[u8], u32),
+    request: SidePage,
+    media: &mut Media,
 ) -> bool {
     let Some((section, local)) =
-        select_section(font, text, fields, side, index, answer, page, pages)
+        select_section(font, text, fields, side, index, request, &mut media.pages)
     else {
         return false;
     };
-    let total = *pages;
+    let position = SectionPage {
+        local,
+        global: request.page,
+        total: media.pages,
+    };
     match section.kind {
         Kind::Compare | Kind::Precision => render_quantity(font, frame, text, fields, &section),
         Kind::Hero => render_hero(font, frame, text, fields, &section),
         Kind::Detail => {
-            *sound = section.fields[4];
-            *source = section.fields[5];
-            render_detail(font, frame, text, fields, &section, local, page, total)
+            media.sound = section.fields[4];
+            media.source = section.fields[5];
+            render_detail(font, frame, text, fields, &section, position)
         }
         Kind::Context => {
-            *sound = section.fields[3];
-            *source = section.fields[4];
-            render_context(font, frame, text, fields, &section, local, page, total)
+            media.sound = section.fields[3];
+            media.source = section.fields[4];
+            render_context(font, frame, text, fields, &section, position)
         }
         Kind::Text | Kind::Voice => {
             if matches!(section.kind, Kind::Voice) {
-                *sound = section.fields[1];
-                *source = section.fields[2];
+                media.sound = section.fields[1];
+                media.source = section.fields[2];
             }
             text_section(
                 font,
@@ -149,8 +142,10 @@ pub(super) fn sections(
                 &mut text[0],
                 fields,
                 &section,
-                answer,
-                local,
+                SidePage {
+                    page: local,
+                    ..request
+                },
                 &mut 0,
             )
         }

@@ -38,12 +38,13 @@ pub unsafe extern "C" fn inkboy_render_card_with_media(
 ) -> bool {
     unsafe {
         render_card_shaded(
-            directory,
-            _deck,
-            fields,
-            explicit,
-            answer,
-            page,
+            RenderRequest {
+                directory,
+                fields,
+                explicit,
+                answer,
+                page,
+            },
             pages,
             audio,
             audio_source,

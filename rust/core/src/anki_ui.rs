@@ -1,6 +1,6 @@
 //! InkBoy's Anki deck picker and offline review UI.
 use crate::{
-    card_layout::render_card_shaded,
+    card_layout::{RenderRequest, render_card_shaded},
     collection::{Card, anki_collection_open},
     deck_config::Statement,
     font::{BODY_BYTES, orient_body},
@@ -113,12 +113,13 @@ fn draw(
         screen_use_card_shades(false, false);
         let mut shades = screen_card_buffer().cast::<[u8; BODY_BYTES]>().as_mut();
         if !render_card_shaded(
-            FONTS.as_ptr(),
-            card.deck_name,
-            card.fields,
-            card.layout.as_ptr(),
-            controls.answer,
-            controls.page,
+            RenderRequest {
+                directory: FONTS.as_ptr(),
+                fields: card.fields,
+                explicit: card.layout.as_ptr(),
+                answer: controls.answer,
+                page: controls.page,
+            },
             &mut controls.pages,
             audio_field,
             audio_source,

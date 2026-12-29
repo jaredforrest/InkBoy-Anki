@@ -1,7 +1,7 @@
 use std::{ffi::CString, os::unix::ffi::OsStrExt};
 
 use inkboy_core::{
-    card_layout::render_card_shaded,
+    card_layout::{RenderRequest, render_card_shaded},
     font::{BODY_BYTES, orient_body},
 };
 use std::process::Command;
@@ -53,12 +53,15 @@ fn four_shade_atlas_matches_binary_layout_and_threshold() {
             body.fill(0xff);
             assert!(unsafe {
                 render_card_shaded(
-                    root.as_ptr(),
-                    c"Test".as_ptr(),
-                    c"Hello\x1fExample".as_ptr(),
-                    c"inkboy:v2:front=hero(0,TEST,TRANSLATE);back=hero(1,ENGLISH,TEST)".as_ptr(),
-                    answer,
-                    0,
+                    RenderRequest {
+                        directory: root.as_ptr(),
+                        fields: c"Hello\x1fExample".as_ptr(),
+                        explicit:
+                            c"inkboy:v2:front=hero(0,TEST,TRANSLATE);back=hero(1,ENGLISH,TEST)"
+                                .as_ptr(),
+                        answer,
+                        page: 0,
+                    },
                     &mut pages,
                     std::ptr::null_mut(),
                     std::ptr::null_mut(),
