@@ -38,7 +38,8 @@ function(inkboy_link_rust component)
             list(APPEND rust_sources ${first_light})
         else()
             set(package inkboy-ffi)
-            set(abi_probe "${repo}/cmake/target_abi.c")
+            set(abi_probe "${repo}/cmake/target_abi.rs")
+            file(GLOB abi_sources CONFIGURE_DEPENDS "${repo}/cmake/abi/*.rs")
             set(features --features "${rust_features}")
             file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${repo}/rust/core/src/*.rs" "${repo}/rust/ffi/src/*.rs")
         endif()
@@ -50,7 +51,7 @@ function(inkboy_link_rust component)
             COMMAND "${CMAKE_COMMAND}" "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
                 "-DPROBE=${abi_probe}" "-DOUTPUT=${target_abi}"
                 "-DIDF_ROOT=${idf_root}" "-DNM=${CMAKE_NM}" -P "${repo}/cmake/read_target_abi.cmake"
-            DEPENDS "${abi_probe}" "${repo}/cmake/read_target_abi.cmake"
+            DEPENDS "${abi_probe}" ${abi_sources} "${repo}/cmake/read_target_abi.cmake"
                 "${CMAKE_BINARY_DIR}/compile_commands.json"
             DEPFILE "${target_abi}.d"
             VERBATIM)

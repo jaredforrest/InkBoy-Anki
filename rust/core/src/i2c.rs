@@ -1,5 +1,5 @@
 //! I²C settings shared by the RTC and wired controller. The target compiler
-//! checks these layouts in cmake/target_abi.c. The host models omit unused fields.
+//! checks these layouts in cmake/abi/checks.rs. The host models omit unused fields.
 #[cfg(target_arch = "xtensa")]
 use crate::target_abi::sdk::{I2C_ADDR_BIT_LEN_7, I2C_CLK_SRC_DEFAULT};
 #[cfg(not(target_arch = "xtensa"))]
