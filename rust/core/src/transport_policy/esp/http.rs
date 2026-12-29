@@ -107,6 +107,12 @@ pub(super) unsafe fn inkboy_http_open_once(
         };
         let client = esp_http_client_init(&config(url.as_ptr().cast(), context));
         (*state).client = client;
+        send(client, header, payload, length)
+    }
+}
+
+unsafe fn send(client: Ptr, header: Text, payload: *const c_void, length: usize) -> c_int {
+    unsafe {
         if client.is_null()
             || esp_http_client_set_header(client, c"anki-sync".as_ptr(), header) != 0
             || esp_http_client_open(client, length as i32) != 0
@@ -172,3 +178,18 @@ pub(super) unsafe fn inkboy_http_log(method: Text, status: c_int, redirect: bool
         );
     }
 }
+
+// The disposable-server transport is absent from production and baseline
+// firmware and never participates in the normal HTTPS redirect path.
+#[cfg(all(
+    feature = "app",
+    feature = "physical-test",
+    not(feature = "physical-baseline")
+))]
+mod local;
+#[cfg(all(
+    feature = "app",
+    feature = "physical-test",
+    not(feature = "physical-baseline")
+))]
+pub(crate) use local::test_transport;

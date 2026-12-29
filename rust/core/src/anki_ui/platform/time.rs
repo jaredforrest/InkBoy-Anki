@@ -69,6 +69,9 @@ extern "C" fn inkboy_anki_minutes_west(seconds: i64) -> i32 {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_anki_sync_clock() -> bool {
+    sync(true)
+}
+pub(crate) fn sync(update_rtc: bool) -> bool {
     let mut cfg = Sntp {
         smooth: false,
         dhcp: false,
@@ -88,7 +91,7 @@ extern "C" fn inkboy_anki_sync_clock() -> bool {
         }
         let ok = esp_netif_sntp_sync_wait((CONFIG_FREERTOS_HZ * 12) as u32) == 0;
         esp_netif_sntp_deinit();
-        if ok {
+        if ok && update_rtc {
             clock_set_utc(time(null_mut()));
         }
         ok

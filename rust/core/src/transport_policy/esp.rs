@@ -86,3 +86,10 @@ impl Context {
         }
     }
 }
+
+#[cfg(all(
+    feature = "app",
+    feature = "physical-test",
+    not(feature = "physical-baseline")
+))]
+pub(crate) use http::test_transport;

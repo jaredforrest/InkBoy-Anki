@@ -1,0 +1,160 @@
+use super::*;
+use crate::{
+    card_layout::{inkboy_render_card, inkboy_render_card_with_media},
+    screen_draw::screen_draw_anki_footer,
+};
+use core::mem::MaybeUninit;
+
+fn paint(
+    card: &Card,
+    answer: bool,
+    index: u32,
+    pages: &mut u32,
+    live: bool,
+    panel: *mut [u8; 5000],
+) -> bool {
+    unsafe {
+        if live {
+            let mut audio = 0;
+            let mut source = 0;
+            inkboy_render_card_with_media(
+                FONTS.as_ptr(),
+                card.deck_name,
+                card.fields,
+                card.layout.as_ptr(),
+                answer,
+                index,
+                pages,
+                &mut audio,
+                &mut source,
+                panel,
+            )
+        } else {
+            inkboy_render_card(
+                FONTS.as_ptr(),
+                card.deck_name,
+                card.fields,
+                answer,
+                index,
+                pages,
+                panel,
+            )
+        }
+    }
+}
+fn page(card: &Card, deck: u32, answer: bool, index: u32, pages: &mut u32, live: bool) -> bool {
+    let panel = unsafe { screen_panel() }.cast();
+    let t = start();
+    let mut ok = paint(card, answer, index, pages, live, panel);
+    let ready = start();
+    if ok {
+        unsafe {
+            screen_draw_anki_footer(panel, answer, 2, index, *pages, false);
+            ok = screen_present(true);
+        }
+    }
+    let render = (ready - t) / 1000;
+    if live {
+        log!(
+            3,
+            c"LIVE_RENDER side=%u success=%d render_ms=%lld display_ms=%lld\n",
+            u32::from(answer),
+            i32::from(ok),
+            render,
+            elapsed(ready)
+        );
+        memory(c"live_render");
+    } else {
+        log!(
+            3,
+            c"CARD_PAGE deck=%u side=%u page=%u ok=%d render_ms=%lld display_ms=%lld\n",
+            deck,
+            u32::from(answer),
+            index,
+            i32::from(ok),
+            render,
+            elapsed(ready)
+        );
+        memory(c"rendered");
+    }
+    ok
+}
+
+pub(super) fn render(card: &Card, deck: u32, live: bool) -> bool {
+    for answer in [false, true] {
+        let mut pages = 1;
+        let mut index = 0;
+        while index < pages {
+            if !page(card, deck, answer, index, &mut pages, live) {
+                return false;
+            }
+            if live {
+                break;
+            }
+            unsafe { vTaskDelay(250) }
+            index += 1;
+        }
+    }
+    true
+}
+
+pub(super) fn review(name: &CStr, index: u32) -> bool {
+    let mut study = MaybeUninit::<Session>::uninit();
+    let mut card: Card = unsafe { core::mem::zeroed() };
+    let mut deck = MaybeUninit::<DeckConfig>::uninit();
+    let t = start();
+    unsafe {
+        let status = anki_study_open(
+            study.as_mut_ptr(),
+            SNAPSHOT.as_ptr(),
+            JOURNAL.as_ptr(),
+            time(ptr::null_mut()),
+            0,
+        );
+        if status != 0 {
+            log!(1, c"STUDY_OPEN_FAILED %d\n", status);
+            return false;
+        }
+        let status = anki_study_next(
+            study.as_mut_ptr(),
+            name.as_ptr(),
+            &mut card,
+            deck.as_mut_ptr(),
+        );
+        log!(
+            3,
+            c"NEXT_CARD %s %d MS %lld\n",
+            name.as_ptr(),
+            status,
+            elapsed(t)
+        );
+        if status != 0 {
+            anki_study_close(study.as_mut_ptr());
+            return false;
+        }
+        memory(c"card_loaded");
+        let rendered = render(&card, index, false);
+        let stamp = inkboy_anki_current_millis();
+        let t = start();
+        let ok = rendered
+            && anki_study_grade(
+                study.as_mut_ptr(),
+                JOURNAL.as_ptr(),
+                &mut card,
+                deck.as_ptr(),
+                stamp,
+                3,
+                1200,
+            );
+        log!(
+            3,
+            c"OFFLINE_GRADE %u %d MS %lld\n",
+            index,
+            i32::from(ok),
+            elapsed(t)
+        );
+        anki_card_clear(&mut card);
+        anki_study_close(study.as_mut_ptr());
+        ok
+    }
+}

@@ -15,6 +15,9 @@ function(inkboy_link_rust component)
             string(APPEND rust_features ",panel-probe")
         elseif(INKBOY_PHYSICAL_TEST)
             string(APPEND rust_features ",physical-test")
+            if(INKBOY_PHYSICAL_BASELINE)
+                string(APPEND rust_features ",physical-baseline")
+            endif()
         endif()
         if(INKBOY_STANDALONE_PROBE)
             set(rust_features "standalone-probe")
@@ -28,10 +31,11 @@ function(inkboy_link_rust component)
         set(target_dir "${CMAKE_BINARY_DIR}/inkboy-rust")
         set(archive "${target_dir}/${rust_target}/release/libinkboy_ffi.a")
         set(target_abi "${CMAKE_BINARY_DIR}/inkboy-target-abi.rs")
+        idf_build_get_property(idf_root IDF_PATH)
         add_custom_command(OUTPUT "${target_abi}"
             COMMAND "${CMAKE_COMMAND}" "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
                 "-DPROBE=${repo}/cmake/target_abi.c" "-DOUTPUT=${target_abi}"
-                "-DNM=${CMAKE_NM}" -P "${repo}/cmake/read_target_abi.cmake"
+                "-DIDF_ROOT=${idf_root}" "-DNM=${CMAKE_NM}" -P "${repo}/cmake/read_target_abi.cmake"
             DEPENDS "${repo}/cmake/target_abi.c" "${repo}/cmake/read_target_abi.cmake"
                 "${CMAKE_BINARY_DIR}/compile_commands.json"
             DEPFILE "${target_abi}.d"

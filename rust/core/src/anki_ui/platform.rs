@@ -9,7 +9,7 @@ use core::{
     ffi::{c_char, c_void},
     mem::MaybeUninit,
 };
-mod time;
+pub(crate) mod time;
 #[repr(C)]
 struct Hooks {
     allocate: unsafe extern "C" fn(usize) -> *mut c_void,
@@ -40,10 +40,7 @@ unsafe extern "C" fn inkboy_anki_prepare_hardware(cfg: *const LocalConfig) {
     unsafe {
         setenv(c"TZ".as_ptr(), (*cfg).timezone.as_ptr(), 1);
         tzset();
-        cJSON_InitHooks(&mut Hooks {
-            allocate,
-            release: free,
-        });
+        install_json_allocator();
         let mut config = display_config_get();
         PRIOR = MaybeUninit::new(config);
         config.mode = DISPLAY_DITHERED as u32;
@@ -57,7 +54,7 @@ extern "C" fn inkboy_anki_restore_hardware() {
         display_config_set((&raw const PRIOR).cast());
     }
 }
-fn session() -> [u8; 33] {
+pub(crate) fn session() -> [u8; 33] {
     let mut words = [0u32; 4];
     unsafe {
         esp_fill_random(words.as_mut_ptr().cast(), size_of_val(&words));
@@ -97,5 +94,14 @@ unsafe extern "C" fn inkboy_anki_refresh(key: *const c_char, uploaded: *mut u32)
             *uploaded,
         );
         ok
+    }
+}
+
+pub(crate) unsafe fn install_json_allocator() {
+    unsafe {
+        cJSON_InitHooks(&mut Hooks {
+            allocate,
+            release: free,
+        });
     }
 }

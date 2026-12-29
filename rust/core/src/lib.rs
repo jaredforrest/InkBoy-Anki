@@ -169,3 +169,9 @@ pub mod game_audio;
 
 #[cfg(any(test, all(target_arch = "xtensa", feature = "app")))]
 mod advert;
+
+#[cfg(any(
+    test,
+    all(feature = "app", feature = "physical-test", target_arch = "xtensa")
+))]
+mod physical_probe;

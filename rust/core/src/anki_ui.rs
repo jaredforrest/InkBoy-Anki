@@ -157,4 +157,4 @@ fn draw(
     }
 }
 #[cfg(target_arch = "xtensa")]
-mod platform;
+pub(crate) mod platform;

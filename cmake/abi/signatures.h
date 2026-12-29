@@ -194,3 +194,7 @@ ABI(HID_REPORT, offsetof(esp_hidh_event_data_t, input.report_id));
 ABI(HID_LENGTH, offsetof(esp_hidh_event_data_t, input.length));
 ABI(HID_BYTES, offsetof(esp_hidh_event_data_t, input.data));
 #endif
+#include "driver/usb_serial_jtag.h"
+TYPE(PROBE_JTAG, usb_serial_jtag_driver_config_t);
+FIELD(PROBE_JTAG, usb_serial_jtag_driver_config_t, tx_buffer_size);
+FIELD(PROBE_JTAG, usb_serial_jtag_driver_config_t, rx_buffer_size);
