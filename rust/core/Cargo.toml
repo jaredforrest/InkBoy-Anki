@@ -44,6 +44,7 @@ gray-plan = []
 gray-host-threads = ["gray-plan"]
 
 board-power = []
+menu-idle = ["board-power", "controller", "wired-pad"]
 
 fast-display = ["display-drive", "gray-plan"]
 

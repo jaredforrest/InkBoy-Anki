@@ -81,6 +81,7 @@ pub(super) fn rust_module(module: &str) -> bool {
             | "gray_doses.c"
             | "ws154_power.c"
             | "power.c"
+            | "menu_idle.c"
             | "wired_pad.c"
             | "fast_display.c"
             | "gray_recovery.c"
@@ -118,6 +119,7 @@ pub(super) fn features(case: &Case, source: &str, modules: &[&str]) -> Option<Ve
         ("game-storage", game_storage),
         ("wired-pad", wired_pad),
         ("power", power),
+        ("menu-idle", modules.contains(&"menu_idle.c")),
         ("display-drive", display_drive),
         ("game-view", game_view),
         ("epd-present", epd_present),

@@ -1,5 +1,9 @@
-#define CONFIG_PM_ENABLE 1
-#include "menu_idle.c"
+#include "menu_idle.h"
+#include "controller.h"
+#include "input.h"
+#include "driver/gpio.h"
+#include "esp_timer.h"
+#include <stdio.h>
 #include <assert.h>
 #include <string.h>
 #include "fake_ble_gamepad.h"

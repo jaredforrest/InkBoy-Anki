@@ -1132,7 +1132,8 @@
     "fixture": "menu_idle.c",
     "modules": [
       "input.c",
-      "controller.c"
+      "controller.c",
+      "menu_idle.c"
     ],
     "fakes": [
       "fake_screen.rs",
@@ -1563,10 +1564,11 @@
   },
   {
     "name": "wired_pad",
-    "fixture": "wired_pad.c",
+    "fixture": "wired_pad.rs",
     "modules": [
       "input.c",
-      "controller.c"
+      "controller.c",
+      "menu_idle.c"
     ],
     "fakes": [
       "fake_screen.rs",
@@ -1574,7 +1576,7 @@
       "fake_usb_gamepad.rs"
     ],
     "optimize": "-O1",
-    "extra_sources": [],
+    "extra_sources": ["rust/host/tests/fixtures/wired_pad.c"],
     "vendor_sources": [],
     "scenarios": [
       [

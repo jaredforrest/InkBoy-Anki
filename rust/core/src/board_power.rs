@@ -139,3 +139,5 @@ pub extern "C" fn ws154_power_wait_released(pin: i32) {
 
 mod idle;
 pub use idle::{ws154_idle_next_check, ws154_idle_wait};
+#[cfg(any(target_arch = "xtensa", feature = "menu-idle"))]
+pub mod menu_idle;
