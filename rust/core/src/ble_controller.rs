@@ -144,3 +144,4 @@ pub extern "C" fn ble_gamepad_raw() -> u8 {
 pub extern "C" fn ble_gamepad_reports() -> u32 {
     REPORTS.load(SeqCst)
 }
+mod sdk;

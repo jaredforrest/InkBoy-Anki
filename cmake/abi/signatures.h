@@ -171,3 +171,26 @@ CONSTANT(GPIO_INTR_LOW_LEVEL);
 CONSTANT(GPIO_INTR_HIGH_LEVEL);
 _Static_assert(tskNO_AFFINITY == 0x7fffffff && eIncrement == 2 &&
                queueQUEUE_TYPE_BINARY_SEMAPHORE == 3, "input watcher FreeRTOS ABI");
+
+#if CONFIG_BT_BLE_ENABLED
+#include "esp_hidh.h"
+#include "../../components/ble_gamepad/vendor/esp_hid_gap.h"
+CONSTANT(ESP_HIDH_OPEN_EVENT);
+CONSTANT(ESP_HIDH_INPUT_EVENT);
+CONSTANT(ESP_HIDH_CLOSE_EVENT);
+CONSTANT(ESP_BLE_SM_AUTHEN_REQ_MODE);
+CONSTANT(ESP_BLE_SM_IOCAP_MODE);
+CONSTANT(ESP_LE_AUTH_BOND);
+CONSTANT(ESP_IO_CAP_NONE);
+CONSTANT(ESP_HID_TRANSPORT_BLE);
+CONSTANT(HIDH_BLE_MODE);
+TYPE(HID_CONFIG, esp_hidh_config_t);
+FIELD(HID_CONFIG, esp_hidh_config_t, callback);
+FIELD(HID_CONFIG, esp_hidh_config_t, event_stack_size);
+FIELD(HID_CONFIG, esp_hidh_config_t, callback_arg);
+ABI(HID_DEVICE, offsetof(esp_hidh_event_data_t, open.dev));
+ABI(HID_STATUS, offsetof(esp_hidh_event_data_t, open.status));
+ABI(HID_REPORT, offsetof(esp_hidh_event_data_t, input.report_id));
+ABI(HID_LENGTH, offsetof(esp_hidh_event_data_t, input.length));
+ABI(HID_BYTES, offsetof(esp_hidh_event_data_t, input.data));
+#endif
