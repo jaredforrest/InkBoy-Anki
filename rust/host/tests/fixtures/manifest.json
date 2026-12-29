@@ -173,7 +173,7 @@
   },
   {
     "name": "fast_display_dithered",
-    "fixture": "fast_display_dithered.c",
+    "fixture": "fast_display_dithered.rs",
     "modules": [
       "game_view.c",
       "gray_plan.c",
