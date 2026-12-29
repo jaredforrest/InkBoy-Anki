@@ -3,7 +3,7 @@ use core::{
     sync::atomic::{AtomicU32, Ordering::Relaxed},
 };
 const FACTORY: u32 = 3;
-const VCOM: [u8; 5] = [0x18, 0x20, 0x2a, 0x36, 0x44];
+pub(super) const VCOM: [u8; 5] = [0x18, 0x20, 0x2a, 0x36, 0x44];
 static LEVEL: AtomicU32 = AtomicU32::new(FACTORY);
 unsafe extern "C" {
     fn nvs_get_u8(handle: u32, key: *const c_char, value: *mut u8) -> i32;

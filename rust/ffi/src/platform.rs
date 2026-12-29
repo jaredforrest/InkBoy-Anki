@@ -45,6 +45,8 @@ extern "C" fn inkboy_state_unlock() {
     }
 }
 mod clock;
+#[cfg(feature = "panel-probe")]
+mod probe;
 #[cfg(all(
     feature = "app",
     not(feature = "panel-probe"),

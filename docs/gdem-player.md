@@ -41,6 +41,18 @@ This keeps the partition table and settings. See [Flashing and USB access](flash
 
 ## Testing
 
+Run the offline Rust checks from the repository root.
+
+```sh
+cargo test --locked -p inkboy-first-light
+cargo test --locked -p inkboy-tools --test gdem --test panel_probe
+```
+
+These exercise the USB trigger and fault-reset guard, compare the first-light SPI
+trace and pattern against the reviewed implementation, and check calibration
+pixels, timing and argument bounds. They do not power on a display.
+The pinned upstream board package provides a separate test.
+
 `python3 components/esp32-ws154/tests/test_gdem0189t61.py` checks that the 1.54-inch SPI trace is unchanged and audits the commands sent to this panel: no gate or source voltage writes, VCOM inside its limits, and the black pass.
 
 Adding `-D INKBOY_GDEM_PROBE=ON` builds a test app that plays a built-in ROM without a controller or card. It uses `roms/big2small.gb` unless `INKBOY_GDEM_PROBE_ROM` names another file. Over USB serial send `d`, `g` or `s` for a 20-second run in dithered, grayscale or standard mode. The `g` run uses the compiled GDEM grayscale Default. Send `b` first for shade
@@ -50,6 +62,18 @@ The black strip on the left shows whether resting blacks fade.
 Send `4` then `t` for a 20-second grayscale motion sweep at factory Darkness.
 The sweep uses the compiled GDEM grayscale Default and powers down the panel
 when it finishes.
+
+Use `u` and `v` to capture the motion sweep at the 1.54-inch and GDEM defaults.
+For a mid-sweep freeze, send `f` followed by all 18 decimal fields in this order
+and a newline.
+
+```text
+HOLD KD KL KW DK DL DW LK LD LW WK WD WL DKD LWL DWD LKL LDL
+```
+
+The mask must be a 16-bit value with all diagonal holds set. Doses range from
+1 through 12 and return deltas from -3 through 3. The probe rejects missing or
+out-of-range fields with `CAL_INVALID` before powering the panel.
 
 ### Opening against movement
 
