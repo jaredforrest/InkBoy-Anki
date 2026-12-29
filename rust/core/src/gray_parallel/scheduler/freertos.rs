@@ -1,10 +1,12 @@
 use super::{Config, Context, Worker, run};
+use crate::target_abi::sdk;
 use core::{
     ffi::{CStr, c_char, c_void},
     ptr,
 };
 type Handle = *mut c_void;
 pub(super) const ACTIVE: bool = true;
+const INTERNAL_8BIT: u32 = (sdk::MALLOC_CAP_INTERNAL | sdk::MALLOC_CAP_8BIT) as u32;
 pub(super) struct State {
     start: Handle,
     done: Handle,
@@ -87,7 +89,7 @@ unsafe fn delete(w: *mut Worker) {
 }
 
 pub(super) unsafe fn allocate() -> *mut Context {
-    unsafe { heap_caps_calloc(1, size_of::<Context>(), (1 << 10) | (1 << 2)).cast() }
+    unsafe { heap_caps_calloc(1, size_of::<Context>(), INTERNAL_8BIT).cast() }
 }
 pub(super) unsafe fn free(ctx: *mut Context) {
     unsafe {
