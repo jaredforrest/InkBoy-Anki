@@ -117,6 +117,11 @@ SIGNATURE(esp_http_client_cleanup, esp_err_t (*)(esp_http_client_handle_t));
 SIGNATURE(esp_crt_bundle_attach, esp_err_t (*)(void *));
 
 #include "driver/i2c_master.h"
+#include "wired_pad.h"
+CONSTANT(WIRED_PAD_SDA);
+CONSTANT(WIRED_PAD_SCL);
+CONSTANT(WIRED_PAD_INT);
+CONSTANT(I2C_NUM_1);
 #include <sys/time.h>
 CONSTANT(WS154_I2C_SDA);
 CONSTANT(WS154_I2C_SCL);

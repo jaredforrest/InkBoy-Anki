@@ -9,25 +9,7 @@ type Handle = *mut c_void;
 static mut BUS: Handle = null_mut();
 static mut RTC: Handle = null_mut();
 static mut OWNED: bool = false;
-#[repr(C)]
-struct Bus {
-    port: i32,
-    sda: i32,
-    scl: i32,
-    source: u32,
-    glitch: u8,
-    priority: i32,
-    depth: usize,
-    flags: u32,
-}
-#[repr(C)]
-struct Device {
-    kind: u32,
-    address: u16,
-    speed: u32,
-    wait: u32,
-    flags: u32,
-}
+use inkboy_core::i2c::{Bus, Device};
 #[repr(C)]
 struct Output {
     pins: u64,
@@ -67,29 +49,14 @@ extern "C" fn inkboy_clock_open(reuse: bool) -> i32 {
         RTC = null_mut();
         OWNED = false;
         if !reuse || i2c_master_get_bus_handle(0, &raw mut BUS) != 0 {
-            let cfg = Bus {
-                port: 0,
-                sda: WS154_I2C_SDA as i32,
-                scl: WS154_I2C_SCL as i32,
-                source: I2C_CLK_SRC_DEFAULT as u32,
-                glitch: 7,
-                priority: 0,
-                depth: 0,
-                flags: 1,
-            };
+            let cfg = Bus::with_pullups(0, WS154_I2C_SDA as i32, WS154_I2C_SCL as i32);
             let err = i2c_new_master_bus(&cfg, &raw mut BUS);
             if err != 0 {
                 return err;
             }
             OWNED = true;
         }
-        let config = Device {
-            kind: I2C_ADDR_BIT_LEN_7 as u32,
-            address: 0x51,
-            speed: 100000,
-            wait: 0,
-            flags: 0,
-        };
+        let config = Device::seven_bit(0x51, 100000);
         i2c_master_bus_add_device(BUS, &config, &raw mut RTC)
     }
 }

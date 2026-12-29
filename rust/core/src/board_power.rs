@@ -1,20 +1,6 @@
 //! GPIO retention and automatic-light-sleep policy for ESP32-S3.
+use crate::gpio::{GpioConfig, gpio_config};
 use core::ffi::c_void;
-#[repr(C)]
-struct GpioConfig {
-    mask: u64,
-    mode: i32,
-    pullup: i32,
-    pulldown: i32,
-    interrupt: i32,
-}
-crate::target_abi::layout!(GpioConfig, GPIO_CONFIG_T_SIZE, GPIO_CONFIG_T_ALIGN,
-    mask => GPIO_CONFIG_T_pin_bit_mask,
-    mode => GPIO_CONFIG_T_mode,
-    pullup => GPIO_CONFIG_T_pull_up_en,
-    pulldown => GPIO_CONFIG_T_pull_down_en,
-    interrupt => GPIO_CONFIG_T_intr_type,
-);
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct PmConfig {
@@ -79,7 +65,6 @@ crate::target_abi::layout!(IdleResult, WS154_IDLE_RESULT_T_SIZE, WS154_IDLE_RESU
 );
 unsafe extern "C" {
     fn gpio_set_level(pin: i32, level: u32) -> i32;
-    fn gpio_config(config: *const GpioConfig) -> i32;
     fn gpio_hold_dis(pin: i32) -> i32;
     fn gpio_hold_en(pin: i32) -> i32;
     fn gpio_deep_sleep_hold_en();

@@ -10,14 +10,7 @@ static ADDRESS: AtomicU8 = AtomicU8::new(0);
 static SETTLED: AtomicU8 = AtomicU8::new(0);
 static REPORTS: AtomicU32 = AtomicU32::new(0);
 
-unsafe extern "C" {
-    fn inkboy_wired_bus_start() -> i32;
-    fn inkboy_wired_attach(address: u8) -> i32;
-    fn inkboy_wired_detach();
-    fn inkboy_wired_write(data: *const u8, len: usize) -> i32;
-    fn inkboy_wired_read(register: u8, data: *mut u8, len: usize) -> i32;
-    fn inkboy_wired_log(error: i32, address: u8);
-}
+mod bus;
 #[unsafe(no_mangle)]
 pub extern "C" fn wired_pad_decode(port_a: u8, port_b: u8) -> u8 {
     (!port_a & 0x7f) | ((!port_b & 1) << 7)
@@ -25,25 +18,23 @@ pub extern "C" fn wired_pad_decode(port_a: u8, port_b: u8) -> u8 {
 fn find_chip() -> i32 {
     let bank_reset = [0x05, 0];
     for address in 0x20..=0x27 {
-        let error = unsafe { inkboy_wired_attach(address) };
+        let error = bus::attach(address);
         if error != 0 {
             return error;
         }
-        if unsafe { inkboy_wired_write(bank_reset.as_ptr(), bank_reset.len()) } == 0 {
+        if bus::write(&bank_reset) == 0 {
             ADDRESS.store(address, SeqCst);
             return 0;
         }
-        unsafe {
-            inkboy_wired_detach();
-        }
+        bus::detach();
     }
     NOT_FOUND
 }
 fn configure() -> i32 {
-    let mut error = unsafe { inkboy_wired_write(CONFIGURATION.as_ptr(), CONFIGURATION.len()) };
+    let mut error = bus::write(&CONFIGURATION);
     let mut iocon = 0;
     if error == 0 {
-        error = unsafe { inkboy_wired_read(0x0a, &mut iocon, 1) };
+        error = bus::read(0x0a, core::slice::from_mut(&mut iocon));
     }
     if error == 0 && iocon != 0x40 {
         error = -1;
@@ -56,10 +47,8 @@ fn configure() -> i32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn wired_pad_start() -> i32 {
-    let mut error = unsafe { inkboy_wired_bus_start() };
-    unsafe {
-        inkboy_wired_detach();
-    }
+    let mut error = bus::start();
+    bus::detach();
     if error == 0 {
         error = find_chip();
     }
@@ -69,9 +58,7 @@ pub extern "C" fn wired_pad_start() -> i32 {
     if error == 0 {
         ACTIVE.store(true, SeqCst);
     }
-    unsafe {
-        inkboy_wired_log(error, ADDRESS.load(SeqCst));
-    }
+    bus::log(error, ADDRESS.load(SeqCst));
     error
 }
 #[unsafe(no_mangle)]
@@ -87,7 +74,7 @@ pub extern "C" fn wired_pad_address() -> u8 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wired_pad_read(pressed: *mut u8) -> i32 {
     let mut ports = [0; 2];
-    let error = unsafe { inkboy_wired_read(0x12, ports.as_mut_ptr(), ports.len()) };
+    let error = bus::read(0x12, &mut ports);
     if error == 0 {
         unsafe {
             pressed.write(wired_pad_decode(ports[0], ports[1]));
