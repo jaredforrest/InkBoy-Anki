@@ -72,31 +72,4 @@ fn default_presets() {
     assert_eq!(entries, ["README.md", "dithered", "grayscale"]);
 }
 
-#[test]
-fn video_fast() {
-    let root = inkboy_tools::root();
-    let work = tempfile::tempdir().unwrap();
-    let binary = work.path().join("video-test");
-    let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
-    inkboy_tools::run(
-        std::process::Command::new(cc)
-            .args([
-                "-O2",
-                "-std=c11",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-fsanitize=address,undefined",
-            ])
-            .arg(format!(
-                "-I{}",
-                root.join("components/esp32-gameboy/src/gb_core").display()
-            ))
-            .arg(root.join("rust/host/tests/fixtures/video_fast.c"))
-            .arg(root.join("components/esp32-gameboy/src/gb_core/gb_video.c"))
-            .arg("-o")
-            .arg(&binary),
-    )
-    .unwrap();
-    inkboy_tools::run(&mut std::process::Command::new(binary)).unwrap();
-}
+case!(video_fast);

@@ -1,4 +1,4 @@
-use super::{Case, build_host_archive, modules};
+use super::{Case, modules};
 use crate::run;
 use anyhow::{Context, Result, ensure};
 use std::{
@@ -94,8 +94,7 @@ fn sources(case: &Case, root: &Path, fixture: PathBuf, modules: &[&str]) -> Resu
         "host_spi.c",
         "host_ssd1681.c",
         "fake_usb_detect.c",
-        "host_app_stubs.c",
-        "fake_wired.c",
+        "fake_wired.rs",
     ];
     let mut sources = vec![fixture];
     let module_dirs = [
@@ -112,7 +111,7 @@ fn sources(case: &Case, root: &Path, fixture: PathBuf, modules: &[&str]) -> Resu
     let game_audio = modules.contains(&"game_audio_sdk.c");
     for fake in default_fakes
         .into_iter()
-        .filter(|fake| !game_audio || !matches!(*fake, "fake_wired.c" | "host_app_stubs.c"))
+        .filter(|fake| !game_audio || *fake != "fake_wired.rs")
         .chain(case.fakes.iter().map(String::as_str))
     {
         sources.push(resolve(&[app_fakes.clone(), module_fakes.clone()], fake)?);
@@ -123,16 +122,29 @@ fn sources(case: &Case, root: &Path, fixture: PathBuf, modules: &[&str]) -> Resu
 
 pub(super) fn build(case: &Case, fixtures: &Path, root: &Path, work: &Path) -> Result<PathBuf> {
     let source = fs::read_to_string(fixtures.join(&case.fixture))?;
-    let fixture = work.join("test.c");
-    fs::write(&fixture, &source)?;
-    let common = flags(case, root, fixtures);
+    let fixture = if case.fixture.ends_with(".rs") {
+        fixtures.join(&case.fixture)
+    } else {
+        let path = work.join("test.c");
+        fs::write(&path, &source)?;
+        path
+    };
+    let mut common = flags(case, root, fixtures);
     let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
     let mut objects = vendor(case, &cc, root, work, &common)?;
     let modules = modules::discover(case, &source)?;
-    let sources = sources(case, root, fixture, &modules)?;
-    if let Some(features) = modules::features(case, &source, &modules) {
-        objects.push(build_host_archive(root, features.into_iter())?);
+    if !modules.contains(&"game_audio_sdk.c") {
+        objects.push(super::fixture_archive::weak_stubs(root, work)?);
     }
+    let mut sources = sources(case, root, fixture, &modules)?;
+    reference(case, root, &mut common, &mut sources);
+    let features = modules::features(case, &source, &modules);
+    objects.extend(super::fixture_archive::compile(
+        &mut sources,
+        work,
+        root,
+        features,
+    )?);
     let executable = work.join("test");
     run(Command::new(&cc)
         .args(&common)
@@ -148,4 +160,33 @@ pub(super) fn build(case: &Case, fixtures: &Path, root: &Path, work: &Path) -> R
         .arg(&executable)
         .args(["-lm", "-ldl", "-pthread", "-Wl,--gc-sections"]))?;
     Ok(executable)
+}
+
+/// Keep the pinned upstream C implementations as independent oracles for
+/// the Rust ports, and instrument them with the same sanitizers as the fakes.
+fn reference(case: &Case, root: &Path, common: &mut Vec<String>, sources: &mut Vec<PathBuf>) {
+    let (module, functions): (&str, &[&str]) = match case.name.as_str() {
+        "gray_plan_rust" => (
+            "gray_plan",
+            &[
+                "seed",
+                "target",
+                "masks",
+                "prepare",
+                "prepare_pair",
+                "complete",
+                "complete_pair",
+            ],
+        ),
+        "gray_recovery_rust" => ("gray_recovery", &["create", "frame", "destroy"]),
+        _ => return,
+    };
+    sources.push(root.join(format!(
+        "components/esp32-ws154/components/epd_fast/{module}.c"
+    )));
+    common.extend(
+        functions
+            .iter()
+            .map(|name| format!("-D{module}_{name}=reference_{name}")),
+    );
 }

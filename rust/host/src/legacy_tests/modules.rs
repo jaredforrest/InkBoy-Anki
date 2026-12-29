@@ -98,9 +98,7 @@ pub(super) fn features(case: &Case, source: &str, modules: &[&str]) -> Option<Ve
     let gray_recovery = modules.contains(&"gray_recovery.c") || case.name == "gray_recovery_rust";
     let fast_display = modules.contains(&"fast_display.c") || case.name == "fast_display_dithered";
     let game_audio = modules.contains(&"game_audio_sdk.c");
-    let gray_plan = modules.contains(&"gray_plan.c")
-        || modules.contains(&"gray_doses.c")
-        || case.name == "gray_plan_rust";
+    let gray_plan = needs_planner(case, modules);
     let gray_ui = source.contains("#include \"gray_settings_ui.c\"")
         || modules.contains(&"gray_settings_ui.c");
     let game_video = modules.contains(&"game_video.c");
@@ -142,4 +140,11 @@ pub(super) fn features(case: &Case, source: &str, modules: &[&str]) -> Option<Ve
     } else {
         None
     }
+}
+
+fn needs_planner(case: &Case, modules: &[&str]) -> bool {
+    modules.contains(&"gray_plan.c")
+        || case.fakes.iter().any(|fake| fake == "fake_gray_backend.rs")
+        || modules.contains(&"gray_doses.c")
+        || case.name == "gray_plan_rust"
 }

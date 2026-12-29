@@ -1,0 +1,103 @@
+//! Single-threaded fake for one isolated host regression process.
+use std::ffi::{c_char, c_void};
+unsafe extern "C" {
+    fn host_trace(format: *const c_char, ...);
+}
+type Event = Option<extern "C" fn(*mut c_void)>;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Config {
+    report: Option<extern "C" fn(u8, *mut c_void)>,
+    disconnected: Event,
+    release_console: Event,
+    restore_console: Event,
+    ctx: *mut c_void,
+}
+static mut RUNNING: Option<Config> = None;
+
+#[unsafe(no_mangle)]
+pub static mut fake_usb_start_error: i32 = 0;
+#[unsafe(no_mangle)]
+pub static mut fake_usb_stop_timeouts: u32 = 0;
+#[unsafe(no_mangle)]
+pub static mut fake_usb_starts: u32 = 0;
+#[unsafe(no_mangle)]
+pub static mut fake_usb_stops: u32 = 0;
+#[unsafe(no_mangle)]
+pub static mut fake_usb_stop_hook: Option<extern "C" fn()> = None;
+#[unsafe(no_mangle)]
+pub extern "C" fn fake_usb_reset() {
+    unsafe {
+        fake_usb_start_error = 0;
+        fake_usb_stop_timeouts = 0;
+        fake_usb_starts = 0;
+        fake_usb_stops = 0;
+        RUNNING = None;
+        fake_usb_stop_hook = None;
+    }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn usb_gamepad_start(requested: *const Config) -> i32 {
+    unsafe {
+        host_trace(c"usb_start".as_ptr());
+        fake_usb_starts += 1;
+        if fake_usb_start_error != 0 {
+            return fake_usb_start_error;
+        }
+        if !usb_gamepad_running() {
+            RUNNING = Some(*requested);
+            fake_usb_release_console();
+        }
+    }
+    0
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn usb_gamepad_stop() -> i32 {
+    unsafe {
+        host_trace(c"usb_stop".as_ptr());
+        fake_usb_stops += 1;
+        if let Some(hook) = fake_usb_stop_hook {
+            hook();
+        }
+        if fake_usb_stop_timeouts > 0 {
+            fake_usb_stop_timeouts -= 1;
+            return 0x107;
+        }
+        if let Some(config) = RUNNING {
+            RUNNING = None;
+            if let Some(f) = config.disconnected {
+                f(config.ctx)
+            }
+            if let Some(f) = config.restore_console {
+                f(config.ctx)
+            }
+        }
+    }
+    0
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn usb_gamepad_running() -> bool {
+    unsafe { RUNNING }.is_some()
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fake_usb_report(mask: u8) {
+    if let Some(config) = unsafe { RUNNING } {
+        config.report.unwrap()(mask, config.ctx)
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fake_usb_unplug() {
+    if let Some(config) = unsafe { RUNNING }
+        && let Some(f) = config.disconnected
+    {
+        f(config.ctx)
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fake_usb_release_console() {
+    if let Some(config) = unsafe { RUNNING }
+        && let Some(f) = config.release_console
+    {
+        f(config.ctx)
+    }
+}

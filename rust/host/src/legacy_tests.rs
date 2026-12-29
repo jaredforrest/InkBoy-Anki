@@ -1,5 +1,5 @@
-//! Compile the existing C regression fixtures with the same fake hardware.
-//! These fixtures follow the corresponding C modules until their Rust ports land.
+//! Host regression scenarios use Rust and C fixtures against the production ABI and fake hardware.
+mod fixture_archive;
 use crate::{root, run};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
@@ -142,7 +142,7 @@ pub fn export_default_presets(destination: &Path) -> Result<()> {
     let fixtures = root().join("rust/host/tests/fixtures");
     let case = Case {
         name: "export_default_presets".into(),
-        fixture: "export_default_presets.c".into(),
+        fixture: "export_default_presets.rs".into(),
         modules: ["display_preset.c", "gray_profile_store.c", "preset_json.c"]
             .map(String::from)
             .to_vec(),
