@@ -1666,7 +1666,7 @@
   },
   {
     "name": "gray_adaptive_backend",
-    "fixture": "gray_adaptive_backend.c",
+    "fixture": "gray_adaptive_backend.rs",
     "modules": [
       "fast_display.c",
       "gray_doses.c",
