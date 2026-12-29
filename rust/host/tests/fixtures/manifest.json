@@ -1006,7 +1006,7 @@
   },
   {
     "name": "hardware_input",
-    "fixture": "hardware_input.c",
+    "fixture": "hardware_input.rs",
     "modules": [
       "input.c",
       "screen.c",
