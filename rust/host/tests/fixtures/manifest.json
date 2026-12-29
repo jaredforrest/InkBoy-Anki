@@ -1489,7 +1489,7 @@
   },
   {
     "name": "standard_display",
-    "fixture": "standard_display.c",
+    "fixture": "standard_display.rs",
     "modules": [
       "fast_display.c",
       "game_view.c",

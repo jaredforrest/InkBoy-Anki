@@ -1,0 +1,48 @@
+//! ABI of the pinned ws154 test driver's host_panel_t.
+#[repr(C)]
+pub struct Panel {
+    pub powered: bool,
+    pub analog: bool,
+    pub prepared: bool,
+    pub explicit_masks: bool,
+    pub fast_transport: bool,
+    pub continuous_play: bool,
+    pub frame_rate: u32,
+    pub strength: u32,
+    pub wave_mode: u32,
+    pub mixed_frames: u32,
+    pub continuous_enables: u32,
+    pub updates: u32,
+    pub fulls: u32,
+    pub scans: u32,
+    pub resumes: u32,
+    pub analog_offs: u32,
+    pub destroys: u32,
+    pub strength_changes: u32,
+    pub special_pixels: u32,
+    pub stock_partials: u32,
+    pub adopts: u32,
+    pub physical: [u8; 5000],
+    pub last_scan_start: i64,
+    pub scan_start: [i64; 8192],
+    pub scan_end: [i64; 8192],
+    pub scan_hold: [bool; 8192],
+    pub any_hold: bool,
+    pub scan_us: i64,
+    pub first_scan_extra_us: i64,
+    pub resume_us: i64,
+    pub full_us: i64,
+    pub fail_scan_at: u32,
+    pub scan_fails: bool,
+    pub require_gray_frame_rate: bool,
+    pub strict_power_off: bool,
+    pub min_gap_fast_us: u32,
+    pub min_gap_slow_us: u32,
+    pub on_full: Option<unsafe extern "C" fn(*const u8)>,
+    pub before_scan: Option<unsafe extern "C" fn(*const u8, *const u8)>,
+    pub after_scan: Option<unsafe extern "C" fn(i32)>,
+}
+unsafe extern "C" {
+    pub static mut host_panel: Panel;
+    pub fn host_panel_reset();
+}
