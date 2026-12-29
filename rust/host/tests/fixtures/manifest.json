@@ -1090,7 +1090,7 @@
   },
   {
     "name": "menu",
-    "fixture": "menu.c",
+    "fixture": "menu.rs",
     "modules": [
       "menu.c",
       "screen.c",
