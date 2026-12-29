@@ -8,7 +8,7 @@ use std::{
 
 /// Link the same production modules as inkboy-ffi into one staticlib with
 /// the Rust test callbacks. Two separate staticlibs would duplicate std.
-pub(super) fn compile(
+pub(crate) fn compile(
     sources: &mut Vec<PathBuf>,
     work: &Path,
     root: &Path,

@@ -1,5 +1,20 @@
 [
   {
+    "name": "gray_workers",
+    "fixture": "gray_workers.rs",
+    "modules": [
+      "gray_plan.c",
+      "gray_plan_parallel.c"
+    ],
+    "fakes": [],
+    "optimize": "-O2",
+    "extra_sources": [],
+    "vendor_sources": [],
+    "scenarios": [
+      []
+    ]
+  },
+  {
     "name": "video_fast",
     "fixture": "video_fast.rs",
     "modules": [],

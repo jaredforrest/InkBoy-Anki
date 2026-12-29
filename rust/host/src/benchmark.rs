@@ -53,41 +53,60 @@ fn baseline(root: &Path, revision: &str, name: &str) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
-fn build(root: &Path, work: &Path, label: &str, source: &Path) -> Result<PathBuf> {
-    let exe = work.join(label);
+type Results = BTreeMap<(usize, String), Vec<f64>>;
+fn build(root: &Path, work: &Path, source: &Path) -> Result<PathBuf> {
+    let exe = work.join("benchmark");
+    let mut sources = vec![root.join("rust/host/tests/fixtures/gray_plan_bench.rs")];
+    let archive = crate::legacy_tests::fixture_archive::compile(
+        &mut sources,
+        work,
+        root,
+        Some(vec!["gray-plan"]),
+    )?
+    .context("missing benchmark driver")?;
     let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
-    run(Command::new(cc)
+    let mut command = Command::new(cc);
+    // Prefix every reference entry point, including its internal serial
+    // fallback. Neither implementation can resolve a symbol from the other.
+    for op in [
+        "seed",
+        "target",
+        "masks",
+        "prepare",
+        "prepare_pair",
+        "complete",
+        "complete_pair",
+    ] {
+        command.arg(format!("-Dgray_plan_{op}=old_serial_{op}"));
+        command.arg(format!("-Dgray_plan_parallel_{op}=old_{op}"));
+    }
+    for op in [
+        "init",
+        "configure",
+        "deinit",
+        "host_init_fails",
+        "active",
+        "acceleration_bytes",
+        "complete_begin",
+        "complete_join",
+    ] {
+        command.arg(format!("-Dgray_plan_parallel_{op}=old_{op}"));
+    }
+    run(command
         .args(["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-O2", "-I"])
         .arg(source)
-        .arg(root.join("rust/host/tests/fixtures/gray_plan_bench.c"))
         .arg(source.join("gray_plan.c"))
         .arg(source.join("gray_plan_parallel.c"))
-        .arg("-o")
-        .arg(&exe))?;
-    Ok(exe)
-}
-
-fn build_rust(root: &Path, work: &Path, headers: &Path) -> Result<PathBuf> {
-    let archive = crate::legacy_tests::build_host_archive(root, ["gray-plan"])?;
-    let exe = work.join("rust");
-    let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
-    run(Command::new(cc)
-        .args(["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-O2", "-I"])
-        .arg(headers)
-        .arg(root.join("rust/host/tests/fixtures/gray_plan_bench.c"))
-        .arg(root.join("main/gray_plan_parallel.c"))
         .arg(archive)
         .args(["-Wl,--gc-sections", "-lm", "-ldl", "-pthread", "-o"])
         .arg(&exe))?;
     Ok(exe)
 }
-
-type Results = BTreeMap<(usize, String), Vec<f64>>;
-fn measure(bins: &[PathBuf]) -> Result<Results> {
+fn measure(exe: &Path) -> Result<Results> {
     let mut results: BTreeMap<(usize, String), Vec<f64>> = BTreeMap::new();
     for _ in 0..5 {
-        for (which, exe) in bins.iter().enumerate() {
-            let output = Command::new(exe).output()?;
+        for (which, implementation) in ["old", "rust"].iter().enumerate() {
+            let output = Command::new(exe).arg(implementation).output()?;
             ensure!(output.status.success(), "benchmark failed");
             for line in std::str::from_utf8(&output.stdout)?.lines() {
                 let mut fields = line.split_whitespace();
@@ -111,24 +130,15 @@ pub fn compare(revision: &str) -> Result<()> {
     let root = root();
     let work = tempfile::tempdir()?;
     let old = work.path().join("old-sources");
-    let headers = work.path().join("headers");
     fs::create_dir(&old)?;
-    fs::create_dir(&headers)?;
     for name in ["gray_plan.c", "gray_plan_parallel.c"] {
         fs::write(old.join(name), baseline(&root, revision, name)?)?;
     }
     let display = root.join("components/esp32-ws154/components/epd_fast/include");
-    for dir in [&old, &headers] {
-        copy_files(&root.join("main"), dir, "h")?;
-        copy_files(&display, dir, "h")?;
-    }
-    // Both builds use the same deterministic workload and sequential worker
-    // dispatch on the host. The current image links the Rust pixel planner.
-    let bins = [
-        build(&root, work.path(), "old", &old)?,
-        build_rust(&root, work.path(), &headers)?,
-    ];
-    let results = measure(&bins)?;
+    copy_files(&root.join("main"), &old, "h")?;
+    copy_files(&display, &old, "h")?;
+    let executable = build(&root, work.path(), &old)?;
+    let results = measure(&executable)?;
     report(&results)
 }
 fn report(results: &Results) -> Result<()> {

@@ -29,6 +29,7 @@ case!(gray_adaptive_backend);
 case!(gray_profile);
 case!(gray_plan_rust);
 case!(gray_parallel_rust);
+case!(gray_workers);
 case!(gray_recovery_rust);
 case!(gray_settings_ui);
 case!(hardware_input);

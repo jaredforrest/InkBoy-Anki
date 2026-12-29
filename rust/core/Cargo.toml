@@ -40,6 +40,7 @@ epd-present = []
 controller = []
 
 gray-plan = []
+gray-host-threads = ["gray-plan"]
 
 board-power = []
 

@@ -76,6 +76,7 @@ pub(super) fn rust_module(module: &str) -> bool {
             | "game_view.c"
             | "epd_present.c"
             | "gray_plan.c"
+            | "gray_plan_parallel.c"
             | "gray_doses.c"
             | "ws154_power.c"
             | "power.c"
@@ -123,6 +124,7 @@ pub(super) fn features(case: &Case, source: &str, modules: &[&str]) -> Option<Ve
         ("epd-present", epd_present),
         ("controller", controller),
         ("gray-plan", gray_plan),
+        ("gray-host-threads", case.name == "gray_parallel_rust"),
         ("board-power", board_power),
         ("fast-display", fast_display),
         ("gray-recovery", gray_recovery),

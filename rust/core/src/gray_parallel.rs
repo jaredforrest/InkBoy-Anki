@@ -1,5 +1,5 @@
-//! Parallel grayscale pixel processing. Each worker owns disjoint rows, while
-//! the C FreeRTOS bridge retains task creation, priority and join semantics.
+//! Parallel grayscale processing with disjoint row ranges and joined completion.
+mod scheduler;
 use crate::{
     gray_plan::{
         Adaptive, Config, History, MAX_DOSE, Plan, base_budget, delivered_level, gray_routes,
