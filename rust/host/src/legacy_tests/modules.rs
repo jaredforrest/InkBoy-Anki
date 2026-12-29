@@ -76,6 +76,7 @@ pub(super) fn rust_module(module: &str) -> bool {
             | "game_view.c"
             | "epd_present.c"
             | "screen.c"
+            | "input.c"
             | "gray_plan.c"
             | "gray_plan_parallel.c"
             | "gray_doses.c"

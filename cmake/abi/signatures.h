@@ -163,3 +163,11 @@ SIGNATURE(gdem_darkness, unsigned (*)(void));
 SIGNATURE(gdem_darkness_name, const char *(*)(unsigned));
 SIGNATURE(gdem_darkness_save, bool (*)(unsigned));
 SIGNATURE(snapshot_vfs_register, int (*)(void));
+
+#include "esp_sleep.h"
+#include "freertos/queue.h"
+CONSTANT(ESP_SLEEP_WAKEUP_GPIO);
+CONSTANT(GPIO_INTR_LOW_LEVEL);
+CONSTANT(GPIO_INTR_HIGH_LEVEL);
+_Static_assert(tskNO_AFFINITY == 0x7fffffff && eIncrement == 2 &&
+               queueQUEUE_TYPE_BINARY_SEMAPHORE == 3, "input watcher FreeRTOS ABI");
