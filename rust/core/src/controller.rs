@@ -49,7 +49,6 @@ static USB_REPORTS: AtomicU32 = AtomicU32::new(0);
 // The menu/application task owns the USB lifecycle and its probe deadline.
 static PROBE_UNTIL: Critical<i64> = Critical::new(0);
 unsafe extern "C" {
-    fn inkboy_controller_diagnostic() -> i32;
     fn ble_gamepad_start() -> i32;
     fn ble_gamepad_stop() -> i32;
     fn ble_gamepad_connected() -> bool;
@@ -93,7 +92,7 @@ pub extern "C" fn controller_bluetooth_started() -> bool {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_connected() -> bool {
-    if unsafe { inkboy_controller_diagnostic() } >= 0 {
+    if sdk::diagnostic() >= 0 {
         return true;
     }
     let active = active();
@@ -112,7 +111,7 @@ pub extern "C" fn controller_remote_connected() -> bool {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_raw() -> u8 {
-    let simulated = unsafe { inkboy_controller_diagnostic() };
+    let simulated = sdk::diagnostic();
     if simulated >= 0 {
         return simulated as u8;
     }

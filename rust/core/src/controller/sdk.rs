@@ -17,8 +17,6 @@ struct UsbConfig {
 }
 unsafe extern "C" {
     fn usb_gamepad_start(config: *const UsbConfig) -> i32;
-    fn inkboy_release_console(context: *mut c_void);
-    fn inkboy_restore_console(context: *mut c_void);
     fn usb_detect_watch(on: bool, isr: Option<Event>, context: *mut c_void);
     fn input_notify_from_isr();
     fn nvs_get_u8(handle: u32, key: *const c_char, value: *mut u8) -> i32;
@@ -42,8 +40,8 @@ pub(super) fn usb_start() -> i32 {
     let config = UsbConfig {
         report,
         disconnected,
-        release: inkboy_release_console,
-        restore: inkboy_restore_console,
+        release: console::release,
+        restore: console::restore,
         context: null_mut(),
     };
     unsafe { usb_gamepad_start(&config) }
@@ -95,5 +93,21 @@ pub(super) fn park(error: i32, after_probe: bool, ignore: bool) {
             u32::from(after_probe),
             u32::from(ignore)
         );
+    }
+}
+
+mod console;
+
+pub(super) fn diagnostic() -> i32 {
+    #[cfg(all(target_arch = "xtensa", feature = "diagnostics"))]
+    {
+        unsafe extern "C" {
+            fn diagnostics_controller() -> i32;
+        }
+        unsafe { diagnostics_controller() }
+    }
+    #[cfg(not(all(target_arch = "xtensa", feature = "diagnostics")))]
+    {
+        -1
     }
 }

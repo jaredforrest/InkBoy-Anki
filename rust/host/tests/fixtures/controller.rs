@@ -22,9 +22,6 @@ unsafe extern "C" {
     fn host_log_count(message: *const c_char) -> u32;
     fn host_trace_position(event: *const c_char) -> i32;
     fn host_trace_clear();
-    fn install_sentinel();
-    fn probe_console() -> i32;
-    fn sentinel_restored() -> i32;
     static mut host_nvs_set_error: i32;
 }
 fn boot(saved: Option<u8>) {
@@ -99,13 +96,32 @@ fn start_failure() {
     assert!(controller_select(BLE) == 0 && controller_running() && unsafe { fake_ble_started });
 }
 fn console() {
+    use std::{
+        ffi::c_void,
+        ptr::{fn_addr_eq, null_mut},
+    };
+    type Logger = unsafe extern "C" fn(*const c_char, *mut c_void) -> i32;
+    unsafe extern "C" {
+        fn esp_log_set_vprintf(logger: Logger) -> Logger;
+    }
+    extern "C" fn sentinel(_: *const c_char, _: *mut c_void) -> i32 {
+        42
+    }
     boot(Some(1));
-    unsafe { install_sentinel() };
+    let original = unsafe { esp_log_set_vprintf(sentinel) };
     assert_eq!(controller_start(), 0);
-    assert_eq!(unsafe { probe_console() }, 0);
+    let during = unsafe { esp_log_set_vprintf(sentinel) };
+    assert!(!fn_addr_eq(during, sentinel as Logger) && !fn_addr_eq(during, original));
+    assert_eq!(unsafe { during(c"lost %d".as_ptr(), null_mut()) }, 0);
+    unsafe {
+        esp_log_set_vprintf(during);
+    }
     fake_usb_release_console();
     assert_eq!(controller_select(BLE), 0);
-    assert_eq!(unsafe { sentinel_restored() }, 1);
+    assert!(fn_addr_eq(
+        unsafe { esp_log_set_vprintf(original) },
+        sentinel as Logger
+    ));
 }
 fn reports() {
     usb();

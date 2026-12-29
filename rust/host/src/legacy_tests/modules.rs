@@ -82,6 +82,7 @@ pub(super) fn rust_module(module: &str) -> bool {
             | "gray_doses.c"
             | "ws154_power.c"
             | "power.c"
+            | "controller.c"
             | "menu_idle.c"
             | "wired_pad.c"
             | "fast_display.c"

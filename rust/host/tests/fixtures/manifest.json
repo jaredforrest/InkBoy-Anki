@@ -39,7 +39,7 @@
       "fake_usb_gamepad.rs"
     ],
     "optimize": "-O1",
-    "extra_sources": ["rust/host/tests/fixtures/controller.c"],
+    "extra_sources": [],
     "vendor_sources": [],
     "scenarios": [
       [
