@@ -1,10 +1,9 @@
-set(native "${CMAKE_CURRENT_LIST_DIR}/../../standalone/native")
 set(sqlite "${CMAKE_CURRENT_LIST_DIR}/../../standalone/vendor/sqlite")
 set(zstd "${CMAKE_CURRENT_LIST_DIR}/../../standalone/vendor/zstd")
 file(GLOB zstd_compression "${zstd}/compress/*.c")
 file(GLOB zstd_sources "${zstd}/common/*.c" "${zstd}/decompress/*.c")
 idf_component_register(SRCS "${sqlite}/sqlite3.c" ${zstd_sources} ${zstd_compression}
-                       INCLUDE_DIRS "${native}" "${sqlite}" "${zstd}"
+                       INCLUDE_DIRS "${sqlite}" "${zstd}"
                        REQUIRES espressif__cjson esp_http_client mbedtls heap)
 # The outgoing Anki wire codec uses Zstandard level 1 (fast strategy) only.
 # Keep all decompression formats and SQLite's required read-only capabilities.
