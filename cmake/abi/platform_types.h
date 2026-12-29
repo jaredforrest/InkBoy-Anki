@@ -133,3 +133,68 @@ FIELD(CJSON, cJSON, next);
 FIELD(CJSON, cJSON, prev);
 FIELD(CJSON, cJSON, child);
 TYPE(GRAY_PIXEL_T, gray_pixel_t);
+
+/* Rust uses the legacy SDMMC defaults for the S3 board. */
+#include "driver/sdmmc_host.h"
+#include "esp_vfs_fat.h"
+#include "sdmmc_cmd.h"
+#include "ws154_pins.h"
+TYPE(STAT, struct stat);
+FIELD(STAT, struct stat, st_mode);
+FIELD(STAT, struct stat, st_size);
+CONSTANT(S_IFMT);
+CONSTANT(S_IFREG);
+CONSTANT(WS154_SD_CLK);
+CONSTANT(WS154_SD_CMD);
+CONSTANT(WS154_SD_D0);
+CONSTANT(SDMMC_HOST_SLOT_1);
+CONSTANT(SDMMC_FREQ_DEFAULT);
+CONSTANT(SDMMC_DRIVER_STRENGTH_B);
+CONSTANT(SDMMC_CURRENT_LIMIT_200MA);
+CONSTANT(SDMMC_DELAY_PHASE_0);
+ABI(SD_FLAGS, SDMMC_HOST_FLAG_1BIT | SDMMC_HOST_FLAG_4BIT | SDMMC_HOST_FLAG_8BIT |
+    SDMMC_HOST_FLAG_DDR | SDMMC_HOST_FLAG_DEINIT_ARG);
+TYPE(FAT, esp_vfs_fat_sdmmc_mount_config_t);
+FIELD(FAT, esp_vfs_fat_sdmmc_mount_config_t, max_files);
+TYPE(SLOT, sdmmc_slot_config_t);
+TYPE(SD, sdmmc_host_t);
+FIELD(SLOT, sdmmc_slot_config_t, clk);
+FIELD(SLOT, sdmmc_slot_config_t, cmd);
+FIELD(SLOT, sdmmc_slot_config_t, d0);
+FIELD(SLOT, sdmmc_slot_config_t, d1);
+FIELD(SLOT, sdmmc_slot_config_t, d2);
+FIELD(SLOT, sdmmc_slot_config_t, d3);
+FIELD(SLOT, sdmmc_slot_config_t, d4);
+FIELD(SLOT, sdmmc_slot_config_t, d5);
+FIELD(SLOT, sdmmc_slot_config_t, d6);
+FIELD(SLOT, sdmmc_slot_config_t, d7);
+FIELD(SLOT, sdmmc_slot_config_t, cd);
+FIELD(SLOT, sdmmc_slot_config_t, wp);
+FIELD(SLOT, sdmmc_slot_config_t, width);
+FIELD(SLOT, sdmmc_slot_config_t, flags);
+FIELD(SD, sdmmc_host_t, flags);
+FIELD(SD, sdmmc_host_t, slot);
+FIELD(SD, sdmmc_host_t, max_freq_khz);
+FIELD(SD, sdmmc_host_t, io_voltage);
+FIELD(SD, sdmmc_host_t, driver_strength);
+FIELD(SD, sdmmc_host_t, current_limit);
+FIELD(SD, sdmmc_host_t, init);
+FIELD(SD, sdmmc_host_t, set_bus_width);
+FIELD(SD, sdmmc_host_t, get_bus_width);
+FIELD(SD, sdmmc_host_t, set_bus_ddr_mode);
+FIELD(SD, sdmmc_host_t, set_card_clk);
+FIELD(SD, sdmmc_host_t, set_cclk_always_on);
+FIELD(SD, sdmmc_host_t, do_transaction);
+FIELD(SD, sdmmc_host_t, deinit_p);
+FIELD(SD, sdmmc_host_t, io_int_enable);
+FIELD(SD, sdmmc_host_t, io_int_wait);
+FIELD(SD, sdmmc_host_t, command_timeout_ms);
+FIELD(SD, sdmmc_host_t, get_real_freq);
+FIELD(SD, sdmmc_host_t, input_delay_phase);
+FIELD(SD, sdmmc_host_t, set_input_delay);
+FIELD(SD, sdmmc_host_t, set_input_delayline);
+FIELD(SD, sdmmc_host_t, unaligned_multi_block_rw_max_chunk_size);
+FIELD(SD, sdmmc_host_t, dma_aligned_buffer);
+FIELD(SD, sdmmc_host_t, pwr_ctrl_handle);
+FIELD(SD, sdmmc_host_t, check_buffer_alignment);
+FIELD(SD, sdmmc_host_t, is_slot_set_to_uhs1);

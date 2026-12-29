@@ -180,3 +180,6 @@ pub use state::{
     game_storage_crc32, game_storage_has_slot, game_storage_has_state, game_storage_load_slot,
     game_storage_load_state, game_storage_save_slot, game_storage_save_state,
 };
+
+#[cfg(target_arch = "xtensa")]
+mod sd;
