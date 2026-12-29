@@ -1,0 +1,33 @@
+{
+  "format": "inkboy-preset-v1",
+  "mode": "grayscale",
+  "name": "Alt Two",
+  "settings": {
+    "doses": {
+      "K": [0, 1, 12, 3],
+      "D": [5, 0, 6, 7],
+      "L": [8, 9, 0, 10],
+      "W": [11, 2, 4, 0]
+    },
+    "retarget_percent": 150,
+    "scan_policy": "one",
+    "strength": "-11V",
+    "pair_hold": false,
+    "holds": {
+      "K": [true, false, true, true],
+      "D": [false, true, true, false],
+      "L": [true, false, true, false],
+      "W": [false, true, false, true]
+    },
+    "history": "reversals",
+    "weak_white_to_light": "8.8V",
+    "routes": {
+      "L>K>L": { "return": -3, "reverse_percent": 50 },
+      "D>K>D": { "return": 3, "reverse_percent": null },
+      "D>W>D": { "return": 0, "reverse_percent": 75 },
+      "L>W>L": { "return": 2, "reverse_percent": 200 },
+      "D>L>D": { "return": -1, "reverse_percent": 125 },
+      "L>D>L": { "return": 1, "reverse_percent": 175 }
+    }
+  }
+}

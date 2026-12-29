@@ -1274,7 +1274,7 @@
   },
   {
     "name": "preset_json",
-    "fixture": "preset_json.c",
+    "fixture": "preset_json.rs",
     "modules": [
       "display_preset.c",
       "gray_profile_store.c",
