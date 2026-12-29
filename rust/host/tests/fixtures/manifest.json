@@ -1715,7 +1715,7 @@
   },
   {
     "name": "game_audio_rust",
-    "fixture": "game_audio_rust.c",
+    "fixture": "game_audio_rust.rs",
     "modules": [
       "game_audio_sdk.c",
       "game_audio_i2s_pm.c"
