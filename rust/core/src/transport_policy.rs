@@ -39,96 +39,37 @@ pub unsafe extern "C" fn inkboy_trusted_endpoint(
 }
 
 #[cfg(target_arch = "xtensa")]
-mod esp {
-    use super::*;
-    use crate::sync_wire::Transport;
-    use core::ffi::{c_int, c_void};
-    #[repr(C)]
-    pub struct Context {
-        endpoint: *const c_char,
-        client: *mut c_void,
-        redirect: [c_char; 128],
-        active_endpoint: [c_char; 128],
-    }
-    crate::target_abi::layout!(Context, ANKI_ESP_CONTEXT_T_SIZE, ANKI_ESP_CONTEXT_T_ALIGN,
-        endpoint => ANKI_ESP_CONTEXT_T_endpoint,
-        client => ANKI_ESP_CONTEXT_T_client,
-        redirect => ANKI_ESP_CONTEXT_T_redirect,
-        active_endpoint => ANKI_ESP_CONTEXT_T_active_endpoint,
-    );
-    unsafe extern "C" {
-        fn inkboy_http_open_once(
-            context: *mut c_void,
-            method: *const c_char,
-            header: *const c_char,
-            payload: *const c_void,
-            length: usize,
-        ) -> c_int;
-        fn inkboy_http_read(context: *mut c_void, buffer: *mut c_void, capacity: usize) -> c_int;
-        fn inkboy_http_close(context: *mut c_void);
-        fn inkboy_http_log(method: *const c_char, status: c_int, redirect: bool, shard: bool);
-    }
-    unsafe extern "C" fn open(
-        context: *mut c_void,
-        method: *const c_char,
-        header: *const c_char,
-        payload: *const c_void,
-        length: usize,
-    ) -> c_int {
-        let state = unsafe { &mut *context.cast::<Context>() };
-        if state.active_endpoint[0] == 0
-            && !unsafe {
-                inkboy_trusted_endpoint(
-                    state.endpoint,
-                    state.active_endpoint.as_mut_ptr(),
-                    state.active_endpoint.len(),
-                )
-            }
-        {
-            return -1;
+pub(crate) mod esp;
+
+#[cfg(any(target_arch = "xtensa", test))]
+fn request_url(base: &[u8], method: &[u8]) -> Option<[u8; 256]> {
+    let mut url = [0; 256];
+    let mut written = 0;
+    for part in [base, b"/sync/", method] {
+        let end = written + part.len();
+        if end >= url.len() {
+            return None;
         }
-        let mut status = unsafe { inkboy_http_open_once(context, method, header, payload, length) };
-        let state = unsafe { &mut *context.cast::<Context>() };
-        let redirect = state.redirect[0] != 0;
-        unsafe {
-            inkboy_http_log(method, status, redirect, false);
-        }
-        if status == 308
-            && redirect
-            && matches!(
-                unsafe { CStr::from_ptr(method) }.to_bytes(),
-                b"meta" | b"hostKey"
-            )
-        {
-            let endpoint = state.redirect;
-            unsafe {
-                inkboy_http_close(context);
-            }
-            unsafe {
-                (*context.cast::<Context>()).active_endpoint = endpoint;
-            }
-            status = unsafe { inkboy_http_open_once(context, method, header, payload, length) };
-            unsafe {
-                inkboy_http_log(method, status, false, true);
-            }
-        }
-        status
+        url[written..end].copy_from_slice(part);
+        written = end;
     }
-    /// # Safety
-    /// Context must be valid and remain alive while the transport is used.
-    #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn anki_esp_transport(context: *mut Context) -> Transport {
-        Transport {
-            context: context.cast(),
-            open: Some(open),
-            read: Some(inkboy_http_read),
-            close: Some(inkboy_http_close),
-        }
-    }
+    Some(url)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bounded_sync_url() {
+        let url = super::request_url(b"https://sync.ankiweb.net", b"meta").unwrap();
+        assert_eq!(
+            core::ffi::CStr::from_bytes_until_nul(&url)
+                .unwrap()
+                .to_bytes(),
+            b"https://sync.ankiweb.net/sync/meta"
+        );
+        assert!(super::request_url(&[b'a'; 128], &[b'b'; 121]).is_some());
+        assert!(super::request_url(&[b'a'; 128], &[b'b'; 122]).is_none());
+    }
     use super::*;
     #[test]
     fn endpoint_whitelist() {

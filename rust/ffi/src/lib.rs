@@ -10,3 +10,6 @@ fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
     }
     unsafe { abort() }
 }
+
+#[cfg(target_arch = "xtensa")]
+mod platform;

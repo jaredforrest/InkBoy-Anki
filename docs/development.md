@@ -23,7 +23,7 @@ This exercises the renderer, scheduling, persistent review journal and the offic
 
 ## Target ABI checks
 
-ESP-IDF compiles `cmake/target_abi.c` with the exact compiler options and headers it uses for the Anki transport. CMake extracts compile-time values from the resulting object and generates Rust constants in the build directory. The probe object is excluded from the firmware. A normal `idf.py build` performs this step automatically before Cargo builds the target archive.
+ESP-IDF compiles `cmake/target_abi.c` with the same compiler options and headers as the Anki component’s pinned Zstandard source. The probe checks the HTTP client signatures and extracts the TLS, request and event fields used by the Rust transport. CMake extracts compile-time values from the resulting object and generates Rust constants in the build directory. The probe object is excluded from the firmware. A normal `idf.py build` performs this step automatically before Cargo builds the target archive.
 
 The checks cover file flags, error numbers, directory entries, scalar and offset types, shared structure sizes, alignments and field offsets, and native function signatures. The Rust compiler also rejects inconsistent extern declarations. This guards against host/target and SDK configuration differences. For example, ESP-IDF's Picolibc uses an `O_CREAT` value of 64, while Newlib uses 512. The Rust download code uses the build's generated value for exclusive file creation.
 

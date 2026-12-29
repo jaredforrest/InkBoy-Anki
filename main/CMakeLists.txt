@@ -8,14 +8,14 @@ if(INKBOY_GDEM0189T61_FIRST_LIGHT)
     return()
 endif()
 
-set(inkboy_entry "app.c")
+set(inkboy_entry)
 if(INKBOY_GDEM_PROBE)
     set(inkboy_entry "gdem_probe.c")
 endif()
 
-idf_component_register(SRCS "${inkboy_entry}" "anki_wifi.c" "anki_standalone_ui.c" "clock.c" "controller.c" "game_session.c"
+idf_component_register(SRCS ${inkboy_entry} "anki_wifi.c" "controller.c" "game_session.c"
     "game_storage.c" "gray_settings_ui.c"
-    "input.c" "menu_idle.c" "screen.c" "wired_pad.c" "usb_sd.c" "rust_platform.c"
+    "input.c" "menu_idle.c" "screen.c" "wired_pad.c" "usb_sd.c"
     INCLUDE_DIRS "." PRIV_REQUIRES esp_driver_usb_serial_jtag esp_pm espressif__esp_tinyusb REQUIRES anki_standalone espressif__cjson game_audio ble_gamepad nvs_flash fatfs esp32-gameboy epd_fast ssd1681_fast ws154_pins ws154_power esp_timer esp_driver_gpio esp_driver_i2c esp_hw_support esp_wifi esp_netif esp_event esp_http_client)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/inkboy_rust.cmake")
@@ -23,7 +23,6 @@ inkboy_link_rust(${COMPONENT_LIB})
 
 if(INKBOY_DIAGNOSTICS)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE INKBOY_DIAGNOSTICS=1)
-    target_sources(${COMPONENT_LIB} PRIVATE "diagnostics.c")
 endif()
 
 if(INKBOY_GDEM_PROBE)
@@ -35,7 +34,6 @@ endif()
 
 if(INKBOY_GDEM_PLAYER)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE INKBOY_GDEM_PLAYER=1)
-    target_sources(${COMPONENT_LIB} PRIVATE "gdem_darkness.c")
 endif()
 
 if(INKBOY_PHYSICAL_TEST)

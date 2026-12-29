@@ -24,9 +24,9 @@ const BATCH: usize = 100;
 const MAX_REVIEWS: u32 = 256;
 #[repr(C)]
 pub struct Client {
-    transport: Transport,
-    key: *const c_char,
-    session: *const c_char,
+    pub(crate) transport: Transport,
+    pub(crate) key: *const c_char,
+    pub(crate) session: *const c_char,
 }
 crate::target_abi::layout!(Client, ANKI_SYNC_CLIENT_T_SIZE, ANKI_SYNC_CLIENT_T_ALIGN,
     transport => ANKI_SYNC_CLIENT_T_transport,

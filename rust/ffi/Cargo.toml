@@ -12,6 +12,10 @@ test = false
 inkboy-core = { path = "../core" }
 
 [features]
+panel-probe = []
+physical-test = []
+standalone-probe = ["inkboy-core/standalone-probe"]
+diagnostics = []
 default = ["snapshot"]
 snapshot = ["inkboy-core/snapshot"]
 menu = ["inkboy-core/menu"]

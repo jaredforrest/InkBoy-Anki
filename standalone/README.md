@@ -5,7 +5,7 @@ offline Anki reviewer to the **Waveshare ESP32-S3-ePaper-1.54 V2** (8 MB flash,
 8 MB PSRAM). It uses the existing 200 × 200 display, two board buttons and
 optional InkBoy controller. Games retain the original emulator and display path.
 
-Direct AnkiWeb download and review synchronization have been tested on physical hardware using disposable review uploads. Pronunciation and review controls have host tests and an ESP32-S3 build; physical speaker output remains to be verified.
+Earlier firmware verified direct AnkiWeb download and review synchronization on hardware using disposable uploads. The Rust HTTP transport still needs a hardware sync test. Pronunciation and review controls have host tests and an ESP32-S3 build; physical speaker output remains to be verified.
 
 ## What is supported
 

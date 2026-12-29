@@ -1,9 +1,9 @@
-# Compile the ABI probe with the same command and SDK headers as the Anki
-# transport. Extract compile-time values without attempting to run Xtensa code.
+# Use the Anki component’s Zstandard compile command and SDK headers.
+# Extract compile-time values without attempting to run Xtensa code.
 file(READ "${BUILD_DIR}/compile_commands.json" commands)
-string(REGEX MATCH "{[^{}]*\"file\"[ \t\r\n]*:[ \t\r\n]*\"[^\"]*/standalone/native/esp_transport\\.c\"[^{}]*}" entry "${commands}")
+string(REGEX MATCH "{[^{}]*\"file\"[ \t\r\n]*:[ \t\r\n]*\"[^\"]*/common/entropy_common\\.c\"[^{}]*}" entry "${commands}")
 if(NOT entry)
-    message(FATAL_ERROR "Cannot find the ESP-IDF transport compilation command")
+    message(FATAL_ERROR "Cannot find the ESP-IDF Anki codec compilation command")
 endif()
 string(JSON command GET "${entry}" command)
 string(JSON source GET "${entry}" file)

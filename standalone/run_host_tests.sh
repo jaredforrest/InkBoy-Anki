@@ -23,7 +23,6 @@ while IFS= read -r define; do
 done < standalone/codec-defines.txt
 "$CC" -shared -fPIC -O2 -D_GNU_SOURCE "$@" \
     -Istandalone/vendor/sqlite -Istandalone/vendor/zstd -Istandalone/native -I"$cjson" \
-    $(find standalone/native -name '*.c' ! -name esp_transport.c -print) \
     "$cjson/cJSON.c" standalone/vendor/sqlite/sqlite3.c \
     standalone/vendor/zstd/common/*.c standalone/vendor/zstd/compress/*.c standalone/vendor/zstd/decompress/*.c \
     -Wl,--whole-archive "$work/rust/release/libinkboy_ffi.a" -Wl,--no-whole-archive \

@@ -8,6 +8,7 @@ license = "MIT"
 crate-type = ["rlib"]
 
 [features]
+standalone-probe = []
 menu = []
 app = []
 gdem = []

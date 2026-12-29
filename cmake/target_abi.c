@@ -68,3 +68,95 @@ TYPE(POINTER, void *);
 #include "abi/application_layouts.h"
 #include "abi/platform_types.h"
 #include "abi/signatures.h"
+
+/* Rust passes this shared lock only to the matching FreeRTOS entry points. */
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+_Static_assert(sizeof(portMUX_TYPE) == 8 && _Alignof(portMUX_TYPE) == 4, "lock layout");
+_Static_assert(offsetof(portMUX_TYPE, owner) == 0 && offsetof(portMUX_TYPE, count) == 4, "lock fields");
+_Static_assert(SPINLOCK_FREE == 0xb33fffff && portMUX_NO_TIMEOUT == -1, "lock constants");
+_Static_assert(tskNO_AFFINITY == 0x7fffffff, "task affinity");
+CONSTANT(CONFIG_FREERTOS_HZ);
+#ifdef CONFIG_FREERTOS_CHECK_PORT_CRITICAL_COMPLIANCE
+ABI(CHECK_CRITICAL, 1);
+#else
+ABI(CHECK_CRITICAL, 0);
+#endif
+
+#include "ws154_pins.h"
+CONSTANT(WS154_BTN_PWR);
+
+/* Only the SDK knows the enabled HTTP/TLS configuration fields. */
+#include "esp_crt_bundle.h"
+TYPE(HTTP_CONFIG, esp_http_client_config_t);
+FIELD(HTTP_CONFIG, esp_http_client_config_t, url);
+FIELD(HTTP_CONFIG, esp_http_client_config_t, method);
+FIELD(HTTP_CONFIG, esp_http_client_config_t, timeout_ms);
+FIELD(HTTP_CONFIG, esp_http_client_config_t, disable_auto_redirect);
+FIELD(HTTP_CONFIG, esp_http_client_config_t, crt_bundle_attach);
+FIELD(HTTP_CONFIG, esp_http_client_config_t, buffer_size);
+FIELD(HTTP_CONFIG, esp_http_client_config_t, buffer_size_tx);
+FIELD(HTTP_CONFIG, esp_http_client_config_t, event_handler);
+FIELD(HTTP_CONFIG, esp_http_client_config_t, user_data);
+FIELD(HTTP_EVENT, esp_http_client_event_t, event_id);
+FIELD(HTTP_EVENT, esp_http_client_event_t, user_data);
+FIELD(HTTP_EVENT, esp_http_client_event_t, header_key);
+FIELD(HTTP_EVENT, esp_http_client_event_t, header_value);
+CONSTANT(HTTP_EVENT_ON_HEADER);
+CONSTANT(HTTP_METHOD_POST);
+_Static_assert(sizeof(esp_http_client_method_t) == 4 && sizeof(esp_http_client_event_id_t) == 4, "HTTP enums");
+SIGNATURE(esp_http_client_init, esp_http_client_handle_t (*)(const esp_http_client_config_t *));
+SIGNATURE(esp_http_client_set_header, esp_err_t (*)(esp_http_client_handle_t, const char *, const char *));
+SIGNATURE(esp_http_client_open, esp_err_t (*)(esp_http_client_handle_t, int));
+SIGNATURE(esp_http_client_write, int (*)(esp_http_client_handle_t, const char *, int));
+SIGNATURE(esp_http_client_fetch_headers, int64_t (*)(esp_http_client_handle_t));
+SIGNATURE(esp_http_client_get_status_code, int (*)(esp_http_client_handle_t));
+SIGNATURE(esp_http_client_read, int (*)(esp_http_client_handle_t, char *, int));
+SIGNATURE(esp_http_client_is_complete_data_received, bool (*)(esp_http_client_handle_t));
+SIGNATURE(esp_http_client_cleanup, esp_err_t (*)(esp_http_client_handle_t));
+SIGNATURE(esp_crt_bundle_attach, esp_err_t (*)(void *));
+
+#include "driver/i2c_master.h"
+#include <sys/time.h>
+CONSTANT(WS154_I2C_SDA);
+CONSTANT(WS154_I2C_SCL);
+CONSTANT(WS154_CODEC_RAIL);
+CONSTANT(WS154_AMP_ENABLE);
+CONSTANT(I2C_CLK_SRC_DEFAULT);
+CONSTANT(I2C_ADDR_BIT_LEN_7);
+_Static_assert(sizeof(time_t) == 8 && sizeof(struct timeval) == 16 &&
+               offsetof(struct timeval, tv_usec) == 8, "RTC time");
+_Static_assert(sizeof(i2c_master_bus_config_t) == 32 &&
+    offsetof(i2c_master_bus_config_t, sda_io_num) == 4 &&
+    offsetof(i2c_master_bus_config_t, scl_io_num) == 8 &&
+    offsetof(i2c_master_bus_config_t, clk_source) == 12 &&
+    offsetof(i2c_master_bus_config_t, glitch_ignore_cnt) == 16 &&
+    offsetof(i2c_master_bus_config_t, flags) == 28, "RTC bus");
+_Static_assert(sizeof(i2c_device_config_t) == 20 &&
+    offsetof(i2c_device_config_t, device_address) == 4 &&
+    offsetof(i2c_device_config_t, scl_speed_hz) == 8, "RTC device");
+
+#include "esp_netif_sntp.h"
+#include <time.h>
+CONSTANT(CONFIG_LWIP_SNTP_MAX_SERVERS);
+CONSTANT(IP_EVENT_STA_GOT_IP);
+TYPE(SNTP_CONFIG, esp_sntp_config_t);
+FIELD(SNTP_CONFIG, esp_sntp_config_t, servers);
+FIELD(SNTP_CONFIG, esp_sntp_config_t, ip_event_to_renew);
+TYPE(LOCAL_TM, struct tm);
+FIELD(LOCAL_TM, struct tm, tm_year);
+FIELD(LOCAL_TM, struct tm, tm_yday);
+FIELD(LOCAL_TM, struct tm, tm_hour);
+FIELD(LOCAL_TM, struct tm, tm_min);
+
+#include "esp_system.h"
+#include "gb_emulator.h"
+CONSTANT(ESP_RST_PANIC);
+CONSTANT(ESP_RST_INT_WDT);
+CONSTANT(ESP_RST_TASK_WDT);
+CONSTANT(ESP_RST_WDT);
+CONSTANT(ESP_RST_BROWNOUT);
+CONSTANT(GB_AUDIO_SAMPLE_RATE);
+CONSTANT(WS154_BTN_BOOT);
+CONSTANT(WS154_EPD_PWR);
+CONSTANT(GPIO_MODE_INPUT);

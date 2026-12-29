@@ -1,4 +1,4 @@
-//! RTC recovery and system-time synchronisation; SDK I2C handles stay in clock.c.
+//! RTC recovery and system-time synchronisation; SDK I2C handles live in the firmware platform module.
 use crate::rtc;
 use core::sync::atomic::{AtomicBool, Ordering::SeqCst};
 const PLAUSIBLE: i64 = 1704067200;
