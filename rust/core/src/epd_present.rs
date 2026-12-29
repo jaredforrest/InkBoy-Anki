@@ -175,3 +175,5 @@ pub use lifecycle::{
     epd_present, epd_present_adopt, epd_present_clean, epd_present_close, epd_present_once,
     epd_present_service, epd_present_service_deadline, epd_present_take,
 };
+#[cfg(any(target_arch = "xtensa", feature = "screen"))]
+mod screen;

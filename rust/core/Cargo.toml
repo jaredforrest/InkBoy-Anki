@@ -36,6 +36,7 @@ display-drive = []
 game-view = []
 
 epd-present = []
+screen = ["epd-present"]
 
 controller = []
 

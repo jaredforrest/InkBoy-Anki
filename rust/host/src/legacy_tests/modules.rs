@@ -75,6 +75,7 @@ pub(super) fn rust_module(module: &str) -> bool {
             | "drive_counters.c"
             | "game_view.c"
             | "epd_present.c"
+            | "screen.c"
             | "gray_plan.c"
             | "gray_plan_parallel.c"
             | "gray_doses.c"
@@ -120,6 +121,7 @@ pub(super) fn features(case: &Case, source: &str, modules: &[&str]) -> Option<Ve
         ("display-drive", display_drive),
         ("game-view", game_view),
         ("epd-present", epd_present),
+        ("screen", modules.contains(&"screen.c")),
         ("controller", controller),
         ("gray-plan", needs_planner(case, modules)),
         ("gray-host-threads", case.name == "gray_parallel_rust"),

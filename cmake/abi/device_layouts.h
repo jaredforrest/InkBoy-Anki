@@ -149,3 +149,10 @@ FIELD(LATEST_FRAME_T, latest_frame_t, pixels);
 FIELD(LATEST_FRAME_T, latest_frame_t, middle);
 FIELD(LATEST_FRAME_T, latest_frame_t, front);
 FIELD(LATEST_FRAME_T, latest_frame_t, back);
+
+#include "gb_video.h"
+TYPE(GB_VIDEO, gb_video_t);
+FIELD(GB_VIDEO, gb_video_t, previous);
+FIELD(GB_VIDEO, gb_video_t, valid);
+#include "fast_display.h"
+_Static_assert(FAST_DISPLAY_IMAGE_PERIOD_US == 33334, "grayscale cadence");
