@@ -112,13 +112,11 @@ pub unsafe extern "C" fn snapshot_vfs_register() -> c_int {
     }
     unsafe { sqlite3_vfs_register(VFS.0.get(), 0) }
 }
-#[unsafe(no_mangle)]
 /// # Safety
 /// Only SQLite's initialization routine may call this entry point.
 pub unsafe extern "C" fn sqlite3_os_init() -> c_int {
     unsafe { sqlite3_vfs_register(VFS.0.get(), 1) }
 }
-#[unsafe(no_mangle)]
 pub extern "C" fn sqlite3_os_end() -> c_int {
     0
 }

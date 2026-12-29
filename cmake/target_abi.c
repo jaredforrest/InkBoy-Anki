@@ -160,3 +160,24 @@ CONSTANT(GB_AUDIO_SAMPLE_RATE);
 CONSTANT(WS154_BTN_BOOT);
 CONSTANT(WS154_EPD_PWR);
 CONSTANT(GPIO_MODE_INPUT);
+
+/* Use the target SDK's exact Wi-Fi defaults. The two live SDK symbols are
+ * bound in Rust at runtime and the build rejects any other relocations. */
+TYPE(WIFI_INIT, wifi_init_config_t);
+FIELD(WIFI_INIT, wifi_init_config_t, osi_funcs);
+FIELD(WIFI_INIT, wifi_init_config_t, wpa_crypto_funcs);
+TYPE(WIFI_HOOKS, wpa_crypto_funcs_t);
+TYPE(WIFI_STATION, wifi_config_t);
+FIELD(WIFI_STATION, wifi_config_t, sta);
+ABI(WIFI_SSID, offsetof(wifi_config_t, sta.ssid));
+ABI(WIFI_PASSWORD, offsetof(wifi_config_t, sta.password));
+CONSTANT(WIFI_MODE_STA);
+CONSTANT(WIFI_STORAGE_RAM);
+CONSTANT(WIFI_IF_STA);
+CONSTANT(WIFI_EVENT_STA_DISCONNECTED);
+_Static_assert(sizeof(((wifi_config_t *)0)->sta.ssid) == 32 &&
+               sizeof(((wifi_config_t *)0)->sta.password) == 64, "station bounds");
+#define g_wifi_default_wpa_crypto_funcs {0}
+const wifi_init_config_t wifi_defaults __attribute__((section(".inkboy_wifi"))) =
+    WIFI_INIT_CONFIG_DEFAULT();
+#undef g_wifi_default_wpa_crypto_funcs

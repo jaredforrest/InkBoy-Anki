@@ -51,3 +51,4 @@ mod clock;
     not(feature = "standalone-probe")
 ))]
 mod startup;
+mod wifi;
