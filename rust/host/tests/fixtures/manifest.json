@@ -1129,7 +1129,7 @@
   },
   {
     "name": "menu_idle",
-    "fixture": "menu_idle.c",
+    "fixture": "menu_idle.rs",
     "modules": [
       "input.c",
       "controller.c",
