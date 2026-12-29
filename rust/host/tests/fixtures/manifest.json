@@ -1515,7 +1515,7 @@
   },
   {
     "name": "video_settings",
-    "fixture": "video_settings.c",
+    "fixture": "video_settings.rs",
     "modules": [
       "settings_ui.c",
       "game_video.c",
