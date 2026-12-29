@@ -1648,7 +1648,7 @@
   },
   {
     "name": "fast_display_grayscale",
-    "fixture": "fast_display_grayscale.c",
+    "fixture": "fast_display_grayscale.rs",
     "modules": [
       "fast_display.c",
       "gray_doses.c",
