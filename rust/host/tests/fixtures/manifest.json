@@ -927,7 +927,7 @@
   },
   {
     "name": "gray_adaptive_ui",
-    "fixture": "gray_adaptive_ui.c",
+    "fixture": "gray_adaptive_ui.rs",
     "modules": [
       "gray_profile_store.c",
       "gray_motion.c",
@@ -967,7 +967,7 @@
   },
   {
     "name": "gray_settings_ui",
-    "fixture": "gray_settings_ui.c",
+    "fixture": "gray_settings_ui.rs",
     "modules": [
       "gray_profile_store.c",
       "gray_motion.c",
