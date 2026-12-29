@@ -43,7 +43,6 @@ unsafe extern "C" {
     fn host_task_find(name: *const c_char) -> Task;
     fn host_task_run(task: Task);
     fn host_task_delays() -> u32;
-    fn run_limited(task: Task, limit: u32) -> u32;
     fn host_gpio_interrupt_armed(pin: i32, kind: i32) -> bool;
     fn input_start_hardware_watch() -> i32;
     fn input_load_mapping(handle: u32);

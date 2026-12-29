@@ -115,3 +115,27 @@ pub(super) fn unplugged_pad_releases_and_sleeps() {
         assert!(controller_raw() == B && int_armed());
     }
 }
+// Polling with a stuck interrupt never blocks. Bound the host task explicitly
+// so every Rust frame returns normally and the fake scheduler restores state.
+static mut BUDGET: Option<u32> = None;
+#[unsafe(no_mangle)]
+pub extern "C" fn inkboy_host_stop_sampling() -> bool {
+    unsafe {
+        if let Some(left) = BUDGET {
+            BUDGET = Some(left - 1);
+            left == 1
+        } else {
+            false
+        }
+    }
+}
+fn run_limited(task: Task, limit: u32) -> u32 {
+    assert!(limit > 0);
+    unsafe {
+        BUDGET = Some(limit);
+        host_task_run(task);
+        let remaining = BUDGET.unwrap();
+        BUDGET = None;
+        remaining
+    }
+}

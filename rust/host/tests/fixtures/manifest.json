@@ -1057,7 +1057,7 @@
   },
   {
     "name": "input",
-    "fixture": "input.c",
+    "fixture": "input.rs",
     "modules": [
       "input.c",
       "controller.c"
@@ -1576,7 +1576,7 @@
       "fake_usb_gamepad.rs"
     ],
     "optimize": "-O1",
-    "extra_sources": ["rust/host/tests/fixtures/wired_pad.c"],
+    "extra_sources": [],
     "vendor_sources": [],
     "scenarios": [
       [
