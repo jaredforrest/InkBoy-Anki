@@ -2,7 +2,8 @@
 use crate::root;
 use anyhow::{Context, Result, ensure};
 use regex::Regex;
-use sha2::{Digest, Sha256};
+#[path = "safety/gdem.rs"]
+mod gdem;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -28,17 +29,7 @@ fn scan(
                 .is_some_and(|name| name.as_encoded_bytes().ends_with(b"_impl.h"))
         {
             let source = fs::read_to_string(&path)?;
-            // The separately selected GDEM first-light/probe driver is an
-            // existing raw panel transport. Only the established source is
-            // accepted here; any change still requires a fresh audit.
-            let gdem = path == root().join("main/gdem_panel.c");
-            if gdem {
-                ensure!(
-                    format!("{:x}", Sha256::digest(source.as_bytes()))
-                        == "3b9454db040b810033b802c3abd07e9f303bcf35498c33b529c242f6b96dadf3",
-                    "GDEM transport changed: review required"
-                );
-            }
+            let gdem = path == root().join("main/gdem_spi.rs");
             let code = comment.replace_all(&source, "");
             let vendor = path
                 .components()
@@ -101,6 +92,7 @@ fn check_commands(driver: &Path, comments: &Regex) -> Result<()> {
 }
 
 fn check_sources(root: &Path, comments: &Regex) -> Result<()> {
+    gdem::check(root)?;
     let forbidden = Regex::new(r"(?i)\b0x30\b")?;
     let raw_spi = Regex::new(r"\bspi_device_(polling_transmit|transmit|queue_trans)\s*\(")?;
     let efuse = Regex::new(r"\besp_efuse_\w+\s*\(")?;
@@ -117,13 +109,9 @@ fn check_sources(root: &Path, comments: &Regex) -> Result<()> {
         }
     }
     // Include the Rust firmware source as it replaces native C modules.
-    scan(
-        &root.join("rust/core/src"),
-        comments,
-        &forbidden,
-        &raw_spi,
-        &efuse,
-    )?;
+    for dir in ["rust/core/src", "rust/ffi/src", "rust/first-light"] {
+        scan(&root.join(dir), comments, &forbidden, &raw_spi, &efuse)?;
+    }
     Ok(())
 }
 

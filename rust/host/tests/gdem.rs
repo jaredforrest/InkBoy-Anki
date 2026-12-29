@@ -7,25 +7,18 @@ use std::process::Command;
 fn first_light_trace() {
     let work = tempfile::tempdir().unwrap();
     let binary = work.path().join("gdem-trace");
-    let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
-    run(Command::new(cc)
+    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    run(Command::new(rustc)
         .current_dir(root())
         .args([
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-            "-std=c11",
-            "-fsanitize=address,undefined",
-            "-Imain",
-            "-Icomponents/esp32-ws154/tests/host_fakes",
-            "-Icomponents/esp32-ws154/components/ws154_pins/include",
-            "main/gdem_panel.c",
-            "rust/host/tests/fixtures/gdem_trace.c",
+            "--edition=2024",
+            "-Dwarnings",
+            "rust/host/tests/fixtures/gdem_trace.rs",
             "-o",
         ])
         .arg(&binary))
     .unwrap();
-    let trace = Command::new(binary).arg("trace").output().unwrap();
+    let trace = Command::new(binary).output().unwrap();
     assert!(
         trace.status.success(),
         "{}",

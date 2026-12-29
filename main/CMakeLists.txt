@@ -3,8 +3,11 @@ if(INKBOY_GDEM_PROBE AND (NOT INKBOY_GDEM_PLAYER OR INKBOY_GDEM0189T61_FIRST_LIG
 endif()
 
 if(INKBOY_GDEM0189T61_FIRST_LIGHT)
-    idf_component_register(SRCS "gdem0189t61_first_light.c" "gdem_panel.c" INCLUDE_DIRS "."
+    idf_component_register(SRCS "../rust/first-light/lib.rs" INCLUDE_DIRS "."
         REQUIRES ws154_pins ws154_power esp_driver_gpio esp_driver_spi esp_driver_usb_serial_jtag esp_timer)
+    set_property(TARGET ${COMPONENT_LIB} PROPERTY LINKER_LANGUAGE C)
+    include("${CMAKE_CURRENT_LIST_DIR}/../cmake/inkboy_rust.cmake")
+    inkboy_link_rust(${COMPONENT_LIB})
     return()
 endif()
 

@@ -7,6 +7,10 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 if(INKBOY_GDEM_PLAYER)
     idf_build_set_property(COMPILE_DEFINITIONS "WS154_PANEL_GDEM0189T61=1" APPEND)
 endif()
+if(INKBOY_GDEM0189T61_FIRST_LIGHT)
+    # Standalone first light has no game, network or study dependencies.
+    set(COMPONENTS main)
+endif()
 project(inkboy)
 
 # Keep the upstream display submodule pinned. Rust supplies these ABI-

@@ -29,22 +29,35 @@ function(inkboy_link_rust component)
             string(APPEND rust_features ",gdem")
         endif()
         set(target_dir "${CMAKE_BINARY_DIR}/inkboy-rust")
-        set(archive "${target_dir}/${rust_target}/release/libinkboy_ffi.a")
+        if(INKBOY_GDEM0189T61_FIRST_LIGHT)
+            set(package inkboy-first-light)
+            set(abi_probe "${repo}/main/gdem_panel.h")
+            set(features "")
+            set(rust_sources "${repo}/main/gdem_panel.rs" "${repo}/main/gdem_spi.rs" "${repo}/rust/first-light/Cargo.toml")
+            file(GLOB first_light CONFIGURE_DEPENDS "${repo}/rust/first-light/*.rs")
+            list(APPEND rust_sources ${first_light})
+        else()
+            set(package inkboy-ffi)
+            set(abi_probe "${repo}/cmake/target_abi.c")
+            set(features --features "${rust_features}")
+            file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${repo}/rust/core/src/*.rs" "${repo}/rust/ffi/src/*.rs")
+        endif()
+        string(REPLACE "-" "_" library "${package}")
+        set(archive "${target_dir}/${rust_target}/release/lib${library}.a")
         set(target_abi "${CMAKE_BINARY_DIR}/inkboy-target-abi.rs")
         idf_build_get_property(idf_root IDF_PATH)
         add_custom_command(OUTPUT "${target_abi}"
             COMMAND "${CMAKE_COMMAND}" "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
-                "-DPROBE=${repo}/cmake/target_abi.c" "-DOUTPUT=${target_abi}"
+                "-DPROBE=${abi_probe}" "-DOUTPUT=${target_abi}"
                 "-DIDF_ROOT=${idf_root}" "-DNM=${CMAKE_NM}" -P "${repo}/cmake/read_target_abi.cmake"
-            DEPENDS "${repo}/cmake/target_abi.c" "${repo}/cmake/read_target_abi.cmake"
+            DEPENDS "${abi_probe}" "${repo}/cmake/read_target_abi.cmake"
                 "${CMAKE_BINARY_DIR}/compile_commands.json"
             DEPFILE "${target_abi}.d"
             VERBATIM)
-        file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${repo}/rust/core/src/*.rs" "${repo}/rust/ffi/src/*.rs")
         add_custom_command(OUTPUT "${archive}"
             COMMAND "${CMAKE_COMMAND}" -E env "INKBOY_TARGET_ABI=${target_abi}"
                 "${INKBOY_RUST_CARGO}" ${toolchain_args} build --locked -Z build-std=core
-                --release --package inkboy-ffi --features "${rust_features}" --target "${rust_target}" --target-dir "${target_dir}"
+                --release --package "${package}" ${features} --target "${rust_target}" --target-dir "${target_dir}"
                 --manifest-path "${repo}/Cargo.toml"
             DEPENDS ${rust_sources} "${target_abi}" "${repo}/Cargo.toml" "${repo}/Cargo.lock"
                 "${repo}/rust/core/Cargo.toml" "${repo}/rust/ffi/Cargo.toml"

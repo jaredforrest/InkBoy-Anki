@@ -417,6 +417,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkboy-first-light"
+version = "0.1.0"
+
+[[package]]
 name = "inkboy-tools"
 version = "0.1.0"
 dependencies = [

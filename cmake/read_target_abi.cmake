@@ -1,17 +1,29 @@
-# Use the Anki component’s Zstandard compile command and SDK headers.
+# Use an SDK SPI compile command for first light and the Anki codec for the player.
 # Extract compile-time values without attempting to run Xtensa code.
 file(READ "${BUILD_DIR}/compile_commands.json" commands)
-string(REGEX MATCH "{[^{}]*\"file\"[ \t\r\n]*:[ \t\r\n]*\"[^\"]*/common/entropy_common\\.c\"[^{}]*}" entry "${commands}")
+if(PROBE MATCHES "gdem_panel[.]h$")
+    set(unit "spi_master[.]c")
+else()
+    set(unit "common/entropy_common[.]c")
+endif()
+string(REGEX MATCH "{[^{}]*\"file\"[ \t\r\n]*:[ \t\r\n]*\"[^\"]*/${unit}\"[^{}]*}" entry "${commands}")
 if(NOT entry)
-    message(FATAL_ERROR "Cannot find the ESP-IDF Anki codec compilation command")
+    message(FATAL_ERROR "Cannot find the ESP-IDF ${unit} compilation command")
 endif()
 string(JSON command GET "${entry}" command)
 string(JSON source GET "${entry}" file)
 string(JSON directory GET "${entry}" directory)
 separate_arguments(args NATIVE_COMMAND "${command}")
-get_filename_component(managed "${PROBE}/../../managed_components" ABSOLUTE)
-list(APPEND args "-DCFG_TUSB_MCU=OPT_MCU_ESP32S3" "-I${managed}/espressif__esp_tinyusb/include" "-I${managed}/espressif__tinyusb/src")
-list(APPEND args "-I${IDF_ROOT}/components/esp_driver_usb_serial_jtag/include")
+if(PROBE MATCHES "gdem_panel[.]h$")
+    get_filename_component(repo "${PROBE}/../.." ABSOLUTE)
+    list(APPEND args "-I${repo}/components/esp32-ws154/components/ws154_pins/include"
+        -DINKBOY_FIRST_LIGHT_ABI -include "${PROBE}" -x c /dev/null)
+else()
+    list(APPEND args "${PROBE}")
+    get_filename_component(managed "${PROBE}/../../managed_components" ABSOLUTE)
+    list(APPEND args "-DCFG_TUSB_MCU=OPT_MCU_ESP32S3" "-I${managed}/espressif__esp_tinyusb/include" "-I${managed}/espressif__tinyusb/src")
+    list(APPEND args "-I${IDF_ROOT}/components/esp_driver_usb_serial_jtag/include")
+endif()
 list(REMOVE_ITEM args "${source}")
 list(FIND args "-o" index)
 if(index LESS 0)
@@ -19,7 +31,7 @@ if(index LESS 0)
 endif()
 list(REMOVE_AT args ${index})
 list(REMOVE_AT args ${index})
-execute_process(COMMAND ${args} "${PROBE}" -o "${OUTPUT}.o"
+execute_process(COMMAND ${args} -o "${OUTPUT}.o"
     -MD -MF "${OUTPUT}.d" -MT "${OUTPUT}"
     WORKING_DIRECTORY "${directory}" COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${NM}" -S --format=posix "${OUTPUT}.o"
@@ -34,32 +46,34 @@ foreach(symbol IN LISTS matches)
     math(EXPR value "0x${CMAKE_MATCH_2} - 1")
     string(APPEND content "pub const ${CMAKE_MATCH_1}: usize = ${value};\n")
 endforeach()
-# Build an SDK-specific default configuration without running target code.
-string(REGEX REPLACE "nm$" "objdump" dump "${NM}")
-string(REGEX REPLACE "nm$" "objcopy" copy "${NM}")
-execute_process(COMMAND "${dump}" -r -j .inkboy_wifi "${OUTPUT}.o"
-    OUTPUT_VARIABLE relocations COMMAND_ERROR_IS_FATAL ANY)
-string(REGEX MATCHALL "R_XTENSA_[^\n]+" entries "${relocations}")
-if(NOT entries MATCHES "^R_XTENSA_32 +g_wifi_osi_funcs$" OR
-   NOT relocations MATCHES "00000000 R_XTENSA_32 +g_wifi_osi_funcs")
-    message(FATAL_ERROR "Review new SDK Wi-Fi initializer pointers before linking")
-endif()
-execute_process(COMMAND "${copy}" -O binary -j .inkboy_wifi "${OUTPUT}.o" "${OUTPUT}.wifi"
-    COMMAND_ERROR_IS_FATAL ANY)
-file(READ "${OUTPUT}.wifi" defaults HEX)
-string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${defaults}")
-string(APPEND content "pub const WIFI_DEFAULTS: [u8; WIFI_INIT_SIZE] = [${bytes}];\n")
-if(content MATCHES "const BT_INIT_SIZE:")
-    execute_process(COMMAND "${dump}" -r -j .inkboy_bt "${OUTPUT}.o"
+if(content MATCHES "const WIFI_INIT_SIZE:")
+    # Build an SDK-specific default configuration without running target code.
+    string(REGEX REPLACE "nm$" "objdump" dump "${NM}")
+    string(REGEX REPLACE "nm$" "objcopy" copy "${NM}")
+    execute_process(COMMAND "${dump}" -r -j .inkboy_wifi "${OUTPUT}.o"
         OUTPUT_VARIABLE relocations COMMAND_ERROR_IS_FATAL ANY)
-    if(relocations MATCHES "R_XTENSA_")
-        message(FATAL_ERROR "Review new SDK Bluetooth initializer pointers before linking")
+    string(REGEX MATCHALL "R_XTENSA_[^\n]+" entries "${relocations}")
+    if(NOT entries MATCHES "^R_XTENSA_32 +g_wifi_osi_funcs$" OR
+       NOT relocations MATCHES "00000000 R_XTENSA_32 +g_wifi_osi_funcs")
+        message(FATAL_ERROR "Review new SDK Wi-Fi initializer pointers before linking")
     endif()
-    execute_process(COMMAND "${copy}" -O binary -j .inkboy_bt "${OUTPUT}.o" "${OUTPUT}.bt"
+    execute_process(COMMAND "${copy}" -O binary -j .inkboy_wifi "${OUTPUT}.o" "${OUTPUT}.wifi"
         COMMAND_ERROR_IS_FATAL ANY)
-    file(READ "${OUTPUT}.bt" defaults HEX)
+    file(READ "${OUTPUT}.wifi" defaults HEX)
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${defaults}")
-    string(APPEND content "pub const BT_DEFAULTS: [u8; BT_INIT_SIZE] = [${bytes}];\n")
+    string(APPEND content "pub const WIFI_DEFAULTS: [u8; WIFI_INIT_SIZE] = [${bytes}];\n")
+    if(content MATCHES "const BT_INIT_SIZE:")
+        execute_process(COMMAND "${dump}" -r -j .inkboy_bt "${OUTPUT}.o"
+            OUTPUT_VARIABLE relocations COMMAND_ERROR_IS_FATAL ANY)
+        if(relocations MATCHES "R_XTENSA_")
+            message(FATAL_ERROR "Review new SDK Bluetooth initializer pointers before linking")
+        endif()
+        execute_process(COMMAND "${copy}" -O binary -j .inkboy_bt "${OUTPUT}.o" "${OUTPUT}.bt"
+            COMMAND_ERROR_IS_FATAL ANY)
+        file(READ "${OUTPUT}.bt" defaults HEX)
+        string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${defaults}")
+        string(APPEND content "pub const BT_DEFAULTS: [u8; BT_INIT_SIZE] = [${bytes}];\n")
+    endif()
 endif()
 file(WRITE "${OUTPUT}.tmp" "${content}")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${OUTPUT}.tmp" "${OUTPUT}"

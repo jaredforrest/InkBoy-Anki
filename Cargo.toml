@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["rust/host", "rust/core", "rust/ffi"]
+members = ["rust/host", "rust/core", "rust/ffi", "rust/first-light"]
 default-members = ["rust/host", "rust/core", "rust/ffi"]
 
 [profile.release]
