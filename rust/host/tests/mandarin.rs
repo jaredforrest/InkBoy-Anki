@@ -53,7 +53,7 @@ fn media_fixture(root: &std::path::Path) {
 }
 
 #[test]
-#[ignore = "set INKBOY_KOKORO to the output directory of setup-linux-x64.sh"]
+#[ignore = "set INKBOY_KOKORO to the output directory of setup-linux-x64.nu"]
 fn offline_mandarin_cache() {
     let assets = std::path::PathBuf::from(env::var_os("INKBOY_KOKORO").unwrap());
     let dir = tempfile::tempdir().unwrap();

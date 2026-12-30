@@ -1,22 +1,24 @@
 # Development and releases
 
+The repository scripts require Nushell 0.117 or newer.
+
 Host tests compile the real firmware sources against fakes and need no hardware. They use cJSON from `managed_components/`, so run `idf.py reconfigure` once before the first run:
 
 ```sh
-tools/run_tests.sh
+tools/run_tests.nu
 cargo run --locked -p inkboy-tools -- check-safety --config sdkconfig
 ```
 
 `inkboy-tools check-safety` fails if the display driver's command set changes. See [display command checks](how-it-works.md#what-the-safety-check-guards).
 
-`tools/run_tests.sh` also runs `components/esp32-ws154/check-host.sh`. The module's tests need the native toolchain and the host Rust tools, and the Cargo safety command independently audits the application and component command surface.
+`tools/run_tests.nu` also runs `components/esp32-ws154/check-host.sh`. The module's tests need the native toolchain and the host Rust tools, and the Cargo safety command independently audits the application and component command surface.
 
-GCC 16 flags misleading indentation in the pinned WS154 grayscale test. The runner checks the fixture's Git blob ID, then applies `tools/ws154-gcc16.patch` in a temporary copy to make the loop boundary explicit. The assertion, sanitizers and strict warnings stay enabled. The submodule remains untouched. Run `sh tools/check_ws154.sh` to repeat just these checks.
+GCC 16 flags misleading indentation in the pinned WS154 grayscale test. The runner checks the fixture's Git blob ID, then applies `tools/ws154-gcc16.patch` in a temporary copy to make the loop boundary explicit. The assertion, sanitizers and strict warnings stay enabled. The submodule remains untouched. Run `nu tools/check_ws154.nu` to repeat just these checks.
 
 For the standalone reviewer, generate fonts as described in the [Anki guide](../standalone/README.md), set `INKBOY_FONT_DIR`, and run:
 
 ```sh
-sh standalone/run_host_tests.sh
+nu standalone/run_host_tests.nu
 ```
 
 This exercises the renderer, scheduling, persistent review journal and the official Anki sync protocol with disposable collections. The official Anki server package, ESP-IDF utilities and the pinned WS154 host checks use Python.
@@ -37,7 +39,7 @@ Activate ESP-IDF and use a clean tree with the submodule at its committed revisi
 
 ```sh
 idf.py -DINKBOY_DIAGNOSTICS=OFF reconfigure
-tools/make_release.sh <version>
+tools/make_release.nu <version>
 ```
 
 The script builds, runs host tests and the safety check, and writes `dist/inkboy-<version>.bin` (merged image at 0x0), `dist/inkboy-<version>-app.bin` (app only at 0x10000) and `dist/SHA256SUMS`. It stops on failure. See [flashing](flashing.md) for which image to use.

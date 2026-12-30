@@ -89,7 +89,7 @@ fn check_reference_regions(render: &Render) {
 }
 
 #[test]
-#[ignore = "run with generated font atlases: standalone/run_host_tests.sh"]
+#[ignore = "run with generated font atlases: standalone/run_host_tests.nu"]
 fn card_layouts_and_long_examples() {
     let mut render = Render::new();
     for (card, metadata) in samples::conversions()
@@ -118,7 +118,7 @@ fn supported(fields: &str) -> bool {
     unsafe { inkboy_card_supported(c"Custom deck".as_ptr(), fields.as_ptr()) }
 }
 #[test]
-#[ignore = "run with generated font atlases: standalone/run_host_tests.sh"]
+#[ignore = "run with generated font atlases: standalone/run_host_tests.nu"]
 fn stacked_fractions_and_metadata() {
     let mut render = Render::new();
     let card = fields(&[

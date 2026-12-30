@@ -71,6 +71,8 @@ fn build_core(root: &Path, features: Vec<&str>) -> Result<PathBuf> {
     let target = root.join(format!("target/host-ffi-{}", features.join("-")));
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     run(Command::new(cargo)
+        // rustc below resolves transitive rlibs under this isolated target.
+        .env("CARGO_BUILD_BUILD_DIR", &target)
         .current_dir(root)
         .args([
             "build",

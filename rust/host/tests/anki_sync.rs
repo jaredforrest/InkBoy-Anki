@@ -123,7 +123,7 @@ fn prepare_collections(root: &Path, endpoint: &str) -> (String, std::path::PathB
 }
 
 #[test]
-#[ignore = "requires official Anki server and firmware library: standalone/run_host_tests.sh"]
+#[ignore = "requires official Anki server and firmware library: standalone/run_host_tests.nu"]
 fn official_server_review_roundtrip() {
     let lib = unsafe { Library::new(std::env::var_os("INKBOY_NATIVE_LIB").unwrap()).unwrap() };
     let dir = tempfile::tempdir().unwrap();

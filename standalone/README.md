@@ -169,9 +169,9 @@ The device retains pending history when synchronization fails.
 The repository contains native scheduling, journal, wire protocol,
 renderer, safe button-state, and game/display host tests. Native tests
 use disposable collections and an official local Anki sync server. Run the
-existing InkBoy tests from the root with `sh tools/run_tests.sh`. For standalone
+existing InkBoy tests from the root with `nu tools/run_tests.nu`. For standalone
 tests, set `INKBOY_FONT_DIR` to a prepared font directory and run
-`sh standalone/run_host_tests.sh`. The script builds and runs the Rust
+`nu standalone/run_host_tests.nu`. The script builds and runs the Rust
 renderer and journal tests, checks scheduling against synthetic reference
 values captured from official Anki 26.11, and runs the review protocol against the official sync server. Set
 `ANKI_SYNC_SERVER` to a standalone server executable, or set `PYTHON` to the

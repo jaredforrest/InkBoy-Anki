@@ -29,7 +29,7 @@ fn media(card: &str, ordinal: u32, source: Option<u32>) -> Option<String> {
     })
 }
 #[test]
-#[ignore = "run with generated font atlases: standalone/run_host_tests.sh"]
+#[ignore = "run with generated font atlases: standalone/run_host_tests.nu"]
 fn components_and_generic_audio() {
     let mut render = Render::new();
     let card = "Prompt\x1fAnswer\x1fDetail\x1f[sound:pronunciation.mp3]";
@@ -48,7 +48,7 @@ fn components_and_generic_audio() {
     );
 }
 #[test]
-#[ignore = "run with generated font atlases: standalone/run_host_tests.sh"]
+#[ignore = "run with generated font atlases: standalone/run_host_tests.nu"]
 fn mandarin_audio_field() {
     let mut values = vec![
         "什么",
