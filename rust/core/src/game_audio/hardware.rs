@@ -27,7 +27,8 @@ struct Config {
     frames: u32,
     volume: f32,
 }
-crate::target_abi::layout!(Config,AUDIO_CONFIG_SIZE,AUDIO_CONFIG_ALIGN,amp=>AUDIO_CONFIG_amp,volume=>AUDIO_CONFIG_volume_db,);
+crate::target_abi::layout!(Config, AUDIO_CONFIG_SIZE, AUDIO_CONFIG_ALIGN, amp => AUDIO_CONFIG_amp,
+    volume => AUDIO_CONFIG_volume_db,);
 const BOARD: Config = Config {
     i2s: [14, 15, 38, 45],
     bus: [0, 47, 48],

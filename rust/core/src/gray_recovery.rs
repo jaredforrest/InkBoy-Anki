@@ -101,7 +101,8 @@ impl Groups {
 }
 
 /// # Safety
-/// packed is null or points to a readable packed emulator frame; tuning is null or initialized. The returned handle is owned by the caller.
+/// packed is null or points to a readable packed emulator frame; tuning is null or initialized. The
+/// returned handle is owned by the caller.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_recovery_create(
     packed: *const u8,
@@ -139,7 +140,8 @@ pub unsafe extern "C" fn gray_recovery_create(
     memory
 }
 /// # Safety
-/// recovery is a live uniquely borrowed handle and packed points to a writable packed emulator frame. Previous display dose use has completed.
+/// recovery is a live uniquely borrowed handle and packed points to a writable packed emulator frame.
+/// Previous display dose use has completed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_recovery_frame(recovery: *mut GrayRecovery, packed: *mut u8) -> bool {
     let recovery = unsafe { &mut *recovery };
@@ -165,7 +167,8 @@ pub unsafe extern "C" fn gray_recovery_frame(recovery: *mut GrayRecovery, packed
     launched
 }
 /// # Safety
-/// recovery is null or a live uniquely owned handle returned by gray_recovery_create. No pending user may access its mask buffers.
+/// recovery is null or a live uniquely owned handle returned by gray_recovery_create. No pending user may
+/// access its mask buffers.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_recovery_destroy(recovery: *mut GrayRecovery) {
     if recovery.is_null() {

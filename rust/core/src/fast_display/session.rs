@@ -78,7 +78,8 @@ pub unsafe extern "C" fn fast_display_finish(d: Handle, frame: *const u8) -> i32
     error
 }
 /// # Safety
-/// d is a live display handle and frame is readable for 5000 bytes; previously supplied gray frame and dose pointers remain valid.
+/// d is a live display handle and frame is readable for 5000 bytes; previously supplied gray frame and
+/// dose pointers remain valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_update(d: Handle, frame: *const u8) -> i32 {
     STATE

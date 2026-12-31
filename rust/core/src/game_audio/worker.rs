@@ -19,7 +19,8 @@ fn stats(last: &mut u32) {
     let counts = locked(|s| core::mem::take(&mut s.counts));
     if counts.submitted != 0 || counts.written != 0 || counts.dropped != 0 {
         log!(b'I',c"5s blocks submitted/written/dropped=%u/%u/%u nonzero submitted/written/dropped=%u/%u/%u",
-            counts.submitted,counts.written,counts.dropped,counts.submitted_nonzero,counts.written_nonzero,counts.dropped_nonzero);
+            counts.submitted, counts.written, counts.dropped, counts.submitted_nonzero, counts.written_nonzero,
+            counts.dropped_nonzero);
     }
     *last = now;
 }

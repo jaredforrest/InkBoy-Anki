@@ -89,8 +89,10 @@ impl State {
         if was_prepared && cost > self.scan_cost {
             self.scan_cost = cost;
         }
-        log!(c"PLAYER_DITHER_DRIVE,mode,%u,black,%u,white,%u,driven,%u,pending_pixels,%u,prepare_us,%lld,transport_us,%lld,complete_us,%lld",
-            self.selected as u32,self.dither_black,self.dither_white,driven,unsafe{(*self.drive).pending_pixels},masks_done-activation,delivered-masks_done,now()-delivered);
+        log!(c"PLAYER_DITHER_DRIVE,mode,%u,black,%u,white,%u,driven,%u,pending_pixels,%u,prepare_us,%lld,\
+            transport_us,%lld,complete_us,%lld",
+            self.selected as u32, self.dither_black, self.dither_white, driven,
+            unsafe{(*self.drive).pending_pixels}, masks_done - activation, delivered - masks_done, now() - delivered);
         unsafe {
             ptr::copy(frame, previous, FRAME);
         }

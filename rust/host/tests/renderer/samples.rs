@@ -1,4 +1,10 @@
 use super::*;
+
+const US_VOLUME: &str = concat!(
+    r#"<span data-uc="Rounded" data-label="More digits" data-ref="3 gal 3 qt 1 pt 11.210341 fl oz">"#,
+    r#"3 gal 3 qt 1 pt 11.21 fl oz</span>"#,
+);
+
 pub(super) fn conversions() -> [(String, &'static str); 5] {
     [
         (
@@ -27,7 +33,7 @@ pub(super) fn conversions() -> [(String, &'static str); 5] {
             fields(&[
                 "US volume",
                 "15 L",
-                r#"<span data-uc="Rounded" data-label="More digits" data-ref="3 gal 3 qt 1 pt 11.210341 fl oz">3 gal 3 qt 1 pt 11.21 fl oz</span>"#,
+                US_VOLUME,
                 "L",
                 "gal + qt + pt + fl oz",
                 "decimal → mixed",

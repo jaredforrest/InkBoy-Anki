@@ -138,7 +138,8 @@ fn pack(level: usize, remaining: usize, target: usize, source: usize) -> u16 {
     (level | (remaining << 8) | (target << 12) | (source << 14)) as u16
 }
 /// # Safety
-/// p is initialized with valid owned buffers and optional writable history; binary is a distinct readable 5000-byte frame. No worker may be active.
+/// p is initialized with valid owned buffers and optional writable history; binary is a distinct readable
+/// 5000-byte frame. No worker may be active.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_seed(p: *mut Plan, binary: *const u8) {
     let p = unsafe { &mut *p };

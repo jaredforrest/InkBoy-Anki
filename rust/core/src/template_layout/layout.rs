@@ -148,7 +148,8 @@ pub(super) unsafe fn resolve(
     output: &mut [u8],
 ) -> Option<()> {
     let stmt = unsafe {
-        Statement::prepare(db, c"select t.config,n.config from templates t join notetypes n on n.id=t.ntid where t.ntid=? and t.ord=?")
+        Statement::prepare(db, c"select t.config,n.config from templates t join notetypes n on n.id=t.ntid \
+            where t.ntid=? and t.ord=?")
     }?;
     if unsafe { sqlite3_bind_int64(stmt.0, 1, model) } != SQLITE_OK
         || unsafe { sqlite3_bind_int(stmt.0, 2, template as c_int) } != SQLITE_OK

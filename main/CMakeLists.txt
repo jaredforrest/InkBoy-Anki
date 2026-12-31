@@ -12,7 +12,12 @@ if(INKBOY_GDEM0189T61_FIRST_LIGHT)
 endif()
 
 idf_component_register(SRCS "../rust/ffi/src/platform/startup.rs"
-    INCLUDE_DIRS "." PRIV_REQUIRES esp_driver_usb_serial_jtag esp_pm espressif__esp_tinyusb REQUIRES anki_standalone espressif__cjson game_audio ble_gamepad nvs_flash fatfs esp32-gameboy epd_fast ssd1681_fast ws154_pins ws154_power esp_timer esp_driver_gpio esp_driver_i2c esp_hw_support esp_wifi esp_netif esp_event esp_http_client)
+    INCLUDE_DIRS "."
+    PRIV_REQUIRES esp_driver_usb_serial_jtag esp_pm espressif__esp_tinyusb
+    REQUIRES
+        anki_standalone espressif__cjson game_audio ble_gamepad nvs_flash fatfs esp32-gameboy epd_fast
+        ssd1681_fast ws154_pins ws154_power esp_timer esp_driver_gpio esp_driver_i2c esp_hw_support esp_wifi
+        esp_netif esp_event esp_http_client)
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY LINKER_LANGUAGE C)
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/inkboy_rust.cmake")

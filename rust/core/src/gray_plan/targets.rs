@@ -125,7 +125,8 @@ unsafe fn update_pixel(p: &mut Plan, i: usize, next: u8, policy: &mut Policy, pe
 }
 
 /// # Safety
-/// p is an initialized, uniquely borrowed plan with valid geometry and optional history; binary is a readable 5000-byte frame; game is null or a distinct packed frame matching the view.
+/// p is an initialized, uniquely borrowed plan with valid geometry and optional history; binary is a
+/// readable 5000-byte frame; game is null or a distinct packed frame matching the view.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_target(p: *mut Plan, binary: *const u8, game: *const u8) {
     // SAFETY: the caller provides exclusive plan access and a distinct readable frame.

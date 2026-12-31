@@ -156,7 +156,8 @@ pub unsafe extern "C" fn epd_present_set_gray_source(p: *mut Presenter, packed: 
     }
 }
 /// # Safety
-/// p is uniquely borrowed. packed is null or valid for view.width * view.height / 4 bytes until replaced, and view fits the panel.
+/// p is uniquely borrowed. packed is null or valid for view.width * view.height / 4 bytes until replaced,
+/// and view fits the panel.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_set_gray_view(
     p: *mut Presenter,

@@ -34,7 +34,9 @@ impl DeckMenu {
         }
     }
     fn load_from(&mut self, db: *mut c_void) {
-        let sql=c"select d.name COLLATE BINARY,n.mid,c.ord,max(instr(n.flds,'inkboy:v1:')>0 or instr(n.flds,'inkboy:v2:')>0) from decks d join cards c on c.did=d.id join notes n on n.id=c.nid where c.odid=0 group by d.name COLLATE BINARY,n.mid,c.ord order by d.name COLLATE BINARY";
+        let sql = c"select d.name COLLATE BINARY,n.mid,c.ord,max(instr(n.flds,'inkboy:v1:')>0 or instr(n.flds,\
+            'inkboy:v2:')>0) from decks d join cards c on c.did=d.id join notes n on n.id=c.nid where \
+            c.odid=0 group by d.name COLLATE BINARY,n.mid,c.ord order by d.name COLLATE BINARY";
         let Ok(stmt) = (unsafe { Statement::prepare(db, sql, None) }) else {
             return;
         };

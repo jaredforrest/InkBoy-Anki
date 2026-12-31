@@ -80,7 +80,9 @@ pub unsafe extern "C" fn anki_collection_card(
         ptr::write_bytes(card, 0, 1);
         let card = &mut *card;
         let mut stmt = ptr::null_mut();
-        let sql = c"select c.id,c.nid,c.did,c.ord,c.type,c.queue,c.due,c.ivl,c.factor,c.reps,c.lapses,c.left,c.data,n.flds,d.name,c.mod,c.odid,c.usn,c.odue,c.flags,n.mid from cards c join notes n on n.id=c.nid join decks d on d.id=c.did where c.id=?";
+        let sql = c"select c.id,c.nid,c.did,c.ord,c.type,c.queue,c.due,c.ivl,c.factor,c.reps,c.lapses,c.left,\
+            c.data,n.flds,d.name,c.mod,c.odid,c.usn,c.odue,c.flags,n.mid from cards c join notes n on \
+            n.id=c.nid join decks d on d.id=c.did where c.id=?";
         let mut result = sqlite3_prepare_v2(db, sql.as_ptr(), -1, &mut stmt, ptr::null_mut());
         if result == SQLITE_OK {
             result = sqlite3_bind_int64(stmt, 1, card_id);

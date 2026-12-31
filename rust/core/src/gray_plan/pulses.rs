@@ -58,7 +58,8 @@ pub unsafe extern "C" fn gray_plan_masks(p: *const Plan, black: *mut u8, white: 
     unsafe { masks(&*p, black, white, ptr::null_mut(), ptr::null_mut(), 0xffff) }
 }
 /// # Safety
-/// p is an initialized, uniquely borrowed plan; binary has 5000 readable bytes, game is null or matches the view, and black and white are distinct writable 5000-byte masks.
+/// p is an initialized, uniquely borrowed plan; binary has 5000 readable bytes, game is null or matches
+/// the view, and black and white are distinct writable 5000-byte masks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_prepare(
     p: *mut Plan,
@@ -73,7 +74,8 @@ pub unsafe extern "C" fn gray_plan_prepare(
     }
 }
 /// # Safety
-/// p is an initialized plan with no active worker; binary has 5000 readable bytes; game is null or matches view; each output mask is independently writable for 5000 bytes.
+/// p is an initialized plan with no active worker; binary has 5000 readable bytes; game is null or
+/// matches view; each output mask is independently writable for 5000 bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_prepare_pair(
     p: *mut Plan,
@@ -172,7 +174,8 @@ pub unsafe extern "C" fn gray_plan_complete(p: *mut Plan, black: *const u8, whit
     }
 }
 /// # Safety
-/// p is an initialized, uniquely borrowed plan; black and white are readable 5000-byte masks; fb and fw are null or readable masks of that size.
+/// p is an initialized, uniquely borrowed plan; black and white are readable 5000-byte masks; fb and fw
+/// are null or readable masks of that size.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_complete_pair(
     p: *mut Plan,

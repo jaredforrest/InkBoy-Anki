@@ -75,7 +75,8 @@ pub unsafe extern "C" fn epd_present(p: *mut Presenter, changed: bool) -> bool {
     unsafe { (&mut *p).present(changed) }
 }
 /// # Safety
-/// p is an initialized, uniquely borrowed presenter with valid configured frame and callbacks; label is a valid C string.
+/// p is an initialized, uniquely borrowed presenter with valid configured frame and callbacks; label is a
+/// valid C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_once(p: *mut Presenter, label: *const c_char) -> bool {
     let p = unsafe { &mut *p };

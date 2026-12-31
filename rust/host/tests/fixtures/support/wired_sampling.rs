@@ -5,7 +5,8 @@ pub(super) fn debounce_10ms() {
         wired(1);
         assert!(run_watch() == 0 && int_armed() && input_board_idle());
         let reads = fake_mcp_reads;
-        fake_mcp_pins(levels(START)); /* INT low: the ISR wakes the watcher, which samples every 10 ms while settling. */
+        // INT low: the ISR wakes the watcher, which samples every 10 ms while settling.
+        fake_mcp_pins(levels(START));
         assert!(!int_armed());
         let polls = run_watch();
         assert!(

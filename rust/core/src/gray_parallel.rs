@@ -120,7 +120,9 @@ pub unsafe extern "C" fn inkboy_gray_parallel_build(policy: *mut Policy, plan: *
     }
 }
 /// # Safety
-/// job is initialized with valid plan and buffer pointers; the assigned row range is within 0..200 and disjoint from all concurrent workers. policy is initialized for target operations, and result is writable.
+/// job is initialized with valid plan and buffer pointers; the assigned row range is within 0..200 and
+/// disjoint from all concurrent workers. policy is initialized for target operations, and result is
+/// writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inkboy_gray_parallel_run(
     policy: *const Policy,

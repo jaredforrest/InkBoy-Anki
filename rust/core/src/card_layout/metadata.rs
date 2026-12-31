@@ -54,7 +54,8 @@ pub(super) fn metadata<'a>(
     };
     let raw:&[u8]=match raw{
         b"inkboy:v1:quantity"=>b"inkboy:v2:front=compare(0,1,4,2);back=precision(0,1,2)",
-        b"inkboy:v1:language"=>b"inkboy:v2:front=hero(0,MANDARIN,SAY IT / DEFINE IT);back=detail(0,2,18,3,4,0,MEANING)|context(5,7,8,6,5,EXAMPLE,PRONUNCIATION,TRANSLATION,IN CONTEXT)",
+        b"inkboy:v1:language" => b"inkboy:v2:front=hero(0,MANDARIN,SAY IT / DEFINE IT);back=detail(0,2,18,3,4,\
+            0,MEANING)|context(5,7,8,6,5,EXAMPLE,PRONUNCIATION,TRANSLATION,IN CONTEXT)",
         _=>raw,
     };
     Some((raw, index))

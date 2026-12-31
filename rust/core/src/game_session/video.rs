@@ -62,7 +62,8 @@ pub(super) fn start(config: &DisplayConfig) -> *mut GrayRecovery {
             fast_display_set_gray_immediate(1);
             fast_display_set_gray_holds(u32::from(mask));
             log!(b'I',c"PLAYER_RECOVERY,graphics,%u,scene_refresh,%u,black,%u,light_halves,%u,dark_halves,%u",
- config.graphics,u32::from(config.scene_refresh),u32::from(tuning.black_pulses),u32::from(tuning.light_halves),u32::from(tuning.dark_halves));
+                    config.graphics, u32::from(config.scene_refresh), u32::from(tuning.black_pulses),
+                    u32::from(tuning.light_halves), u32::from(tuning.dark_halves));
         }
         recovery
     }

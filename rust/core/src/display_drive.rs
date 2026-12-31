@@ -24,7 +24,8 @@ pub unsafe extern "C" fn drive_counters_seed(c: *mut DriveCounters, clean: *cons
     }
 }
 /// # Safety
-/// c is initialized and uniquely borrowed; target has 5000 readable bytes; black and white are distinct writable 5000-byte masks.
+/// c is initialized and uniquely borrowed; target has 5000 readable bytes; black and white are distinct
+/// writable 5000-byte masks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn drive_counters_prepare(
     c: *mut DriveCounters,

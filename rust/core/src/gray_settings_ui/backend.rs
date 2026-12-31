@@ -40,9 +40,15 @@ fn apply(mut profile: Profile) -> bool {
     }
     PROFILE.with(|current| *current = profile);
     let a = profile.adaptive;
-    log!(c"PLAYER_GRAY_PROFILE,strength,%u,immediate,%u,holds,%u,retarget,%u,scans,%u,history,%u,weak_wl,%u,return_lkl,%d,return_dkd,%d,return_dwd,%d,return_lwl,%d,reverse_lkl,%u,reverse_dkd,%u,reverse_dwd,%u,reverse_lwl,%u,return_dld,%d,return_ldl,%d,reverse_dld,%u,reverse_ldl,%u",
-        u32::from(profile.strength),u32::from(profile.immediate),u32::from(holds),retarget(profile.tuning),u32::from(profile.tuning.scan_policy),u32::from(a.history_mode),u32::from(a.weak_wl),
-        i32::from(a.return_delta[0]),i32::from(a.return_delta[1]),i32::from(a.return_delta[2]),i32::from(a.return_delta[3]),u32::from(a.reverse_percent[0]),u32::from(a.reverse_percent[1]),u32::from(a.reverse_percent[2]),u32::from(a.reverse_percent[3]),i32::from(a.return_delta[4]),i32::from(a.return_delta[5]),u32::from(a.reverse_percent[4]),u32::from(a.reverse_percent[5]));
+    log!(c"PLAYER_GRAY_PROFILE,strength,%u,immediate,%u,holds,%u,retarget,%u,scans,%u,history,%u,weak_wl,%u,\
+        return_lkl,%d,return_dkd,%d,return_dwd,%d,return_lwl,%d,reverse_lkl,%u,reverse_dkd,%u,reverse_dwd,%u,\
+        reverse_lwl,%u,return_dld,%d,return_ldl,%d,reverse_dld,%u,reverse_ldl,%u",
+        u32::from(profile.strength), u32::from(profile.immediate), u32::from(holds), retarget(profile.tuning),
+        u32::from(profile.tuning.scan_policy), u32::from(a.history_mode), u32::from(a.weak_wl),
+        i32::from(a.return_delta[0]), i32::from(a.return_delta[1]), i32::from(a.return_delta[2]),
+        i32::from(a.return_delta[3]), u32::from(a.reverse_percent[0]), u32::from(a.reverse_percent[1]),
+        u32::from(a.reverse_percent[2]), u32::from(a.reverse_percent[3]), i32::from(a.return_delta[4]),
+        i32::from(a.return_delta[5]), u32::from(a.reverse_percent[4]), u32::from(a.reverse_percent[5]));
     log_doses(profile.tuning);
     true
 }

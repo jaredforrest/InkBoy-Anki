@@ -11,12 +11,14 @@ set(codec_defines "${CMAKE_CURRENT_LIST_DIR}/../../standalone/codec-defines.txt"
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${codec_defines}")
 file(STRINGS "${codec_defines}" codec_flags)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE ${codec_flags})
-target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=deprecated-declarations)
+target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error=unused-function -Wno-error=unused-variable
+    -Wno-error=deprecated-declarations)
 
 # Outbound requests are small; prioritize size for the compressor, while
 # collection decompression keeps the performance build.
 set_source_files_properties(${zstd_compression} PROPERTIES COMPILE_OPTIONS "-Os")
-set_source_files_properties("${sqlite}/sqlite3.c" PROPERTIES COMPILE_OPTIONS "-Wno-error=empty-body;-Wno-error=unused-value;-Os")
+set_source_files_properties("${sqlite}/sqlite3.c" PROPERTIES COMPILE_OPTIONS
+    "-Wno-error=empty-body;-Wno-error=unused-value;-Os")
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/inkboy_rust.cmake")
 inkboy_link_rust(${COMPONENT_LIB})

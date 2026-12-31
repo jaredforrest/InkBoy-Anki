@@ -117,7 +117,9 @@ pub(super) unsafe fn next(
     config: *mut DeckConfig,
 ) -> Result<(), c_int> {
     let stmt = unsafe {
-        Statement::prepare(session.db,c"select c.id,c.did,c.queue,c.due from cards c join decks d on d.id=c.did where c.queue between 0 and 3 and c.odid=0 and (?='' or d.name COLLATE BINARY=? or instr(d.name,?||char(31))=1) order by c.did,c.due,c.id",None)
+        Statement::prepare(session.db, c"select c.id,c.did,c.queue,c.due from cards c join decks d on \
+            d.id=c.did where c.queue between 0 and 3 and c.odid=0 and (?='' or d.name COLLATE BINARY=? or \
+            instr(d.name,?||char(31))=1) order by c.did,c.due,c.id", None)
     }?;
     let filter = if filter.is_null() {
         c"".as_ptr()

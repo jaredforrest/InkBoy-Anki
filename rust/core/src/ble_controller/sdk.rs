@@ -21,7 +21,8 @@ struct Config {
     stack: u16,
     arg: Handle,
 }
-crate::target_abi::layout!(Config,HID_CONFIG_SIZE,HID_CONFIG_ALIGN,callback=>HID_CONFIG_callback,stack=>HID_CONFIG_event_stack_size,arg=>HID_CONFIG_callback_arg,);
+crate::target_abi::layout!(Config, HID_CONFIG_SIZE, HID_CONFIG_ALIGN, callback => HID_CONFIG_callback,
+    stack => HID_CONFIG_event_stack_size, arg => HID_CONFIG_callback_arg,);
 unsafe extern "C" {
     static stdout: Handle;
     fn esp_hidh_dev_name_get(dev: Handle) -> *const c_char;

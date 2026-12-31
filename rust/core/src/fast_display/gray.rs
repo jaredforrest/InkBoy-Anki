@@ -118,8 +118,11 @@ impl State {
         let end = now();
         let pending = unsafe { (*self.gray).pending };
         if immediate {
-            log!(c"PLAYER_GRAY_PAIR,start_us,%lld,end_us,%lld,drive_done_us,%lld,hold_gap_us,%lld,hold_us,%lld,scans,%u,driven,%u,pending,%u,error,%d,follow_driven,%u,hold_mask,%u",
-            start,end,delivered,if hold_start!=0{hold_start-delivered}else{0},if hold_start!=0{hold_done-hold_start}else{0},self.last_scans,driven,pending,error,follow_driven,holds);
+            log!(c"PLAYER_GRAY_PAIR,start_us,%lld,end_us,%lld,drive_done_us,%lld,hold_gap_us,%lld,hold_us,\
+                %lld,scans,%u,driven,%u,pending,%u,error,%d,follow_driven,%u,hold_mask,%u",
+                start, end, delivered, if hold_start != 0 { hold_start - delivered } else { 0 },
+                if hold_start != 0 { hold_done - hold_start } else { 0 }, self.last_scans, driven, pending, error,
+                follow_driven, holds);
         }
         self.updates += self.last_scans;
         if error != 0 {
@@ -131,12 +134,15 @@ impl State {
             self.cost_next = self.cost_next.wrapping_add(1);
             self.scan_cost = self.costs.iter().copied().fold(14000, i64::max);
         }
-        log!(c"PLAYER_GRAY_SCAN,start_us,%lld,end_us,%lld,gap_us,%lld,prepare_us,%lld,transport_us,%lld,complete_us,%lld,busy_us,%lld,driven,%u,pending,%u,hold,%u,immediate,%u,scans,%u",
-            start,end,if self.last_start!=0{start-self.last_start}else{0},masks_done-start,delivered-masks_done,end-if hold_done!=0{hold_done}else{delivered},
+        log!(c"PLAYER_GRAY_SCAN,start_us,%lld,end_us,%lld,gap_us,%lld,prepare_us,%lld,transport_us,%lld,\
+            complete_us,%lld,busy_us,%lld,driven,%u,pending,%u,hold,%u,immediate,%u,scans,%u",
+            start, end, if self.last_start != 0 { start - self.last_start } else { 0 }, masks_done - start,
+            delivered - masks_done, end - if hold_done != 0 { hold_done } else { delivered },
             timing.busy,driven,pending,u32::from(driven==0),u32::from(immediate),self.last_scans);
         if self.adaptive.history_mode != 0 || self.adaptive.weak_wl != 0 {
             log!(c"PLAYER_GRAY_ADAPTIVE_SCAN,history,%u,weak_wl,%u,work_us,%lld,returns,%u,reversals,%u",
-                u32::from(self.adaptive.history_mode),u32::from(self.adaptive.weak_wl),end-start,unsafe{(*self.gray).history_returns},unsafe{(*self.gray).history_reversals});
+                u32::from(self.adaptive.history_mode), u32::from(self.adaptive.weak_wl), end - start,
+                unsafe{(*self.gray).history_returns}, unsafe{(*self.gray).history_reversals});
         }
         self.prepared = true;
         self.last_start = start;

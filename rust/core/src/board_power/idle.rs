@@ -43,7 +43,8 @@ fn wait_for_wake(c: &IdleConfig, deadline: i64) -> bool {
 }
 
 /// # Safety
-/// c points to a live IdleConfig with a valid held-pin array and callable callbacks; this task owns the board sleep transition.
+/// c points to a live IdleConfig with a valid held-pin array and callable callbacks; this task owns the
+/// board sleep transition.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ws154_idle_wait(c: *const IdleConfig, deadline: i64) -> IdleResult {
     let c = unsafe { &*c };

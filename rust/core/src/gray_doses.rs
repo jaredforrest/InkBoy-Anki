@@ -125,7 +125,8 @@ unsafe fn mask(p: &mut Plan, mask: *const u8, d: &Doses, step: Step, s: &Scans) 
     }
 }
 /// # Safety
-/// p is an initialized, uniquely borrowed plan; d and s are valid configurations whose mask pointers are null where permitted or reference their required readable frames.
+/// p is an initialized, uniquely borrowed plan; d and s are valid configurations whose mask pointers are
+/// null where permitted or reference their required readable frames.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_doses_apply(p: *mut Plan, d: *const Doses, s: *const Scans) {
     let (p, d, s) = unsafe { (&mut *p, &*d, &*s) };

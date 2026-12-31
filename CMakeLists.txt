@@ -18,7 +18,10 @@ project(inkboy)
 if(NOT INKBOY_GDEM0189T61_FIRST_LIGHT)
     idf_component_get_property(inkboy_epd_component epd_fast COMPONENT_LIB)
     get_target_property(inkboy_epd_sources ${inkboy_epd_component} SOURCES)
-    list(FILTER inkboy_epd_sources EXCLUDE REGEX "(^|/)(drive_counters|game_view|epd_present|gray_plan|gray_doses|fast_display|gray_plan_parallel|gray_recovery)\\.c$")
+    string(CONCAT inkboy_rust_epd_pattern
+        "(^|/)(drive_counters|game_view|epd_present|gray_plan|gray_doses|"
+        "fast_display|gray_plan_parallel|gray_recovery)\\.c$")
+    list(FILTER inkboy_epd_sources EXCLUDE REGEX "${inkboy_rust_epd_pattern}")
     set_property(TARGET ${inkboy_epd_component} PROPERTY SOURCES "${inkboy_epd_sources}")
     # IDF registers a static component. Retain its public ABI header as its
     # source while the Rust archive supplies the entire implementation.
@@ -41,6 +44,7 @@ if(NOT INKBOY_GDEM0189T61_FIRST_LIGHT)
     get_target_property(inkboy_audio_sources ${inkboy_audio_component} SOURCES)
     list(FILTER inkboy_audio_sources EXCLUDE REGEX "(^|/)game_audio\\.c$")
     set_property(TARGET ${inkboy_audio_component} PROPERTY SOURCES "${inkboy_audio_sources}")
-    target_include_directories(${inkboy_audio_component} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/components/esp32-ws154/components/game_audio")
+    target_include_directories(${inkboy_audio_component} PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/components/esp32-ws154/components/game_audio")
     inkboy_link_rust(${inkboy_audio_component})
 endif()

@@ -32,9 +32,11 @@ if(PROBE MATCHES "gdem_layout[.]rs$")
     list(APPEND args "-I${repo}/components/esp32-ws154/components/ws154_pins/include")
 else()
     get_filename_component(managed "${PROBE}/../../managed_components" ABSOLUTE)
-    list(APPEND args "-DCFG_TUSB_MCU=OPT_MCU_ESP32S3" "-I${managed}/espressif__esp_tinyusb/include" "-I${managed}/espressif__tinyusb/src")
+    list(APPEND args "-DCFG_TUSB_MCU=OPT_MCU_ESP32S3" "-I${managed}/espressif__esp_tinyusb/include"
+        "-I${managed}/espressif__tinyusb/src")
     list(APPEND args "-I${IDF_ROOT}/components/esp_driver_usb_serial_jtag/include")
-    get_filename_component(codec "${managed}/../components/esp32-ws154/components/game_audio/vendor/esp_codec_dev" ABSOLUTE)
+    get_filename_component(codec
+        "${managed}/../components/esp32-ws154/components/game_audio/vendor/esp_codec_dev" ABSOLUTE)
     list(APPEND args "-I${codec}/include" "-I${codec}/interface" "-I${codec}/device/include")
 endif()
 list(REMOVE_ITEM args "${source}")

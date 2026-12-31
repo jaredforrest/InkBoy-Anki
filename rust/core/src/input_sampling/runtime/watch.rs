@@ -27,7 +27,9 @@ struct Pins {
     down: i32,
     intr: i32,
 }
-crate::target_abi::layout!(Pins, GPIO_CONFIG_T_SIZE,GPIO_CONFIG_T_ALIGN, mask=>GPIO_CONFIG_T_pin_bit_mask,mode=>GPIO_CONFIG_T_mode,up=>GPIO_CONFIG_T_pull_up_en,down=>GPIO_CONFIG_T_pull_down_en,intr=>GPIO_CONFIG_T_intr_type,);
+crate::target_abi::layout!(Pins, GPIO_CONFIG_T_SIZE, GPIO_CONFIG_T_ALIGN, mask => GPIO_CONFIG_T_pin_bit_mask,
+    mode => GPIO_CONFIG_T_mode, up => GPIO_CONFIG_T_pull_up_en, down => GPIO_CONFIG_T_pull_down_en,
+    intr => GPIO_CONFIG_T_intr_type,);
 unsafe extern "C" {
     fn gpio_config(config: *const Pins) -> i32;
     fn gpio_intr_disable(pin: i32) -> i32;

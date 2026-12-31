@@ -109,8 +109,10 @@ impl State {
                 let largest = unsafe { heap_caps_get_largest_free_block(1 << 11) };
                 let accelerated = unsafe { gray_plan_parallel_init() };
                 self.parallel_active = true;
-                log!(c"PLAYER_GRAY_MEMORY,accelerated,%u,parallel,%u,bytes,%u,free_before,%u,largest_before,%u,free_after,%u,largest_after,%u",
-                    u32::from(accelerated),u32::from(unsafe{gray_plan_parallel_active()}),unsafe{gray_plan_parallel_acceleration_bytes()}as u32,before as u32,largest as u32,
+                log!(c"PLAYER_GRAY_MEMORY,accelerated,%u,parallel,%u,bytes,%u,free_before,%u,largest_before,\
+                    %u,free_after,%u,largest_after,%u",
+                    u32::from(accelerated), u32::from(unsafe{gray_plan_parallel_active()}),
+                    unsafe{gray_plan_parallel_acceleration_bytes()}as u32, before as u32, largest as u32,
                     unsafe{heap_caps_get_free_size(1<<11)}as u32,unsafe{heap_caps_get_largest_free_block(1<<11)}as u32);
             }
         }
@@ -134,7 +136,8 @@ impl State {
                     unsafe { heap_caps_calloc(1, mem::size_of::<DriveCounters>(), PSRAM) }.cast();
             }
             log!(c"PLAYER_DRIVE_MEMORY,mode,%u,bytes,%u,internal,%u,free_internal,%u,largest_internal,%u,ready,%u",
-                    mode,mem::size_of::<DriveCounters>()as u32,u32::from(internal),free as u32,largest as u32,u32::from(!self.drive.is_null()));
+                    mode, mem::size_of::<DriveCounters>()as u32, u32::from(internal), free as u32,
+                    largest as u32, u32::from(!self.drive.is_null()));
         }
         if self.drive.is_null() {
             return NO_MEM;
