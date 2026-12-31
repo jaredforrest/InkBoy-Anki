@@ -148,7 +148,8 @@ pub fn check(config: &Path) -> Result<()> {
         "Unexpected display configuration: {entries:?}"
     );
     println!(
-        "PASS: reviewed command whitelist; no OTP/eFuse path; fixed VSL and bounded weak-W>L waveform/VSH2 presets; stock full profile; no raw voltage API"
+        "PASS: reviewed command whitelist; no OTP/eFuse path; fixed VSL and bounded weak-W>L waveform/VSH2 presets; \
+            stock full profile; no raw voltage API"
     );
     Ok(())
 }

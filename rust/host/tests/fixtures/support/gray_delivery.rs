@@ -78,7 +78,8 @@ pub(super) fn cadence() {
                     if previous != 0 {
                         assert!(
                             (32334..=34334).contains(&(now - previous)),
-                            "policy={slow}, image={images}, now={now}, previous={previous}, deadline={deadline}, last={}, cost={}",
+                            "policy={slow}, image={images}, now={now}, previous={previous}, deadline={deadline}, \
+                                last={}, cost={}",
                             inkboy_test_display_last_start(),
                             inkboy_test_display_cost()
                         );

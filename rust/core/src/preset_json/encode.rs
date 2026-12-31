@@ -95,7 +95,8 @@ fn encode(preset: &Preset, buf: &mut [u8]) -> Option<usize> {
     }
     let mut writer = Writer { buf, used: 0 };
     let name = unsafe { CStr::from_ptr(preset.name.as_ptr()) };
-    write!(writer,"{{\n  \"format\": \"inkboy-preset-v1\",\n  \"mode\": \"{}\",\n  \"name\": \"{}\",\n  \"settings\": ",text(MODES[preset.mode as usize]),text(name)).ok()?;
+    write!(writer,"{{\n  \"format\": \"inkboy-preset-v1\",\n  \"mode\": \"{}\",\n  \"name\": \"{}\",\n  \
+        \"settings\": ",text(MODES[preset.mode as usize]),text(name)).ok()?;
     if preset.mode == 0 {
         write!(
             writer,

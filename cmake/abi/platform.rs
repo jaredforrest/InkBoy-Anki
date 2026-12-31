@@ -1,7 +1,8 @@
 //! Native scalar widths, storage layouts and SDK service constants.
 use super::Probe;
 pub(super) fn platform_types(p: &mut Probe) {
-    p.includes("dirent sys/stat nvs esp_log freertos/FreeRTOS game_audio driver/sdmmc_host esp_vfs_fat sdmmc_cmd ws154_pins");
+    p.includes("dirent sys/stat nvs esp_log freertos/FreeRTOS game_audio driver/sdmmc_host esp_vfs_fat sdmmc_cmd \
+        ws154_pins");
     p.layout(
         "SQLITE3_IO_METHODS",
         "sqlite3_io_methods",
@@ -58,7 +59,8 @@ pub(super) fn platform_types(p: &mut Probe) {
     );
 }
 pub(super) fn signatures(p: &mut Probe) {
-    p.includes("math stdlib string esp_sleep esp_system esp_timer driver/rtc_io esp_wifi freertos/task freertos/queue driver/usb_serial_jtag");
+    p.includes("math stdlib string esp_sleep esp_system esp_timer driver/rtc_io esp_wifi freertos/task freertos/queue \
+        driver/usb_serial_jtag");
     p.layout("GPIO_NUM_T", "gpio_num_t", "");
     p.layout("TICK_TYPE_T", "TickType_t", "");
     p.layout("NVS_HANDLE_T", "nvs_handle_t", "");
