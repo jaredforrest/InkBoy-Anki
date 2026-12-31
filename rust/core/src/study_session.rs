@@ -7,8 +7,7 @@ use crate::{
     journal::{self, State},
     review_record::{
         Json, RawJson, anki_record_apply, anki_review_record, cJSON_Delete,
-        cJSON_DeleteItemFromObjectCaseSensitive, cJSON_GetArrayItem, cJSON_GetArraySize,
-        cJSON_GetNumberValue, cJSON_GetObjectItemCaseSensitive, cJSON_IsArray, cJSON_IsNumber,
+        cJSON_DeleteItemFromObjectCaseSensitive, cJSON_GetArraySize, cJSON_IsArray, cJSON_IsNumber,
         cJSON_IsObject, cJSON_Parse, cJSON_PrintUnformatted, cJSON_free,
     },
     scheduler::{Config, Time},
@@ -49,10 +48,13 @@ const _: () = {
 
 pub(crate) struct Entries(*mut Node);
 impl Entries {
+    /// # Safety
+    /// The optional cJSON array must outlive traversal without removal or relinking.
     pub(crate) unsafe fn new(array: RawJson) -> Self {
         if array.is_null() {
             Self(ptr::null_mut())
         } else {
+            // SAFETY: Node matches the ABI-checked cJSON prefix and the non-null array is live.
             Self(unsafe { (*array.cast::<Node>()).child })
         }
     }
@@ -64,6 +66,7 @@ impl Iterator for Entries {
             return None;
         }
         let raw = self.0;
+        // SAFETY: Entries requires the list to remain allocated and unchanged through iteration.
         self.0 = unsafe { (*raw).next };
         Some(raw.cast())
     }
@@ -96,26 +99,7 @@ unsafe extern "C" {
     fn expm1f(x: f32) -> f32;
 }
 
-pub(crate) fn number(raw: RawJson) -> Option<i64> {
-    if unsafe { cJSON_IsNumber(raw) } == 0 {
-        return None;
-    }
-    let value = unsafe { cJSON_GetNumberValue(raw) };
-    if !value.is_finite() || value.abs() > 9007199254740991.0 || (value as i64) as f64 != value {
-        None
-    } else {
-        Some(value as i64)
-    }
-}
-pub(crate) fn get(raw: RawJson, key: &CStr) -> RawJson {
-    unsafe { cJSON_GetObjectItemCaseSensitive(raw, key.as_ptr()) }
-}
-pub(crate) fn item(raw: RawJson, index: c_int) -> RawJson {
-    unsafe { cJSON_GetArrayItem(raw, index) }
-}
-pub(crate) fn integer(raw: RawJson, index: c_int) -> Option<i64> {
-    number(item(raw, index))
-}
+pub(crate) use crate::review_record::{get, integer, item, number};
 fn pending(session: &Session) -> ManuallyDrop<Json> {
     ManuallyDrop::new(Json(session.pending))
 }

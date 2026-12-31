@@ -1,15 +1,12 @@
 use super::{
     Card, Config, Json, MAX_SAFE_INTEGER, Memory, Printed, RawJson, Time, c_int,
     cJSON_AddBoolToObject, cJSON_CreateString, cJSON_DeleteItemFromObjectCaseSensitive,
-    cJSON_GetNumberValue, cJSON_IsNumber, cJSON_IsObject, cJSON_Parse, cJSON_PrintUnformatted,
-    number_array, ptr, round, scheduler,
+    cJSON_IsObject, cJSON_Parse, json::numeric_value, number_array, ptr, round, scheduler,
 };
 
 fn old_card(card: &Card, data: &Json) -> scheduler::Card {
-    let stability = data.get(c"s");
-    let difficulty = data.get(c"d");
-    let has_stability = unsafe { cJSON_IsNumber(stability) } != 0;
-    let has_difficulty = unsafe { cJSON_IsNumber(difficulty) } != 0;
+    let stability = numeric_value(data.get(c"s"));
+    let difficulty = numeric_value(data.get(c"d"));
     scheduler::Card {
         kind: card.kind,
         queue: card.queue,
@@ -19,18 +16,10 @@ fn old_card(card: &Card, data: &Json) -> scheduler::Card {
         reps: card.reps as u32,
         lapses: card.lapses as u32,
         remaining: card.remaining as u32,
-        has_memory: has_stability && has_difficulty,
+        has_memory: stability.is_some() && difficulty.is_some(),
         memory: Memory {
-            stability: if has_stability {
-                (unsafe { cJSON_GetNumberValue(stability) }) as f32
-            } else {
-                0.0
-            },
-            difficulty: if has_difficulty {
-                (unsafe { cJSON_GetNumberValue(difficulty) }) as f32
-            } else {
-                0.0
-            },
+            stability: stability.unwrap_or_default() as f32,
+            difficulty: difficulty.unwrap_or_default() as f32,
         },
     }
 }
@@ -60,6 +49,7 @@ fn update_metadata(
     data.set_number(c"lrt", time.now as f64)?;
     if !config.fsrs_enabled {
         for key in [c"s", c"d", c"dr", c"decay"] {
+            // SAFETY: The parent owns its children. No reference to the removed value survives.
             unsafe { cJSON_DeleteItemFromObjectCaseSensitive(data.0, key.as_ptr()) };
         }
     }
@@ -67,10 +57,7 @@ fn update_metadata(
 }
 
 fn card_row(data: &Json, card: &Card, time: &Time, review: &scheduler::Review) -> Option<Json> {
-    let serialized = Printed(unsafe { cJSON_PrintUnformatted(data.0) });
-    if serialized.0.is_null() {
-        return None;
-    }
+    let serialized = Printed::new(data)?;
     let row = number_array(&[
         card.id as f64,
         card.note_id as f64,
@@ -90,6 +77,7 @@ fn card_row(data: &Json, card: &Card, time: &Time, review: &scheduler::Review) -
         card.original_deck_id as f64,
         card.flags as f64,
     ])?;
+    // SAFETY: The printer owns a live C string and cJSON copies it into a new node.
     row.push(Json::new(unsafe { cJSON_CreateString(serialized.0) })?)?;
     Some(row)
 }
@@ -103,11 +91,14 @@ unsafe fn read_metadata(card: &Card, review_id: i64, elapsed_ms: u32) -> Option<
     {
         return None;
     }
+    // SAFETY: Non-null card metadata points to a terminated string, including for empty data.
     let data = if card.data.is_null() || unsafe { *card.data } == 0 {
         Json::object()?
     } else {
+        // SAFETY: The caller lends card.data through parsing and the parser returns a new tree.
         Json::new(unsafe { cJSON_Parse(card.data) })?
     };
+    // SAFETY: Parsing or construction produced a live root with an owning handle.
     if unsafe { cJSON_IsObject(data.0) } == 0 {
         return None;
     }
@@ -122,6 +113,7 @@ unsafe fn record(
     rating: u32,
     elapsed_ms: u32,
 ) -> Option<Json> {
+    // SAFETY: The caller retains the card and its optional C metadata for the entire review.
     let data = unsafe { read_metadata(card, review_id, elapsed_ms) }?;
     let old = old_card(card, &data);
     let review = scheduler::review(config, &old, time, rating)?;
@@ -149,6 +141,7 @@ unsafe fn record(
         c"review",
         f64::from(u32::from(card.queue == 2 || card.queue == 3)),
     )?;
+    // SAFETY: The record is an owned object and the leech field name is a C literal.
     if unsafe { cJSON_AddBoolToObject(record.0, c"leech".as_ptr(), c_int::from(review.leech)) }
         .is_null()
     {
@@ -169,10 +162,12 @@ pub unsafe extern "C" fn anki_review_record(
     elapsed_ms: u32,
 ) -> RawJson {
     let (Some(card), Some(config), Some(time)) =
+        // SAFETY: Each non-null input is initialized and borrowed only for this call.
         (unsafe { (card.as_ref(), config.as_ref(), time.as_ref()) })
     else {
         return ptr::null_mut();
     };
+    // SAFETY: The inputs were checked above and the card retains its metadata during encoding.
     unsafe { record(card, config, time, review_id, rating, elapsed_ms) }
         .map_or(ptr::null_mut(), Json::into_raw)
 }

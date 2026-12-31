@@ -6,22 +6,27 @@ use super::{
 };
 
 pub(super) fn parse(raw: &CStr) -> Option<Json> {
+    // SAFETY: The input is terminated and parsing produces an independent tree.
     Json::new(unsafe { cJSON_Parse(raw.as_ptr()) })
 }
 pub(super) fn string(raw: *const c_char) -> Option<Json> {
     if raw.is_null() {
         None
     } else {
+        // SAFETY: The caller retains the checked C string while cJSON copies its contents.
         Json::new(unsafe { cJSON_CreateString(raw) })
     }
 }
 pub(super) fn duplicate(raw: RawJson) -> Option<Json> {
+    // SAFETY: The source belongs to the current batch and recursion copies its children.
     Json::new(unsafe { cJSON_Duplicate(raw, 1) })
 }
 pub(super) fn array_empty(raw: RawJson) -> bool {
+    // SAFETY: The parent retains the node and the array test guards the size query.
     unsafe { cJSON_IsArray(raw) != 0 && cJSON_GetArraySize(raw) == 0 }
 }
 pub(super) fn truth(raw: RawJson) -> bool {
+    // SAFETY: A missing property yields null, which the cJSON type predicate accepts.
     unsafe { cJSON_IsTrue(raw) != 0 }
 }
 pub(super) fn borrowed(raw: RawJson) -> ManuallyDrop<Json> {
@@ -29,6 +34,7 @@ pub(super) fn borrowed(raw: RawJson) -> ManuallyDrop<Json> {
 }
 pub(super) fn replace_array(raw: RawJson, index: c_int, value: i64) -> Option<()> {
     let json = Json::number(value as f64)?;
+    // SAFETY: The fresh number transfers to the live array only on replacement success.
     if unsafe { cJSON_ReplaceItemInArray(raw, index, json.0) } == 0 {
         return None;
     }
@@ -36,6 +42,7 @@ pub(super) fn replace_array(raw: RawJson, index: c_int, value: i64) -> Option<()
     Some(())
 }
 pub(super) fn replace_object(raw: RawJson, key: &CStr, json: Json) -> Option<()> {
+    // SAFETY: The key is terminated and only successful replacement transfers the new child.
     if unsafe { cJSON_ReplaceItemInObjectCaseSensitive(raw, key.as_ptr(), json.0) } == 0 {
         return None;
     }
@@ -43,6 +50,7 @@ pub(super) fn replace_object(raw: RawJson, key: &CStr, json: Json) -> Option<()>
     Some(())
 }
 pub(super) fn no_chunks(raw: RawJson) -> bool {
+    // SAFETY: The response owns raw throughout this type test and subsequent field lookups.
     (unsafe { cJSON_IsObject(raw) != 0 })
         && [c"cards", c"notes", c"revlog"].iter().all(|key| {
             let item = get(raw, key);
@@ -58,14 +66,17 @@ pub(super) fn make_header(client: &Client) -> Option<Printed> {
     Printed::new(&json)
 }
 unsafe extern "C" fn json_sink(context: *mut c_void, data: *const c_void, length: usize) -> bool {
+    // SAFETY: Each synchronous request lends one local buffer to its serial callbacks.
     let buffer = unsafe { &mut *context.cast::<Buffer>() };
     if length > JSON_LIMIT - buffer.length {
         return false;
     }
+    // SAFETY: The prior allocation came from realloc and the limit leaves room for a NUL.
     let next = unsafe { realloc(buffer.data.cast(), buffer.length + length + 1) }.cast::<u8>();
     if next.is_null() {
         return false;
     }
+    // SAFETY: Incoming bytes are separate from the resized buffer, which also fits the NUL.
     unsafe {
         ptr::copy_nonoverlapping(data.cast::<u8>(), next.add(buffer.length), length);
         next.add(buffer.length + length).write(0);
@@ -81,11 +92,13 @@ pub(super) fn request(client: &Client, method: &CStr, payload: Option<&Json>) ->
         None => None,
     };
     let json = body.as_ref().map_or(c"{}".as_ptr(), |p| p.0);
+    // SAFETY: Both the static fallback and the owned printer output are terminated.
     let length = unsafe { CStr::from_ptr(json) }.to_bytes().len();
     let mut response = Buffer {
         data: ptr::null_mut(),
         length: 0,
     };
+    // SAFETY: Body, header and response outlive all synchronous callbacks for this request.
     if !unsafe {
         anki_wire_request(
             &client.transport,
@@ -101,6 +114,7 @@ pub(super) fn request(client: &Client, method: &CStr, payload: Option<&Json>) ->
     {
         return None;
     }
+    // SAFETY: A nonempty sink result includes the trailing NUL in the allocated region.
     Json::new(unsafe {
         cJSON_ParseWithLengthOpts(
             response.data.cast(),
@@ -123,7 +137,9 @@ pub unsafe extern "C" fn anki_sync_json(
     }
     let payload = borrowed(payload);
     request(
+        // SAFETY: The client passed the null check and is borrowed for this single request.
         unsafe { &*client },
+        // SAFETY: The caller provides a terminated method name which is now known non-null.
         unsafe { CStr::from_ptr(method) },
         (!payload.0.is_null()).then_some(&*payload),
     )

@@ -44,65 +44,8 @@ unsafe extern "C" {
     fn roundf(value: f32) -> f32;
 }
 
-pub(crate) struct Json(pub(crate) RawJson);
-impl Json {
-    pub(crate) fn new(raw: RawJson) -> Option<Self> {
-        if raw.is_null() { None } else { Some(Self(raw)) }
-    }
-    pub(crate) fn object() -> Option<Self> {
-        Self::new(unsafe { cJSON_CreateObject() })
-    }
-    pub(crate) fn array() -> Option<Self> {
-        Self::new(unsafe { cJSON_CreateArray() })
-    }
-    pub(crate) fn number(value: f64) -> Option<Self> {
-        Self::new(unsafe { cJSON_CreateNumber(value) })
-    }
-    pub(crate) fn get(&self, key: &CStr) -> RawJson {
-        unsafe { cJSON_GetObjectItemCaseSensitive(self.0, key.as_ptr()) }
-    }
-    pub(crate) fn add(&self, key: &CStr, item: Self) -> Option<()> {
-        if unsafe { cJSON_AddItemToObject(self.0, key.as_ptr(), item.0) } == 0 {
-            return None;
-        }
-        core::mem::forget(item);
-        Some(())
-    }
-    pub(crate) fn push(&self, item: Self) -> Option<()> {
-        if unsafe { cJSON_AddItemToArray(self.0, item.0) } == 0 {
-            return None;
-        }
-        core::mem::forget(item);
-        Some(())
-    }
-    pub(crate) fn set_number(&self, key: &CStr, value: f64) -> Option<()> {
-        let item = Self::number(value)?;
-        if self.get(key).is_null() {
-            return self.add(key, item);
-        }
-        if unsafe { cJSON_ReplaceItemInObjectCaseSensitive(self.0, key.as_ptr(), item.0) } == 0 {
-            return None;
-        }
-        core::mem::forget(item);
-        Some(())
-    }
-    pub(crate) fn into_raw(self) -> RawJson {
-        let raw = self.0;
-        core::mem::forget(self);
-        raw
-    }
-}
-impl Drop for Json {
-    fn drop(&mut self) {
-        unsafe { cJSON_Delete(self.0) };
-    }
-}
-struct Printed(*mut c_char);
-impl Drop for Printed {
-    fn drop(&mut self) {
-        unsafe { cJSON_free(self.0.cast()) };
-    }
-}
+mod json;
+pub(crate) use json::{Json, Printed, get, integer, item, number};
 
 fn number_array(values: &[f64]) -> Option<Json> {
     let array = Json::array()?;
@@ -113,6 +56,7 @@ fn number_array(values: &[f64]) -> Option<Json> {
 }
 
 fn round(value: f32) -> f32 {
+    // SAFETY: roundf takes a scalar by value and has no memory preconditions.
     unsafe { roundf(value) }
 }
 
@@ -121,44 +65,43 @@ fn round(value: f32) -> f32 {
 /// is owned by the C allocator and replaced only after validation.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn anki_record_apply(record: RawJson, card: *mut Card) -> bool {
+    // SAFETY: A non-null card is initialized and lent exclusively for application.
     let Some(card) = (unsafe { card.as_mut() }) else {
         return false;
     };
-    let row = unsafe { cJSON_GetObjectItemCaseSensitive(record, c"card".as_ptr()) };
+    let row = get(record, c"card");
+    // SAFETY: The card node belongs to the live record. cJSON rejects missing arrays.
     if unsafe { cJSON_IsArray(row) } == 0 || unsafe { cJSON_GetArraySize(row) } != 18 {
         return false;
     }
     let mut values = [0i64; 17];
     for (index, value) in values.iter_mut().enumerate() {
-        let item = unsafe { cJSON_GetArrayItem(row, index as c_int) };
-        if unsafe { cJSON_IsNumber(item) } == 0 {
+        let Some(entry) = integer(row, index as c_int) else {
             return false;
-        }
-        let number = unsafe { cJSON_GetNumberValue(item) };
-        if !number.is_finite()
-            || number.abs() > MAX_SAFE_INTEGER as f64
-            || (number as i64) as f64 != number
-        {
-            return false;
-        }
-        *value = number as i64;
+        };
+        *value = entry;
     }
     if values[0] != card.id || values[1] != card.note_id || values[2] != card.deck_id {
         return false;
     }
-    let data = unsafe { cJSON_GetArrayItem(row, 17) };
+    let data = item(row, 17);
+    // SAFETY: Index 17 belongs to the validated row. A non-string is rejected before access.
     if unsafe { cJSON_IsString(data) } == 0 {
         return false;
     }
+    // SAFETY: The node's string storage remains owned by the record until the copy finishes.
     let data = unsafe { cJSON_GetStringValue(data) };
     if data.is_null() {
         return false;
     }
+    // SAFETY: cJSON guarantees a terminated string on successful retrieval.
     let bytes = unsafe { CStr::from_ptr(data) }.to_bytes_with_nul();
+    // SAFETY: The slice length includes the terminator. Allocation failure is checked below.
     let copy: *mut c_char = unsafe { malloc(bytes.len()) }.cast();
     if copy.is_null() {
         return false;
     }
+    // SAFETY: The fresh allocation cannot overlap data and the card owns its prior C buffer.
     unsafe {
         ptr::copy_nonoverlapping(data, copy, bytes.len());
         free(card.data.cast());

@@ -5,8 +5,8 @@ use crate::{
     deck_wire::{anki_deck_add_review, anki_deck_wire},
     journal::{self, State},
     review_record::{
-        Json, RawJson, cJSON_GetArraySize, cJSON_GetStringValue, cJSON_IsArray, cJSON_IsObject,
-        cJSON_Parse, cJSON_PrintUnformatted, cJSON_free,
+        Json, Printed, RawJson, cJSON_GetArraySize, cJSON_GetStringValue, cJSON_IsArray,
+        cJSON_IsObject, cJSON_Parse,
     },
     study_session::{Entries, get, integer, item, number},
     sync_wire::{Transport, anki_wire_request},
@@ -85,22 +85,9 @@ struct Buffer {
 }
 impl Drop for Buffer {
     fn drop(&mut self) {
+        // SAFETY: The buffer is null or the most recent allocation returned by realloc.
         unsafe {
             free(self.data.cast());
-        }
-    }
-}
-struct Printed(*mut c_char);
-impl Printed {
-    fn new(json: &Json) -> Option<Self> {
-        let raw = unsafe { cJSON_PrintUnformatted(json.0) };
-        (!raw.is_null()).then_some(Self(raw))
-    }
-}
-impl Drop for Printed {
-    fn drop(&mut self) {
-        unsafe {
-            cJSON_free(self.0.cast());
         }
     }
 }
@@ -108,12 +95,14 @@ struct Database(*mut c_void);
 impl Database {
     unsafe fn open(path: *const c_char) -> Option<Self> {
         let mut db = ptr::null_mut();
+        // SAFETY: The caller lends a C path and the local handle is an exclusive out-parameter.
         (unsafe { anki_collection_open(path, &mut db) } == 0).then_some(Self(db))
     }
 }
 impl Drop for Database {
     fn drop(&mut self) {
         if !self.0.is_null() {
+            // SAFETY: Only open creates database owners and all dependent statements drop first.
             unsafe {
                 sqlite3_close(self.0);
             }
@@ -150,6 +139,7 @@ impl Pending {
     }
 }
 fn find_row(rows: RawJson, id: i64, deck: bool) -> RawJson {
+    // SAFETY: The containing batch remains allocated during this read-only traversal.
     unsafe { Entries::new(rows) }
         .find(|&row| {
             if deck {
