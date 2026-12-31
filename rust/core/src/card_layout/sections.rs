@@ -1,3 +1,4 @@
+use super::Layout;
 use super::{
     Font, Frame, Kind, Line, MAX_LINES, Media, NONE, Section, SectionPage, Side, SidePage, Text,
     card_sections, center, context_lines, context_pages, detail_lines, field, field_count, generic,
@@ -5,10 +6,8 @@ use super::{
 };
 
 fn text_section(
-    font: &mut Font,
+    layout: Layout<'_, Text>,
     frame: Option<&mut Frame>,
-    text: &mut Text,
-    fields: &[u8],
     section: &Section,
     request: SidePage,
     pages: &mut u32,
@@ -29,7 +28,7 @@ fn text_section(
         side.order[i] = section.fields[i];
         side.joined[i] = i + 1 < count;
     }
-    generic(font, frame, fields, &side, request, pages, text)
+    generic(layout, frame, &side, request, pages)
 }
 fn measure(
     font: &mut Font,
@@ -42,10 +41,12 @@ fn measure(
         Kind::Text | Kind::Voice => {
             let mut pages = 0;
             text_section(
-                font,
+                Layout {
+                    font,
+                    fields,
+                    text: &mut text[0],
+                },
                 None,
-                &mut text[0],
-                fields,
                 section,
                 SidePage { answer, page: NONE },
                 &mut pages,
@@ -71,29 +72,27 @@ fn render_hero(
     if !field(&mut text[0], fields, section.fields[0])
         || text[0].len == 0
         || !header(font, frame, label(section, 0))
-        || !center(font, frame, value(&text[0]), 52, 64, 28)
+        || !center(font, frame, value(&text[0]), 52, 28..=64)
     {
         return false;
     }
     line(frame, 79, 121, 137);
-    text[1].clean(label(section, 1)) && center(font, frame, value(&text[1]), 148, 12, 10)
+    text[1].clean(label(section, 1)) && center(font, frame, value(&text[1]), 148, 10..=12)
 }
 
 fn select_section(
-    font: &mut Font,
-    text: &mut [Text; 4],
-    fields: &[u8],
+    layout: &mut Layout<'_>,
     mut side: &[u8],
     index: u32,
     SidePage { answer, page }: SidePage,
     pages: &mut u32,
 ) -> Option<(Section, u32)> {
     let (mut total, mut selected) = (0, None);
-    let count = field_count(fields);
+    let count = field_count(layout.fields);
     while !side.is_empty() {
         let (section, used) = card_sections::parse(side, count, index)?;
         side = &side[used..];
-        let pages = measure(font, text, fields, &section, answer)?;
+        let pages = measure(layout.font, layout.text, layout.fields, &section, answer)?;
         if page >= total && page - total < pages {
             selected = Some((section, page - total));
         }
@@ -104,16 +103,14 @@ fn select_section(
 }
 
 pub(super) fn sections(
-    font: &mut Font,
+    mut layout: Layout<'_>,
     frame: &mut Frame,
-    text: &mut [Text; 4],
-    fields: &[u8],
     (side, index): (&[u8], u32),
     request: SidePage,
     media: &mut Media,
 ) -> bool {
     let Some((section, local)) =
-        select_section(font, text, fields, side, index, request, &mut media.pages)
+        select_section(&mut layout, side, index, request, &mut media.pages)
     else {
         return false;
     };
@@ -123,17 +120,19 @@ pub(super) fn sections(
         total: media.pages,
     };
     match section.kind {
-        Kind::Compare | Kind::Precision => render_quantity(font, frame, text, fields, &section),
-        Kind::Hero => render_hero(font, frame, text, fields, &section),
+        Kind::Compare | Kind::Precision => {
+            render_quantity(layout.font, frame, layout.text, layout.fields, &section)
+        }
+        Kind::Hero => render_hero(layout.font, frame, layout.text, layout.fields, &section),
         Kind::Detail => {
             media.sound = section.fields[4];
             media.source = section.fields[5];
-            render_detail(font, frame, text, fields, &section, position)
+            render_detail(layout, frame, &section, position)
         }
         Kind::Context => {
             media.sound = section.fields[3];
             media.source = section.fields[4];
-            render_context(font, frame, text, fields, &section, position)
+            render_context(layout, frame, &section, position)
         }
         Kind::Text | Kind::Voice => {
             if matches!(section.kind, Kind::Voice) {
@@ -141,10 +140,8 @@ pub(super) fn sections(
                 media.source = section.fields[2];
             }
             text_section(
-                font,
+                layout.first(),
                 Some(frame),
-                &mut text[0],
-                fields,
                 &section,
                 SidePage {
                     page: local,

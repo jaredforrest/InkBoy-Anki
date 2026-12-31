@@ -1,10 +1,9 @@
+use super::Layout;
 use super::{Font, Frame, Line, MAX_LINES, Side, Text, center, field, header, wrap};
 
 fn grouped_height(
-    font: &mut Font,
-    fields: &[u8],
+    Layout { font, fields, text }: Layout<'_, Text>,
     order: &[u32],
-    text: &mut Text,
     mut frame: Option<&mut Frame>,
     y: i32,
 ) -> u32 {
@@ -42,8 +41,7 @@ fn grouped_height(
                     frame,
                     line.text(text),
                     y + height as i32 + row as i32 * stride as i32,
-                    size,
-                    size,
+                    size..=size,
                 ) {
                     return 0;
                 }
@@ -55,26 +53,17 @@ fn grouped_height(
     height
 }
 pub(super) fn draw_group(
-    font: &mut Font,
+    layout: Layout<'_, Text>,
     frame: Option<&mut Frame>,
-    fields: &[u8],
     order: &[u32],
-    text: &mut Text,
     title: &[u8],
     height: u32,
 ) -> bool {
     let Some(frame) = frame else {
         return false;
     };
-    if !header(font, frame, title)
-        || grouped_height(
-            font,
-            fields,
-            order,
-            text,
-            Some(frame),
-            34 + (140 - height as i32) / 2,
-        ) == 0
+    if !header(layout.font, frame, title)
+        || grouped_height(layout, order, Some(frame), 34 + (140 - height as i32) / 2) == 0
     {
         return false;
     }
@@ -95,6 +84,11 @@ pub(super) fn measure_group(
     if last == i {
         return None;
     }
-    let height = grouped_height(font, fields, &side.order[i..=last], text, None, 0);
+    let height = grouped_height(
+        Layout { font, fields, text },
+        &side.order[i..=last],
+        None,
+        0,
+    );
     (height != 0).then_some((last, height))
 }

@@ -5,14 +5,9 @@ pub(super) fn center(
     frame: &mut Frame,
     text: &[u32],
     y: i32,
-    preferred: u32,
-    minimum: u32,
+    sizes: core::ops::RangeInclusive<u32>,
 ) -> bool {
-    for size in SIZES
-        .into_iter()
-        .rev()
-        .filter(|s| *s <= preferred && *s >= minimum)
-    {
+    for size in SIZES.into_iter().rev().filter(|s| sizes.contains(s)) {
         if !font.open(size) {
             return false;
         }
@@ -27,16 +22,14 @@ pub(super) fn plain(
     font: &mut Font,
     frame: &mut Frame,
     raw: &[u8],
-    x: i32,
-    y: i32,
-    size: u32,
+    (x, y): (i32, i32),
     right: bool,
 ) -> bool {
     let Some(mut scratch) = Scratch::new(1) else {
         return false;
     };
     let text = scratch.one();
-    if !text.clean(raw) || !font.open(size) {
+    if !text.clean(raw) || !font.open(10) {
         return false;
     }
     let width = font.width(value(text));
@@ -62,7 +55,7 @@ pub(super) fn header(font: &mut Font, frame: &mut Frame, title: &[u8]) -> bool {
         line(frame, 8, 11, y);
     }
     line(frame, 8, 192, 28);
-    plain(font, frame, b"ANKI", 17, 7, 10, false) && plain(font, frame, title, 192, 7, 10, true)
+    plain(font, frame, b"ANKI", (17, 7), false) && plain(font, frame, title, (192, 7), true)
 }
 pub(super) fn wrap(font: &mut Font, text: &Text, size: u32, lines: &mut [Line]) -> usize {
     if !font.open(size) {
@@ -97,13 +90,21 @@ pub(super) fn wrap(font: &mut Font, text: &Text, size: u32, lines: &mut [Line]) 
     }
     if start == text.len { count } else { 0 }
 }
+pub(super) struct Block {
+    size: u32,
+    max_lines: usize,
+}
+impl Block {
+    pub(super) fn new(size: u32, max_lines: usize) -> Self {
+        Self { size, max_lines }
+    }
+}
 pub(super) fn block(
     font: &mut Font,
     frame: &mut Frame,
     text: &Text,
     y: i32,
-    size: u32,
-    max_lines: usize,
+    Block { size, max_lines }: Block,
 ) -> bool {
     let mut lines = [Line::default(); MAX_LINES];
     let count = wrap(font, text, size, &mut lines);
@@ -116,8 +117,7 @@ pub(super) fn block(
             frame,
             row.text(text),
             y + i as i32 * (size + 5) as i32,
-            size,
-            size,
+            size..=size,
         )
     })
 }

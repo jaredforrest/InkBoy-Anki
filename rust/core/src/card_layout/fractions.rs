@@ -1,4 +1,5 @@
 use super::{Font, Frame, SIZES, Text, center, fraction, line, value};
+use core::ops::RangeInclusive;
 
 fn measure_width(font: &mut Font, text: &[u32], size: u32, small: u32) -> Option<u32> {
     let (mut width, mut pos) = (0, 0);
@@ -36,14 +37,13 @@ pub(super) fn stacked_quantity(
     frame: &mut Frame,
     text: &Text,
     y: i32,
-    high: u32,
-    low: u32,
+    sizes: RangeInclusive<u32>,
 ) -> bool {
     let text = value(text);
     if fraction(text, 0).is_none() {
         return false;
     }
-    for size in SIZES.into_iter().rev().filter(|s| *s <= high && *s >= low) {
+    for size in SIZES.into_iter().rev().filter(|s| sizes.contains(s)) {
         let (small, middle) = fraction_geometry(size, y);
         if middle - small as i32 - 3 < 30 || middle + small as i32 + 5 >= 176 {
             continue;
@@ -89,29 +89,39 @@ pub(super) fn stacked_quantity(
     }
     false
 }
+pub(super) struct QuantitySizes {
+    single: RangeInclusive<u32>,
+    double: u32,
+}
+impl QuantitySizes {
+    pub(super) fn new(single: RangeInclusive<u32>, double: u32) -> Self {
+        Self { single, double }
+    }
+}
 pub(super) fn quantity(
     font: &mut Font,
     frame: &mut Frame,
     text: &Text,
     y: i32,
-    high: u32,
-    low: u32,
-    max_double: u32,
+    QuantitySizes {
+        single: sizes,
+        double: max_double,
+    }: QuantitySizes,
 ) -> bool {
-    if stacked_quantity(font, frame, text, y, high, low) {
+    if stacked_quantity(font, frame, text, y, sizes.clone()) {
         return true;
     }
     let text = value(text);
-    for size in SIZES.into_iter().rev().filter(|s| *s <= high && *s >= low) {
+    for size in SIZES.into_iter().rev().filter(|s| sizes.contains(s)) {
         if !font.open(size) {
             return false;
         }
         let full = font.width(text);
         let top = y - ((size * 4 + 2) / 5) as i32;
         if full <= 182 {
-            return center(font, frame, text, top, size, size);
+            return center(font, frame, text, top, size..=size);
         }
-        if size > max_double || (size > low && full * (size - 2) <= 180 * size) {
+        if size > max_double || (size > *sizes.start() && full * (size - 2) <= 180 * size) {
             continue;
         }
         let (mut cut, mut best) = (0, 183);
@@ -130,8 +140,8 @@ pub(super) fn quantity(
         }
         if cut != 0 {
             let offset = size as i32 / 2 + 2;
-            return center(font, frame, &text[..cut], top - offset, size, size)
-                && center(font, frame, &text[cut + 1..], top + offset, size, size);
+            return center(font, frame, &text[..cut], top - offset, size..=size)
+                && center(font, frame, &text[cut + 1..], top + offset, size..=size);
         }
     }
     false

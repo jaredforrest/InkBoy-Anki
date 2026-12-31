@@ -1,3 +1,5 @@
+use super::Layout;
+use super::drawing::Block;
 use super::{
     Font, Frame, Kind, NONE, Section, Text, block, center, field, header, line, plain,
     precision_card, stacked_quantity, value,
@@ -20,7 +22,7 @@ pub(super) fn render_quantity(
     if text[1].len == 0 || text[2].len == 0 {
         return false;
     }
-    if result != NONE && precision_card(font, frame, text, fields, result, answer) {
+    if result != NONE && precision_card(Layout { font, fields, text }, frame, result, answer) {
         return true;
     }
     if !header(font, frame, if answer { b"RESULT" } else { b"CONVERT" }) {
@@ -40,23 +42,23 @@ pub(super) fn render_quantity(
 
 fn draw_conversion(font: &mut Font, frame: &mut Frame, text: &[Text; 4], answer: bool) -> bool {
     if answer {
-        if !stacked_quantity(font, frame, &text[2], 99, 32, 18)
-            && !center(font, frame, value(&text[2]), 69, 32, 18)
-            && !block(font, frame, &text[2], 55, 20, 2)
+        if !stacked_quantity(font, frame, &text[2], 99, 18..=32)
+            && !center(font, frame, value(&text[2]), 69, 18..=32)
+            && !block(font, frame, &text[2], 55, Block::new(20, 2))
         {
             return false;
         }
         line(frame, 82, 118, 119);
-        return center(font, frame, value(&text[1]), 134, 16, 10);
+        return center(font, frame, value(&text[1]), 134, 10..=16);
     }
-    if !stacked_quantity(font, frame, &text[1], 97, 32, 18)
-        && !center(font, frame, value(&text[1]), 67, 32, 20)
-        && !block(font, frame, &text[1], 52, 20, 2)
-        && !block(font, frame, &text[1], 43, 16, 3)
+    if !stacked_quantity(font, frame, &text[1], 97, 18..=32)
+        && !center(font, frame, value(&text[1]), 67, 20..=32)
+        && !block(font, frame, &text[1], 52, Block::new(20, 2))
+        && !block(font, frame, &text[1], 43, Block::new(16, 3))
     {
         return false;
     }
     line(frame, 82, 118, 116);
-    plain(font, frame, b"TO", 94, 124, 10, false)
-        && center(font, frame, value(&text[2]), 143, 20, 12)
+    plain(font, frame, b"TO", (94, 124), false)
+        && center(font, frame, value(&text[2]), 143, 12..=20)
 }

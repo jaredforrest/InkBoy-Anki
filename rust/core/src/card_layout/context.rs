@@ -1,3 +1,5 @@
+use super::Layout;
+use super::drawing::Block;
 use super::{
     Font, Frame, Line, MAX_LINES, Section, SectionPage, Text, block, center, field, heading, label,
     wrap,
@@ -40,10 +42,8 @@ pub(super) fn context_pages(counts: [usize; 3]) -> (u32, [u32; 3], bool) {
     )
 }
 pub(super) fn render_context(
-    font: &mut Font,
+    Layout { font, fields, text }: Layout<'_>,
     frame: &mut Frame,
-    text: &mut [Text; 4],
-    fields: &[u8],
     section: &Section,
     position: SectionPage,
 ) -> bool {
@@ -75,8 +75,7 @@ pub(super) fn render_context(
                 frame,
                 row.text(&text[group]),
                 39 + i as i32 * (size + 7) as i32,
-                size,
-                size,
+                size..=size,
             ) {
                 return false;
             }
@@ -84,8 +83,9 @@ pub(super) fn render_context(
         true
     } else {
         heading(font, frame, label(section, 3), &position)
-            && (block(font, frame, &text[0], 39, 24, 2) || block(font, frame, &text[0], 39, 18, 2))
-            && block(font, frame, &text[1], 106, 14, 2)
-            && block(font, frame, &text[2], 146, 12, 2)
+            && (block(font, frame, &text[0], 39, Block::new(24, 2))
+                || block(font, frame, &text[0], 39, Block::new(18, 2)))
+            && block(font, frame, &text[1], 106, Block::new(14, 2))
+            && block(font, frame, &text[2], 146, Block::new(12, 2))
     }
 }

@@ -1,4 +1,23 @@
-use super::{Font, Frame, Text, c_char, field_count, generic, parse_side, sections, sides};
+use super::{Font, Text};
+use super::{Frame, c_char, field_count, generic, parse_side, sections, sides};
+
+/// Rendering scratch space tied to the fields of a single card.
+/// Structured layouts use four buffers and plain text uses one.
+pub(super) struct Layout<'a, T = [Text; 4]> {
+    pub(super) font: &'a mut Font,
+    pub(super) fields: &'a [u8],
+    pub(super) text: &'a mut T,
+}
+
+impl Layout<'_> {
+    pub(super) fn first(&mut self) -> Layout<'_, Text> {
+        Layout {
+            font: self.font,
+            fields: self.fields,
+            text: &mut self.text[0],
+        }
+    }
+}
 
 /// Inputs for a single page of a question or answer.
 /// An explicit layout may be null when the layout is embedded in the fields.
@@ -29,10 +48,8 @@ pub(super) struct Media {
 }
 
 pub(super) fn render_side(
-    font: &mut Font,
+    mut layout: Layout<'_>,
     frame: &mut Frame,
-    text: &mut [Text; 4],
-    fields: &[u8],
     (raw, index): (&[u8], u32),
     request: SidePage,
     media: &mut Media,
@@ -43,19 +60,17 @@ pub(super) fn render_side(
     };
     let side = if request.answer { back } else { front };
     if structured {
-        sections(font, frame, text, fields, (side, index), request, media)
+        sections(layout, frame, (side, index), request, media)
     } else {
-        let Some(side) = parse_side(side, field_count(fields), index) else {
+        let Some(side) = parse_side(side, field_count(layout.fields), index) else {
             return false;
         };
         generic(
-            font,
+            layout.first(),
             Some(frame),
-            fields,
             &side,
             request,
             &mut media.pages,
-            &mut text[0],
         )
     }
 }

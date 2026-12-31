@@ -1,3 +1,4 @@
+use super::Layout;
 use super::{
     Font, Frame, Line, MAX_LINES, Section, SectionPage, Text, Write, center, field, fmt, header,
     line, value, wrap,
@@ -67,10 +68,8 @@ pub(super) fn heading(
     header(font, frame, &heading.bytes[..heading.len])
 }
 pub(super) fn render_detail(
-    font: &mut Font,
+    Layout { font, fields, text }: Layout<'_>,
     frame: &mut Frame,
-    text: &mut [Text; 4],
-    fields: &[u8],
     section: &Section,
     position: SectionPage,
 ) -> bool {
@@ -88,15 +87,13 @@ pub(super) fn render_detail(
             frame,
             value(&text[0]),
             35,
-            if compact { 40 } else { 48 },
-            24,
+            24..=if compact { 40 } else { 48 },
         ) || !center(
             font,
             frame,
             value(&text[1]),
             if compact { 82 } else { 91 },
-            20,
-            12,
+            12..=20,
         ) {
             return false;
         }
@@ -107,8 +104,7 @@ pub(super) fn render_detail(
                 frame,
                 row.text(&text[2]),
                 (if compact { 117 } else { 129 }) + i as i32 * 18,
-                16,
-                16,
+                16..=16,
             ) {
                 return false;
             }
@@ -116,7 +112,7 @@ pub(super) fn render_detail(
     } else {
         let start = 3 + (position.local - 1) as usize * 5;
         for (i, row) in lines[start..count.min(start + 5)].iter().enumerate() {
-            if !center(font, frame, row.text(&text[2]), 43 + i as i32 * 24, 16, 16) {
+            if !center(font, frame, row.text(&text[2]), 43 + i as i32 * 24, 16..=16) {
                 return false;
             }
         }

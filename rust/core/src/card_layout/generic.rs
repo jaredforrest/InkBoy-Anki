@@ -1,15 +1,20 @@
+use super::Layout;
 use super::groups::{draw_group, measure_group};
 use super::{
     Font, Frame, Line, MAX_LINES, NONE, Side, SidePage, Text, center, field, header,
     stacked_quantity, value, wrap,
 };
 
+struct WrappedText<'a> {
+    text: &'a Text,
+    lines: &'a [Line],
+}
+
 fn draw_lines(
     font: &mut Font,
     frame: Option<&mut Frame>,
     title: &[u8],
-    text: &Text,
-    lines: &[Line],
+    WrappedText { text, lines }: WrappedText<'_>,
     local: u32,
 ) -> bool {
     let count = lines.len();
@@ -20,8 +25,8 @@ fn draw_lines(
         return false;
     }
     if count == 1
-        && (stacked_quantity(font, frame, text, 110, 40, 18)
-            || center(font, frame, value(text), 65, 40, 18))
+        && (stacked_quantity(font, frame, text, 110, 18..=40)
+            || center(font, frame, value(text), 65, 18..=40))
     {
         return true;
     }
@@ -29,7 +34,7 @@ fn draw_lines(
     let rows = (count - first).min(6);
     let y = 39 + (6 - rows) as i32 * 11;
     for (row, line) in lines[first..first + rows].iter().enumerate() {
-        if !center(font, frame, line.text(text), y + row as i32 * 22, 18, 18) {
+        if !center(font, frame, line.text(text), y + row as i32 * 22, 18..=18) {
             return false;
         }
     }
@@ -52,17 +57,25 @@ fn render_field(
     let Some(local) = local.filter(|p| *p < section_pages) else {
         return Some((section_pages, false));
     };
-    draw_lines(font, frame, title, text, &lines[..count], local).then_some((section_pages, true))
+    draw_lines(
+        font,
+        frame,
+        title,
+        WrappedText {
+            text,
+            lines: &lines[..count],
+        },
+        local,
+    )
+    .then_some((section_pages, true))
 }
 
 pub(super) fn generic(
-    font: &mut Font,
+    Layout { font, fields, text }: Layout<'_, Text>,
     mut frame: Option<&mut Frame>,
-    fields: &[u8],
     side: &Side,
     SidePage { answer, page }: SidePage,
     pages: &mut u32,
-    text: &mut Text,
 ) -> bool {
     let (mut total, mut drawn, mut i) = (0, false, 0);
     let title = if answer {
@@ -74,11 +87,9 @@ pub(super) fn generic(
         if let Some((last, height)) = measure_group(font, fields, side, i, text) {
             if page == total {
                 drawn = draw_group(
-                    font,
+                    Layout { font, fields, text },
                     frame.as_deref_mut(),
-                    fields,
                     &side.order[i..=last],
-                    text,
                     title,
                     height,
                 );

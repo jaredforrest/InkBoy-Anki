@@ -1,3 +1,5 @@
+use super::Layout;
+use super::fractions::QuantitySizes;
 use super::{Font, Frame, Text, center, header, line, quantity, raw_field, value};
 
 fn precision_attribute(out: &mut Text, tag: &[u8], prefix: &[u8]) -> bool {
@@ -21,13 +23,11 @@ fn precision_label(font: &mut Font, frame: &mut Frame, label: &[u8], y: i32) -> 
     for (i, &b) in label.iter().enumerate() {
         text[i] = b as u32;
     }
-    center(font, frame, &text[..label.len()], y - 9, 10, 10)
+    center(font, frame, &text[..label.len()], y - 9, 10..=10)
 }
 pub(super) fn precision_card(
-    font: &mut Font,
+    Layout { font, fields, text }: Layout<'_>,
     frame: &mut Frame,
-    text: &mut [Text; 4],
-    fields: &[u8],
     result: u32,
     answer: bool,
 ) -> bool {
@@ -61,12 +61,12 @@ pub(super) fn precision_card(
         return false;
     }
     if !answer {
-        if !quantity(font, frame, &text[1], 75, 32, 16, 28) {
+        if !quantity(font, frame, &text[1], 75, QuantitySizes::new(16..=32, 28)) {
             return false;
         }
         line(frame, 83, 117, 114);
         return precision_label(font, frame, b"TO", 127)
-            && quantity(font, frame, &text[2], 152, 24, 12, 0);
+            && quantity(font, frame, &text[2], 152, QuantitySizes::new(12..=24, 0));
     }
     precision_answer(font, frame, text, tag, exact)
 }
@@ -92,9 +92,7 @@ fn precision_answer(
         frame,
         &text[2],
         if reference { 80 } else { 99 },
-        32,
-        16,
-        if reference { 24 } else { 28 },
+        QuantitySizes::new(16..=32, if reference { 24 } else { 28 }),
     ) {
         return false;
     }
@@ -107,5 +105,5 @@ fn precision_answer(
         frame,
         if ref_exact { b"EXACT" } else { b"MORE DIGITS" },
         124,
-    ) && quantity(font, frame, &text[3], 152, 18, 12, 16)
+    ) && quantity(font, frame, &text[3], 152, QuantitySizes::new(12..=18, 16))
 }

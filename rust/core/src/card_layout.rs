@@ -102,7 +102,7 @@ unsafe fn cbytes<'a>(raw: *const c_char) -> Option<&'a [u8]> {
 
 mod render;
 pub use render::RenderRequest;
-use render::{Media, SectionPage, SidePage, render_side};
+use render::{Layout, Media, SectionPage, SidePage, render_side};
 
 unsafe fn write_audio(audio: *mut u32, audio_source: *mut u32, sound: u32, source: u32) {
     if !audio.is_null() {
@@ -170,10 +170,12 @@ pub unsafe fn render_card_shaded(
         source: NONE,
     };
     let ok = render_side(
-        &mut font,
+        Layout {
+            font: &mut font,
+            fields,
+            text,
+        },
         frame,
-        text,
-        fields,
         (raw, index),
         SidePage { answer, page },
         &mut media,
