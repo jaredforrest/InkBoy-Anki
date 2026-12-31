@@ -43,7 +43,7 @@ fn park(after_probe: bool) -> bool {
             sdk::watch(true);
         }
     }
-    sdk::park(error, after_probe, IGNORE_DP.load(SeqCst));
+    sdk::park(error, after_probe);
     error == 0
 }
 fn probe() {

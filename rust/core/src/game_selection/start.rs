@@ -11,7 +11,18 @@ enum Row {
     Video,
 }
 
-fn start_rows(error: bool, resumable: bool, slots_present: bool) -> ([Row; 5], usize) {
+struct SavedGame {
+    error: bool,
+    resumable: bool,
+    slots_present: bool,
+}
+
+fn start_rows(saved: SavedGame) -> ([Row; 5], usize) {
+    let SavedGame {
+        error,
+        resumable,
+        slots_present,
+    } = saved;
     let mut rows = [Row::Back; 5];
     let mut count = 0;
     let mut push = |row| {
@@ -49,7 +60,11 @@ pub unsafe extern "C" fn inkboy_choose_game_start(
     if !error && !resumable && !slots_present {
         return true;
     }
-    let (rows, count) = start_rows(error, resumable, slots_present);
+    let (rows, count) = start_rows(SavedGame {
+        error,
+        resumable,
+        slots_present,
+    });
     let items = rows.map(Row::label);
     let mut selected = 0;
     loop {

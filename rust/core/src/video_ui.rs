@@ -4,11 +4,11 @@ use crate::{
     display_config::{self, DisplayConfig, GameVideo, Recovery},
     display_preset::active_preset,
     preset_ui::{preset_ui_activate, preset_ui_open},
-    settings_ui::{settings_ui_save, settings_ui_save_recovery},
+    settings_ui::{label::Label, settings_ui_save, settings_ui_save_recovery},
 };
 use core::{
     ffi::{CStr, c_char, c_int},
-    fmt::{self, Write},
+    fmt::Write,
     ptr,
 };
 
@@ -107,30 +107,6 @@ impl Setting {
     }
     fn choices(self, c: &DisplayConfig) -> usize {
         (self.count - u32::from(self.flag == 4 && !c.custom_saved)) as usize
-    }
-}
-struct Label {
-    bytes: [u8; 40],
-    used: usize,
-}
-impl Label {
-    fn new() -> Self {
-        Self {
-            bytes: [0; 40],
-            used: 0,
-        }
-    }
-    fn ptr(&self) -> *const c_char {
-        self.bytes.as_ptr().cast()
-    }
-}
-impl Write for Label {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        let len = text.len().min(39 - self.used);
-        self.bytes[self.used..self.used + len].copy_from_slice(&text.as_bytes()[..len]);
-        self.used += len;
-        self.bytes[self.used] = 0;
-        Ok(())
     }
 }
 fn text(ptr: *const c_char) -> &'static str {

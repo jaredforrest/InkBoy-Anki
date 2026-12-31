@@ -1,4 +1,5 @@
-use super::{Card, Config, DAY, Review, Time, round, rounded_days};
+use super::review::ReviewPlan;
+use super::{Card, DAY, Review, Time, round, rounded_days};
 
 fn step_index(count: usize, remaining: u32) -> usize {
     let remaining = (remaining % 1000) as usize;
@@ -59,15 +60,11 @@ impl Review {
     }
 }
 
-fn delay(
-    config: &Config,
-    steps: &[u32],
-    step: usize,
-    rating: u32,
-    interval: f32,
-    mut remaining: u32,
-) -> (u32, u32) {
+fn delay(plan: &ReviewPlan<'_>, steps: &[u32], step: usize, mut remaining: u32) -> (u32, u32) {
     let count = steps.len() as u32;
+    let rating = plan.rating;
+    let interval = plan.intervals[(rating - 1) as usize];
+    let config = plan.config;
     let mut delay = 0;
     if count != 0 && rating == 1 {
         delay = steps[0];
@@ -88,14 +85,14 @@ fn delay(
     }
     (delay, remaining)
 }
-pub(super) fn learn(
-    config: &Config,
-    card: &Card,
-    time: &Time,
-    rating: u32,
-    intervals: [f32; 4],
-    mut result: Review,
-) -> Review {
+pub(super) fn learn(plan: ReviewPlan<'_>, mut result: Review) -> Review {
+    let ReviewPlan {
+        config,
+        card,
+        time,
+        rating,
+        intervals,
+    } = plan;
     let index = (rating - 1) as usize;
     let mut days = rounded_days(intervals[index], 1, config.maximum_interval);
     let learning = &config.learning_steps[..config.learning_count as usize];
@@ -110,7 +107,7 @@ pub(super) fn learn(
     };
     let step = step_index(steps.len(), remaining);
     set_previous_interval(&mut result, card, time, steps, step);
-    let (delay, remaining) = delay(config, steps, step, rating, intervals[index], remaining);
+    let (delay, remaining) = delay(&plan, steps, step, remaining);
     if delay != 0 {
         if relearn && rating == 1 {
             result.card.interval = days;

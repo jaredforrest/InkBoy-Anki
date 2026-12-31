@@ -1,4 +1,5 @@
 //! Persistent display, controller, audio and FPS settings menus.
+pub(crate) mod label;
 use crate::device_status::screen_failed;
 use crate::{
     display_config::{DisplayConfig, Recovery, display_config_get, display_config_set},
@@ -6,9 +7,10 @@ use crate::{
 };
 use core::{
     ffi::{CStr, c_char, c_int, c_void},
-    fmt::{self, Write},
+    fmt::Write,
     ptr,
 };
+use label::Label;
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
 static SETTINGS: AtomicU32 = AtomicU32::new(0);
@@ -108,30 +110,6 @@ pub unsafe extern "C" fn settings_ui_save(key: *const c_char, next: u8, previous
         }
     }
     error
-}
-struct Label {
-    bytes: [u8; 40],
-    used: usize,
-}
-impl Label {
-    fn new() -> Self {
-        Self {
-            bytes: [0; 40],
-            used: 0,
-        }
-    }
-    fn ptr(&self) -> *const c_char {
-        self.bytes.as_ptr().cast()
-    }
-}
-impl Write for Label {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        let length = text.len().min(39 - self.used);
-        self.bytes[self.used..self.used + length].copy_from_slice(&text.as_bytes()[..length]);
-        self.used += length;
-        self.bytes[self.used] = 0;
-        Ok(())
-    }
 }
 fn choose(
     title: &CStr,

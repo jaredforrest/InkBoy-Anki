@@ -7,7 +7,8 @@ use super::{
 };
 
 impl State {
-    fn enable_mixed(&mut self, d: Handle, frame: *const u8, gray: bool, adopt: bool) -> i32 {
+    fn enable_mixed(&mut self, d: Handle, frame: *const u8, mode: Mode, adopt: bool) -> i32 {
+        let gray = mode == Mode::Gray;
         let mut error = unsafe { ssd1681_vendor_enable_mixed(d) };
         if error == 0 {
             error = unsafe { ssd1681_vendor_set_mixed_frames(d, 1) };
@@ -63,7 +64,7 @@ impl State {
             unsafe { ssd1681_vendor_full(d, frame, FRAME, &mut timing) }
         };
         if error == 0 && mode != Mode::Standard {
-            error = self.enable_mixed(d, frame, mode == Mode::Gray, adopt);
+            error = self.enable_mixed(d, frame, mode, adopt);
         }
         if error != 0 {
             return error;

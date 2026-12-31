@@ -1,6 +1,5 @@
 use super::{
-    Adaptive, CLASSIC, Config, Doses, INVALID_ARG, INVALID_STATE, STATE, View, ptr,
-    valid,
+    Adaptive, CLASSIC, Config, Doses, INVALID_ARG, INVALID_STATE, STATE, View, ptr, valid,
 };
 
 fn adaptive_valid(c: &Adaptive) -> bool {
@@ -34,9 +33,9 @@ pub unsafe extern "C" fn fast_display_reserve_gray_adaptive(config: *const Adapt
     if !adaptive_valid(c) {
         return INVALID_ARG;
     }
-    STATE.try_lock().map_or(INVALID_STATE, |mut s| {
-        s.resources(c.history_mode != 0, c.weak_wl != 0)
-    })
+    STATE
+        .try_lock()
+        .map_or(INVALID_STATE, |mut s| s.resources(*c))
 }
 /// # Safety
 /// config is null or points to an initialized Adaptive value.
@@ -51,7 +50,7 @@ pub unsafe extern "C" fn fast_display_set_gray_adaptive(config: *const Adaptive)
     let Some(mut s) = STATE.try_lock() else {
         return INVALID_STATE;
     };
-    let error = s.resources(c.history_mode != 0, c.weak_wl != 0);
+    let error = s.resources(*c);
     if error != 0 {
         return error;
     }

@@ -1,5 +1,13 @@
 use super::{Card, Config, DAY, Memory, Review, Time, fsrs, learning, round, rounded_days};
 
+pub(super) struct ReviewPlan<'a> {
+    pub(super) config: &'a Config,
+    pub(super) card: &'a Card,
+    pub(super) time: &'a Time,
+    pub(super) rating: u32,
+    pub(super) intervals: [f32; 4],
+}
+
 fn valid(config: &Config, card: &Card, time: &Time, rating: u32) -> Option<()> {
     if !(1..=4).contains(&rating)
         || !(0..=3).contains(&card.kind)
@@ -75,14 +83,14 @@ fn intervals(
     }
     Some(intervals)
 }
-fn passed(
-    config: &Config,
-    card: &Card,
-    time: &Time,
-    rating: u32,
-    intervals: [f32; 4],
-    mut result: Review,
-) -> Review {
+fn passed(plan: ReviewPlan<'_>, mut result: Review) -> Review {
+    let ReviewPlan {
+        config,
+        card,
+        time,
+        rating,
+        intervals,
+    } = plan;
     let hard = rounded_days(
         intervals[1],
         if !config.fsrs_enabled && config.hard_multiplier > 1.0 {
@@ -128,6 +136,13 @@ pub fn review(config: &Config, card: &Card, time: &Time, rating: u32) -> Option<
     result.card.has_memory = config.fsrs_enabled;
     let index = (rating - 1) as usize;
     let intervals = intervals(config, card, time, index, &mut result)?;
+    let plan = ReviewPlan {
+        config,
+        card,
+        time,
+        rating,
+        intervals,
+    };
     if card.kind == 2 {
         result.review_kind = if time.elapsed_days < card.interval {
             3
@@ -136,7 +151,7 @@ pub fn review(config: &Config, card: &Card, time: &Time, rating: u32) -> Option<
         };
         result.last_interval = card.interval as i32;
         if rating >= 2 {
-            return Some(passed(config, card, time, rating, intervals, result));
+            return Some(passed(plan, result));
         }
         result.card.lapses = result.card.lapses.wrapping_add(1);
         result.card.ease = card.ease.saturating_sub(200).max(1300);
@@ -146,7 +161,5 @@ pub fn review(config: &Config, card: &Card, time: &Time, rating: u32) -> Option<
             && (result.card.lapses - threshold).is_multiple_of(threshold.div_ceil(2));
         result.card.interval = rounded_days(intervals[index], 1, config.maximum_interval);
     }
-    Some(learning::learn(
-        config, card, time, rating, intervals, result,
-    ))
+    Some(learning::learn(plan, result))
 }

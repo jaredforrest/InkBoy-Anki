@@ -31,8 +31,8 @@ fn label(dst: &mut [u8], prefix: &[u8], slot: usize, suffix: &[u8]) {
     dst[index + 1..index + 1 + suffix.len()].copy_from_slice(suffix);
 }
 
-fn use_slot(index: usize, loading: bool, occupied: bool, error: c_int) -> Option<bool> {
-    if error != 0 {
+fn use_slot(index: usize, loading: bool, state: Result<bool, c_int>) -> Option<bool> {
+    let Ok(occupied) = state else {
         unsafe {
             menu_notice(
                 c"SLOT ERROR".as_ptr(),
@@ -41,7 +41,7 @@ fn use_slot(index: usize, loading: bool, occupied: bool, error: c_int) -> Option
             );
         }
         return Some(false);
-    }
+    };
     if loading && !occupied {
         unsafe {
             menu_notice(
@@ -94,16 +94,15 @@ fn use_slot(index: usize, loading: bool, occupied: bool, error: c_int) -> Option
 pub extern "C" fn inkboy_save_ui_choose_slot(loading: bool) -> bool {
     let mut labels = [[0u8; 32]; SLOTS];
     let mut items = [ptr::null(); SLOTS + 1];
-    let mut occupied = [false; SLOTS];
-    let mut errors = [0; SLOTS];
+    let mut slots = [Ok(false); SLOTS];
     for i in 0..SLOTS {
-        errors[i] = unsafe { game_session_slot_exists(i as u32 + 1, &mut occupied[i]) };
-        let suffix: &[u8] = if errors[i] != 0 {
-            b" - UNAVAILABLE".as_slice()
-        } else if occupied[i] {
-            b" - OCCUPIED"
-        } else {
-            b" - EMPTY"
+        let mut occupied = false;
+        let error = unsafe { game_session_slot_exists(i as u32 + 1, &mut occupied) };
+        slots[i] = if error == 0 { Ok(occupied) } else { Err(error) };
+        let suffix: &[u8] = match slots[i] {
+            Err(_) => b" - UNAVAILABLE",
+            Ok(true) => b" - OCCUPIED",
+            Ok(false) => b" - EMPTY",
         };
         label(
             &mut labels[i],
@@ -138,7 +137,7 @@ pub extern "C" fn inkboy_save_ui_choose_slot(loading: bool) -> bool {
             return false;
         }
         let index = choice as usize;
-        if let Some(result) = use_slot(index, loading, occupied[index], errors[index]) {
+        if let Some(result) = use_slot(index, loading, slots[index]) {
             return result;
         }
     }

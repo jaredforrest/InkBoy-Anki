@@ -2,6 +2,13 @@ use super::{
     AtomicUsize, BufRead, BufReader, Command, Context, Mandarin, Ordering, Path, PathBuf, Result,
     Stdio, Write, ensure, fs,
 };
+
+struct WorkQueue<'a> {
+    pending: &'a [(PathBuf, String)],
+    next: AtomicUsize,
+    done: AtomicUsize,
+}
+
 impl Mandarin {
     pub(super) fn generate(
         &self,
@@ -11,9 +18,12 @@ impl Mandarin {
         pending: &[(PathBuf, String)],
         jobs: usize,
     ) -> Result<usize> {
-        let next = AtomicUsize::new(0);
-        let done = AtomicUsize::new(0);
-        let run = || -> Result<()> { self.run_worker(root, model, worker, pending, &next, &done) };
+        let queue = WorkQueue {
+            pending,
+            next: AtomicUsize::new(0),
+            done: AtomicUsize::new(0),
+        };
+        let run = || self.run_worker(root, model, worker, &queue);
         std::thread::scope(|scope| -> Result<()> {
             let handles: Vec<_> = (0..jobs).map(|_| scope.spawn(run)).collect();
             for h in handles {
@@ -30,10 +40,13 @@ impl Mandarin {
         root: &Path,
         model: &Path,
         worker: &Path,
-        pending: &[(PathBuf, String)],
-        next: &AtomicUsize,
-        done: &AtomicUsize,
+        queue: &WorkQueue<'_>,
     ) -> Result<()> {
+        let WorkQueue {
+            pending,
+            next,
+            done,
+        } = queue;
         let dir = tempfile::tempdir_in(root)?;
         let wav = dir.path().canonicalize()?.join("voice.wav");
         let pcm = dir.path().join("voice.pcm");

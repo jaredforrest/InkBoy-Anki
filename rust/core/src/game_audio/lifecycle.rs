@@ -52,7 +52,13 @@ pub extern "C" fn game_audio_init(rate: u32) -> i32 {
     );
     0
 }
-fn set_state(enabled: bool, value: bool) {
+enum AudioState {
+    Enabled,
+    Playing,
+}
+
+fn set_state(state: AudioState, value: bool) {
+    let enabled = matches!(state, AudioState::Enabled);
     let notify = locked(|s| {
         if !s.accepting {
             return false;
@@ -88,11 +94,11 @@ fn set_state(enabled: bool, value: bool) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_audio_set_enabled(enabled: bool) {
-    set_state(true, enabled);
+    set_state(AudioState::Enabled, enabled);
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_audio_set_playing(playing: bool) {
-    set_state(false, playing);
+    set_state(AudioState::Playing, playing);
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_audio_output_ready() -> bool {

@@ -1,13 +1,13 @@
 use super::{
-    DriveCounters, FRAME, Handle, History, INTERNAL, Mode, NO_MEM, PSRAM, Plan, State, c_char,
-    gray_plan_parallel_acceleration_bytes, gray_plan_parallel_active, gray_plan_parallel_deinit,
-    gray_plan_parallel_init, heap_caps_calloc, heap_caps_free, heap_caps_get_free_size,
-    heap_caps_get_largest_free_block, mem, ptr,
+    Adaptive, DriveCounters, FRAME, Handle, History, INTERNAL, Mode, NO_MEM, PSRAM, Plan, State,
+    c_char, gray_plan_parallel_acceleration_bytes, gray_plan_parallel_active,
+    gray_plan_parallel_deinit, gray_plan_parallel_init, heap_caps_calloc, heap_caps_free,
+    heap_caps_get_free_size, heap_caps_get_largest_free_block, mem, ptr,
 };
 
 impl State {
-    pub(super) fn resources(&mut self, history: bool, buffers: bool) -> i32 {
-        if history && self.history.is_null() {
+    pub(super) fn resources(&mut self, adaptive: Adaptive) -> i32 {
+        if adaptive.history_mode != 0 && self.history.is_null() {
             self.history =
                 unsafe { heap_caps_calloc(40000, mem::size_of::<History>(), PSRAM) }.cast();
             if self.history.is_null() {
@@ -19,7 +19,7 @@ impl State {
                 }
             }
         }
-        if buffers && self.weak.is_null() {
+        if adaptive.weak_wl != 0 && self.weak.is_null() {
             self.weak = unsafe { heap_caps_calloc(2, FRAME, INTERNAL) }.cast();
             if self.weak.is_null() {
                 return NO_MEM;
@@ -83,7 +83,7 @@ impl State {
     pub(super) fn configure_memory(&mut self, mode: Mode) -> i32 {
         let gray = mode == Mode::Gray;
         if gray {
-            let error = self.resources(self.adaptive.history_mode != 0, self.adaptive.weak_wl != 0);
+            let error = self.resources(self.adaptive);
             if error != 0 {
                 return error;
             }

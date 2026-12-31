@@ -1,13 +1,19 @@
 use super::{AtomicBool, BACK, NEXT, PC, PREVIOUS, SELECT, Sampler, SeqCst};
 
+#[derive(Clone, Copy)]
+struct ButtonScan {
+    now: i64,
+    down: [bool; 2],
+    gameplay: bool,
+}
+
 impl Sampler {
-    fn sample_chord(
-        &mut self,
-        now: i64,
-        down: [bool; 2],
-        gameplay: bool,
-        emit: &mut impl FnMut(u32),
-    ) {
+    fn sample_chord(&mut self, scan: ButtonScan, emit: &mut impl FnMut(u32)) {
+        let ButtonScan {
+            now,
+            down,
+            gameplay,
+        } = scan;
         if down[0] && down[1] {
             if !self.chord {
                 if gameplay {
@@ -31,12 +37,16 @@ impl Sampler {
     fn sample_button(
         &mut self,
         i: usize,
-        now: i64,
-        raw: bool,
-        gameplay: bool,
+        scan: ButtonScan,
         handled: &AtomicBool,
         emit: &mut impl FnMut(u32),
     ) {
+        let ButtonScan {
+            now,
+            down,
+            gameplay,
+        } = scan;
+        let raw = down[i];
         let mut b = self.board[i];
         if raw != b.raw {
             b.raw = raw;
@@ -74,9 +84,14 @@ impl Sampler {
         handled: &[AtomicBool; 2],
         mut emit: impl FnMut(u32),
     ) {
-        self.sample_chord(now, down, gameplay, &mut emit);
-        for i in 0..2 {
-            self.sample_button(i, now, down[i], gameplay, &handled[i], &mut emit);
+        let scan = ButtonScan {
+            now,
+            down,
+            gameplay,
+        };
+        self.sample_chord(scan, &mut emit);
+        for (i, flag) in handled.iter().enumerate() {
+            self.sample_button(i, scan, flag, &mut emit);
         }
         if !down[0] && !down[1] && !self.board[0].stable && !self.board[1].stable {
             self.chord = false;

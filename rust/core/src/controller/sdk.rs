@@ -87,7 +87,8 @@ pub(super) fn access(serial: bool, error: i32) {
         );
     }
 }
-pub(super) fn park(error: i32, after_probe: bool, ignore: bool) {
+pub(super) fn park(error: i32, after_probe: bool) {
+    let ignore = super::IGNORE_DP.load(super::SeqCst);
     unsafe {
         player_log!(
             false,
