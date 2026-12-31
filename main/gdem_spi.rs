@@ -1,6 +1,10 @@
 //! ESP-IDF transport. Structure sizes and member offsets come from the active
 //! toolchain's SDK headers. All other fields (including SPI mode) stay zero.
-use crate::sdk::*;
+use crate::sdk::{
+    BUS_CLK, BUS_HD, BUS_MAX, BUS_MISO, BUS_MOSI, BUS_SIZE, BUS_WP, CONFIG_FREERTOS_HZ, DEVICE_CS,
+    DEVICE_HZ, DEVICE_QUEUE, DEVICE_SIZE, GDEM_FRAME_BYTES, SPI_DMA_CH_AUTO, SPI2_HOST, TX_DATA,
+    TX_LENGTH, TX_SIZE, WS154_EPD_BUSY, WS154_EPD_CLK, WS154_EPD_CS, WS154_EPD_DC, WS154_EPD_MOSI,
+};
 use core::ffi::{CStr, c_void};
 
 #[cfg(target_os = "none")]

@@ -1,7 +1,10 @@
 //! GDEM0189T61 first light. Use only the vendor OTP waveforms.
 #[path = "gdem_spi.rs"]
 mod spi;
-use crate::sdk::*;
+use crate::sdk::{
+    ESP_ERR_TIMEOUT, GDEM_FRAME_BYTES, GPIO_MODE_INPUT, GPIO_MODE_OUTPUT, WS154_EPD_BUSY,
+    WS154_EPD_CLK, WS154_EPD_CS, WS154_EPD_DC, WS154_EPD_MOSI, WS154_EPD_PWR, WS154_EPD_RST,
+};
 use core::{ffi::CStr, ptr};
 use spi::{Status, delay, direction, level};
 struct Panel {
