@@ -80,7 +80,7 @@ pub unsafe extern "C" fn ws154_idle_wait(c: *const IdleConfig, deadline: i64) ->
         error = unsafe { esp_pm_configure(&light) };
     }
     result.slept = idle && error == 0;
-    result.began_us = unsafe { esp_timer_get_time() };
+    result.began_us = esp_timer_get_time();
     if result.slept {
         result.polled = wait_for_wake(c, deadline);
     }

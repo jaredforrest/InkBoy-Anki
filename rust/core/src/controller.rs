@@ -1,4 +1,5 @@
 //! Controller transport selection, report state, and automatic USB probe parking.
+use crate::device_status::esp_timer_get_time;
 mod sdk;
 use crate::exclusive::Critical;
 use core::{
@@ -65,7 +66,6 @@ unsafe extern "C" {
     fn usb_detect_end();
     fn usb_detect_plugged() -> bool;
     fn usb_detect_wakeup(on: bool) -> i32;
-    fn esp_timer_get_time() -> i64;
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_transport_name(transport: u32) -> *const c_char {

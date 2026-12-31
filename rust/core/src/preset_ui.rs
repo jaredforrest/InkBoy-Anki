@@ -1,4 +1,5 @@
 //! Display preset menu and atomic preset activation.
+use crate::device_status::screen_failed;
 use crate::{
     display_config::{display_config_get, display_config_set},
     display_preset::{
@@ -27,7 +28,6 @@ unsafe extern "C" {
         direction: *mut c_int,
     ) -> c_int;
     fn menu_confirm(title: *const c_char, question: *const c_char, action: *const c_char) -> bool;
-    fn screen_failed() -> bool;
     #[cfg(target_arch = "xtensa")]
     fn esp_log_write(level: c_int, tag: *const c_char, format: *const c_char, ...);
     #[cfg(not(target_arch = "xtensa"))]

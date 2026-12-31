@@ -56,7 +56,7 @@ fn change_game(setting: Setting) {
 #[unsafe(no_mangle)]
 pub extern "C" fn video_ui_open_game() {
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let config = display_config::display_config_for_game();
         let overrides = display_config::display_config_game_video().overrides;
         let (rows, count) = rows(&config);

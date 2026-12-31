@@ -1,4 +1,5 @@
 //! BLE gamepad lifecycle and report handling, independent of ESP-IDF event unions.
+use crate::device_status::esp_timer_get_time;
 use core::{
     ffi::c_void,
     ptr,
@@ -14,7 +15,6 @@ static REPORTS: AtomicU32 = AtomicU32::new(0);
 static DEVICE: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 const TIMEOUT: i32 = 0x107;
 unsafe extern "C" {
-    fn esp_timer_get_time() -> i64;
     fn inkboy_ble_scan_connect() -> *mut c_void;
     fn inkboy_ble_delay(ms: u32);
     fn inkboy_ble_init_stack() -> i32;
@@ -23,7 +23,7 @@ unsafe extern "C" {
     fn inkboy_ble_log_buttons(buttons: u8);
 }
 fn now_ms() -> u32 {
-    (unsafe { esp_timer_get_time() } / 1000) as u32
+    (esp_timer_get_time() / 1000) as u32
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_ble_open(status: i32) {

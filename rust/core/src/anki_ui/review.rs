@@ -62,8 +62,8 @@ fn review_card(
         source: NONE,
         replay: false,
     };
-    let shown = unsafe { esp_timer_get_time() };
-    while !graded && !stop && !unsafe { screen_failed() } {
+    let shown = esp_timer_get_time();
+    while !graded && !stop && !screen_failed() {
         if !playing.show(&review.card, &mut controls, audio) {
             return false;
         }
@@ -80,7 +80,7 @@ fn review_card(
             let Some(rating) = Rating::from_index(controls.rating) else {
                 continue;
             };
-            let duration = ((unsafe { esp_timer_get_time() } - shown) / 1000) as u32;
+            let duration = ((esp_timer_get_time() - shown) / 1000) as u32;
             if !session.grade(
                 review,
                 unsafe { inkboy_anki_current_millis() },
@@ -119,7 +119,7 @@ pub(super) fn review_deck(deck: *const c_char) {
     reset_buttons();
     let mut stop = false;
     let mut audio = Audio::new();
-    while !stop && !unsafe { screen_failed() } {
+    while !stop && !screen_failed() {
         let mut review = match session.next(deck) {
             Ok(review) => review,
             Err(status) => {

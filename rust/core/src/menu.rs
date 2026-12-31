@@ -1,4 +1,5 @@
 //! Menu navigation and reviewable scheduling of the existing hardware services.
+use crate::device_status::{esp_timer_get_time, screen_failed};
 use core::{
     ffi::{CStr, c_char, c_int, c_uint, c_void},
     mem, ptr, slice,
@@ -32,8 +33,6 @@ unsafe extern "C" {
     fn input_wait(deadline: i64);
     fn input_wait_release();
     fn input_clear_events();
-    fn esp_timer_get_time() -> i64;
-    fn screen_failed() -> bool;
     fn screen_panel() -> *mut u8;
     fn screen_draw_value_menu(
         frame: *mut u8,

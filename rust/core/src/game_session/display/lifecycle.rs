@@ -105,7 +105,7 @@ pub extern "C" fn game_session_play() -> u32 {
     start_completed_frames();
     let mut reason = 1;
     let mut error = display.begin();
-    while error == 0 && !unsafe { screen_failed() } {
+    while error == 0 && !screen_failed() {
         let requested = exit_reason();
         if requested != 0 {
             reason = requested;

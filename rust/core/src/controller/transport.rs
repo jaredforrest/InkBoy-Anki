@@ -24,7 +24,7 @@ fn start_transport(transport: Transport) -> i32 {
     }
     let error = sdk::usb_start();
     if error == 0 {
-        let deadline = unsafe { esp_timer_get_time() } + PROBE_US;
+        let deadline = esp_timer_get_time() + PROBE_US;
         PROBE_UNTIL.with(|until| *until = deadline);
     }
     error

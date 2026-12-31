@@ -1,4 +1,5 @@
 //! Level-button debounce, hold and chord recognition in the input watcher.
+use crate::device_status::esp_timer_get_time;
 use crate::exclusive::Exclusive;
 use core::sync::atomic::{AtomicBool, Ordering::SeqCst};
 const SELECT: u32 = 2;
@@ -59,7 +60,6 @@ unsafe extern "C" {
     fn wired_pad_read(pressed: *mut u8) -> i32;
     fn wired_pad_publish(pressed: u8);
     fn input_notify();
-    fn esp_timer_get_time() -> i64;
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_input_reset_sampling() {
@@ -154,7 +154,7 @@ pub extern "C" fn input_sample_hardware() {
     let Some(mut sampler) = SAMPLER.try_lock() else {
         return;
     };
-    let now = unsafe { esp_timer_get_time() };
+    let now = esp_timer_get_time();
     sample_pad(&mut sampler, now);
     let down = unsafe { [inkboy_input_button_down(0), inkboy_input_button_down(1)] };
     let gameplay = unsafe { inkboy_input_gameplay() };

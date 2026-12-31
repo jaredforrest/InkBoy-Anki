@@ -35,7 +35,7 @@ pub unsafe extern "C" fn epd_present_take(
         updates
     );
     p.settling = p.pending();
-    p.last_drive = unsafe { esp_timer_get_time() };
+    p.last_drive = esp_timer_get_time();
     p.gray_source = ptr::null();
     p.gray_view = CLASSIC;
     true
@@ -118,7 +118,7 @@ pub unsafe extern "C" fn epd_present_service(p: *mut Presenter) -> i32 {
         if !p.present(false) {
             return -1;
         }
-    } else if p.analog && unsafe { esp_timer_get_time() } >= p.deadline() {
+    } else if p.analog && esp_timer_get_time() >= p.deadline() {
         let mut timing = core::mem::MaybeUninit::<Timing>::uninit();
         let error = unsafe { ssd1681_analog_power(p.display, false, timing.as_mut_ptr()) };
         p.analog = false;

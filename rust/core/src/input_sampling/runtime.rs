@@ -74,7 +74,7 @@ extern "C" fn input_notify() {
 }
 #[unsafe(no_mangle)]
 extern "C" fn input_wait(deadline: i64) {
-    let now = unsafe { super::esp_timer_get_time() };
+    let now = super::esp_timer_get_time();
     let h = WAITER.load(SeqCst);
     if h.is_null() || deadline <= now {
         return;

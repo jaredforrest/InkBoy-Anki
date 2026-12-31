@@ -1,4 +1,5 @@
 //! Grayscale tuning menus and transactional backend/profile updates.
+use crate::device_status::screen_failed;
 use crate::{
     display_preset::{Preset, active_preset, display_preset_set_active},
     exclusive::Critical,
@@ -104,7 +105,6 @@ unsafe extern "C" {
     fn fast_display_set_gray_holds(value: u32) -> c_int;
     fn fast_display_reserve_gray_adaptive(config: *const Adaptive) -> c_int;
     fn fast_display_set_gray_adaptive(config: *const Adaptive) -> c_int;
-    fn screen_failed() -> bool;
     fn menu_choose(
         title: *const c_char,
         subtitle: *const c_char,

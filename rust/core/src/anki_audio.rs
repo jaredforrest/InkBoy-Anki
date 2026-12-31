@@ -1,4 +1,5 @@
 //! Local mono PCM playback at the shared DAC's existing sampling rate.
+use crate::device_status::esp_timer_get_time;
 use crate::media::inkboy_media_name_with_source;
 use core::{
     ffi::{CStr, c_char, c_void},
@@ -16,7 +17,6 @@ unsafe extern "C" {
     fn settings_ui_sound_enabled() -> bool;
     fn game_audio_set_playing(playing: bool);
     fn game_audio_submit(samples: *const i16, count: usize);
-    fn esp_timer_get_time() -> i64;
     fn fopen(path: *const c_char, mode: *const c_char) -> *mut c_void;
     fn fclose(file: *mut c_void) -> i32;
     fn fread(data: *mut c_void, size: usize, count: usize, file: *mut c_void) -> usize;
@@ -119,7 +119,7 @@ impl Audio {
         }
         self.0 = Playback::Playing {
             file,
-            next: unsafe { esp_timer_get_time() } + STARTUP_US,
+            next: esp_timer_get_time() + STARTUP_US,
         };
     }
 
@@ -131,7 +131,7 @@ impl Audio {
     }
 
     pub(crate) fn poll(&mut self) {
-        let now = unsafe { esp_timer_get_time() };
+        let now = esp_timer_get_time();
         match &mut self.0 {
             Playback::Playing { file, next } if now >= *next => {
                 let mut samples = [0i16; BLOCK];

@@ -57,7 +57,7 @@ pub(super) fn change_global(setting: Setting) {
 }
 pub(super) fn dither_settings() {
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let config = display_config::display_config_get();
         let mut black = Label::new();
         let mut white = Label::new();

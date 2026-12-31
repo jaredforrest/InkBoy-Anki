@@ -22,7 +22,7 @@ pub(super) fn buttons() -> Option<u8> {
 }
 pub(super) fn reason() -> Option<u32> {
     let deadline = UNTIL.with(|d| *d);
-    (deadline != 0).then(|| u32::from(unsafe { esp_timer_get_time() } >= deadline))
+    (deadline != 0).then(|| u32::from(esp_timer_get_time() >= deadline))
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn game_session_physical_benchmark(

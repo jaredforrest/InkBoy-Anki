@@ -99,7 +99,7 @@ pub extern "C" fn anki_standalone_open() {
         let menu = unsafe { &mut *raw };
         let mut selected = 0;
         menu.load();
-        while !unsafe { screen_failed() } {
+        while !screen_failed() {
             let sync_index = menu.count + 1;
             menu.items[0] = c"REVIEW ALL".as_ptr();
             menu.items[sync_index] = c"SYNC NOW".as_ptr();

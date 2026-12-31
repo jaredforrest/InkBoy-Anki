@@ -138,7 +138,7 @@ pub extern "C" fn menu_idle_wait(deadline: i64) -> bool {
         unsafe { input_wait(deadline) };
         return false;
     }
-    if unsafe { esp_timer_get_time() } >= deadline || controller_plug_pending() {
+    if esp_timer_get_time() >= deadline || controller_plug_pending() {
         return false;
     }
     let mut state = Wake::default();

@@ -78,7 +78,7 @@ fn edit_tuning(config: GrayConfig, immediate: bool, choice: c_int, direction: c_
 #[unsafe(no_mangle)]
 pub extern "C" fn gray_settings_ui_open() {
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let config = gray_profile_current().tuning;
         let strength_value = gray_profile_current().strength;
         let immediate = gray_profile_current().immediate != 0;

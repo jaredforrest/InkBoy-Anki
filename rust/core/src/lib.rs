@@ -1,6 +1,8 @@
 #![no_std]
 #![deny(clashing_extern_declarations)]
 
+#[cfg(any(feature = "app", feature = "menu"))]
+mod device_status;
 #[cfg(all(
     feature = "app",
     any(

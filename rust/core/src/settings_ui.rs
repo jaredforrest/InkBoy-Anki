@@ -1,4 +1,5 @@
 //! Persistent display, controller, audio and FPS settings menus.
+use crate::device_status::screen_failed;
 use crate::{
     display_config::{DisplayConfig, Recovery, display_config_get, display_config_set},
     display_preset::active_preset,
@@ -28,7 +29,6 @@ unsafe extern "C" {
     fn power_restart(transport: u32) -> bool;
     fn game_audio_set_enabled(enabled: bool);
     fn game_audio_set_volume(db: f32);
-    fn screen_failed() -> bool;
     fn screen_close() -> bool;
     fn menu_choose(
         title: *const c_char,
@@ -174,7 +174,7 @@ pub extern "C" fn settings_ui_open() {
     } else {
         &regular[..]
     };
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         match choose(c"SETTINGS", items, &mut selected, ptr::null_mut()) {
             c if c < 0 => return,
             0 => unsafe { video_ui_open() },

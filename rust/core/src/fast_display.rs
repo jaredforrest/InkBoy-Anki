@@ -138,7 +138,7 @@ macro_rules! log {
     }}
 }
 fn now() -> i64 {
-    unsafe { esp_timer_get_time() }
+    esp_timer_get_time()
 }
 fn delay(us: i64) {
     if us > 0 {

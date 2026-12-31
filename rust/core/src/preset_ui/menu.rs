@@ -35,7 +35,7 @@ fn subtitle(mode: u32, status: &Label) -> Label {
 pub extern "C" fn preset_ui_open() {
     let mut selected = 0;
     let mut status = Label::new();
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let mode = display_config_get().mode;
         let subtitle = subtitle(mode, &status);
         let mut items = [

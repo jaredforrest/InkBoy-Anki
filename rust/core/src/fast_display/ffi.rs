@@ -1,3 +1,4 @@
+pub(super) use crate::device_status::esp_timer_get_time;
 use super::{Handle, Plan, Timing, c_void};
 
 unsafe extern "C" {
@@ -81,6 +82,5 @@ unsafe extern "C" {
     ) -> i32;
     pub(super) fn ssd1681_vendor_mixed_upload_all_next(d: Handle);
     pub(super) fn ssd1681_analog_power(d: Handle, on: bool, timing: *mut Timing) -> i32;
-    pub(super) fn esp_timer_get_time() -> i64;
     pub(super) fn vTaskDelay(ticks: u32);
 }

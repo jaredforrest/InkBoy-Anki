@@ -130,7 +130,7 @@ fn edit_tuning(tuning: &Recovery, index: usize) {
 }
 pub(super) fn recovery_settings() {
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let config = display_config::display_config_get();
         let Some(tuning) = (unsafe { display_config::display_config_recovery(&config).as_ref() })
         else {

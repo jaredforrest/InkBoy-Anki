@@ -125,7 +125,7 @@ pub(super) unsafe fn inkboy_anki_setup(config: *mut LocalConfig) -> bool {
     true
 }
 pub(super) fn inkboy_anki_finish(config: &mut LocalConfig) {
-    if !unsafe { screen_failed() }
+    if !screen_failed()
         && unsafe { access(JOURNAL.as_ptr(), crate::target_abi::posix::F_OK) } == 0
     {
         inkboy_anki_sync_now(config, false);

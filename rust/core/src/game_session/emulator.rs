@@ -87,7 +87,7 @@ struct Clock {
 }
 impl Clock {
     fn begin() -> Self {
-        let epoch = unsafe { esp_timer_get_time() };
+        let epoch = esp_timer_get_time();
         Self {
             epoch,
             last_log: epoch,
@@ -95,7 +95,7 @@ impl Clock {
         }
     }
     fn pace(&mut self, start: i64, render: bool) {
-        let spent = unsafe { esp_timer_get_time() } - start;
+        let spent = esp_timer_get_time() - start;
         self.cpu += spent;
         if render {
             self.cost = spent
@@ -103,10 +103,10 @@ impl Clock {
         self.skipped = !render;
         self.frames = self.frames.wrapping_add(1);
         self.log_frames += 1;
-        let remaining = self.epoch + elapsed(self.frames) - unsafe { esp_timer_get_time() };
+        let remaining = self.epoch + elapsed(self.frames) - esp_timer_get_time();
         // Always yield at least one tick for the watchdog and idle task.
         unsafe { vTaskDelay(((remaining + 999) / 1000).max(1) as u32) }
-        let now = unsafe { esp_timer_get_time() };
+        let now = esp_timer_get_time();
         if now - self.last_log >= 5_000_000 {
             log!(
                 b'I',
@@ -126,7 +126,7 @@ impl Clock {
 pub(super) extern "C" fn run(_: Handle) {
     let mut clock = Clock::begin();
     let mut audio = [0; 524];
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         if PAUSED.load(SeqCst) {
             // Notifications latch. Rebase after waking to avoid playing catch-up.
             if !wait() {
@@ -135,7 +135,7 @@ pub(super) extern "C" fn run(_: Handle) {
             clock = Clock::begin();
             continue;
         }
-        let start = unsafe { esp_timer_get_time() };
+        let start = esp_timer_get_time();
         let render = clock.skipped || render_needed(clock.epoch, clock.frames, start, clock.cost);
         match frame(render, &mut audio, &mut clock.reported) {
             None => continue,

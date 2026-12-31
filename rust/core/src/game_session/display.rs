@@ -71,11 +71,11 @@ impl Display {
     fn update(&mut self) -> i32 {
         // Wait before sampling so panel delays don't stale the snapshot.
         fast_display_wait_slot(self.d, self.next);
-        self.queue(unsafe { esp_timer_get_time() });
-        let now = unsafe { esp_timer_get_time() };
+        self.queue(esp_timer_get_time());
+        let now = esp_timer_get_time();
         let rows = self.sample(now);
         let fps =
-            self.config.show_fps && player_fps_poll(&mut self.fps, unsafe { esp_timer_get_time() });
+            self.config.show_fps && player_fps_poll(&mut self.fps, esp_timer_get_time());
         if fps {
             unsafe { screen_draw_fps(self.panel.cast(), self.fps.tenths, self.config.border) }
         }

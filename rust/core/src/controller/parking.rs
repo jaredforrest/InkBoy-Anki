@@ -67,7 +67,7 @@ pub extern "C" fn controller_menu_service() -> bool {
             return false;
         }
         let deadline = PROBE_UNTIL.with(|until| *until);
-        if unsafe { esp_timer_get_time() } < deadline || !park(deadline != 0) {
+        if esp_timer_get_time() < deadline || !park(deadline != 0) {
             return false;
         }
         if IGNORE_DP.load(SeqCst) || !unsafe { usb_detect_plugged() } {

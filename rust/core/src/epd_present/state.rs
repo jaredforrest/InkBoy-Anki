@@ -70,7 +70,7 @@ impl Presenter {
             fast_display_set_gray_game_view(self.gray_source, self.gray_view);
         }
         let config = self.config();
-        let started = unsafe { esp_timer_get_time() };
+        let started = esp_timer_get_time();
         let mut error = 0;
         let initial = self.display.is_null() || self.lifetime();
         if initial {
@@ -97,7 +97,7 @@ impl Presenter {
             }
             self.settling = self.pending();
         }
-        self.last_drive = unsafe { esp_timer_get_time() };
+        self.last_drive = esp_timer_get_time();
         if changed {
             log!(
                 b'I',

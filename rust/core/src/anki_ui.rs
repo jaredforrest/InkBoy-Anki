@@ -1,4 +1,5 @@
 //! InkBoy's Anki deck picker and offline review UI.
+use crate::device_status::{esp_timer_get_time, screen_failed};
 use crate::{
     card_layout::{RenderRequest, render_card_shaded},
     collection::{Card, anki_collection_open},
@@ -58,7 +59,6 @@ unsafe extern "C" {
         replay: bool,
     );
     fn screen_present(changed: bool) -> bool;
-    fn screen_failed() -> bool;
     fn screen_service() -> c_int;
     fn menu_notice(title: *const c_char, line1: *const c_char, line2: *const c_char);
     fn menu_choose(
@@ -75,7 +75,6 @@ unsafe extern "C" {
     fn input_hardware_event() -> u32;
     fn input_board_idle() -> bool;
     fn input_wait(deadline: i64);
-    fn esp_timer_get_time() -> i64;
     fn access(path: *const c_char, mode: c_int) -> c_int;
     fn calloc(count: usize, size: usize) -> *mut c_void;
     fn free(memory: *mut c_void);

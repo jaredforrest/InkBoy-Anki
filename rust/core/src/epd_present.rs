@@ -1,4 +1,5 @@
 //! Bounded e-paper presentation, handover and analog-idle power sequencing.
+use crate::device_status::esp_timer_get_time;
 use crate::viewport::{CLASSIC, View};
 use core::{
     ffi::{c_char, c_void},
@@ -87,7 +88,6 @@ unsafe extern "C" {
     fn ssd1681_create(config: *const c_void, display: *mut Handle) -> i32;
     fn ssd1681_power_on(display: Handle) -> i32;
     fn ssd1681_analog_power(display: Handle, on: bool, timing: *mut Timing) -> i32;
-    fn esp_timer_get_time() -> i64;
     fn esp_err_to_name(error: i32) -> *const c_char;
 }
 macro_rules! log {

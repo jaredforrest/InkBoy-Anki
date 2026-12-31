@@ -113,13 +113,13 @@ impl<'a> Display<'a> {
         if unsafe { controller_menu_service() } {
             self.status_check = 0;
         }
-        if self.badge && unsafe { esp_timer_get_time() } >= self.status_check {
+        if self.badge && esp_timer_get_time() >= self.status_check {
             let next = unsafe { controller_status() };
             if next != self.status {
                 self.status = next;
                 self.redraw = true;
             }
-            self.status_check = unsafe { esp_timer_get_time() } + 200000;
+            self.status_check = esp_timer_get_time() + 200000;
         }
         if self.redraw {
             unsafe {
@@ -161,7 +161,7 @@ impl<'a> Display<'a> {
         if busy != 0 {
             return true;
         }
-        let now = unsafe { esp_timer_get_time() };
+        let now = esp_timer_get_time();
         let deadline = unsafe { screen_service_deadline().min(controller_menu_deadline()) }
             .min(controller_deadline(now, self.badge, self.status_check));
         unsafe {

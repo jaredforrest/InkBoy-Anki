@@ -1,3 +1,4 @@
+use crate::device_status::esp_timer_get_time;
 use super::super::settings::Settings;
 use super::*;
 use crate::{
@@ -22,7 +23,6 @@ unsafe extern "C" {
     fn fgets(data: *mut c_char, size: i32, file: Ptr) -> *mut c_char;
     fn rmdir(path: Text) -> i32;
     fn __errno() -> *const i32;
-    fn esp_timer_get_time() -> i64;
     fn time(result: *mut i64) -> i64;
     fn inkboy_anki_current_millis() -> i64;
     fn anki_wifi_start(ssid: Text, password: Text) -> bool;
@@ -32,7 +32,7 @@ unsafe extern "C" {
     fn vTaskDelay(ticks: u32);
 }
 fn start() -> i64 {
-    unsafe { esp_timer_get_time() }
+    esp_timer_get_time()
 }
 fn elapsed(t: i64) -> i64 {
     (start() - t) / 1000

@@ -8,12 +8,12 @@ pub(super) fn wait_action(
     stop: &mut bool,
 ) -> bool {
     let (mut changed, mut submit) = (false, false);
-    while !changed && !submit && !*stop && !unsafe { screen_failed() } {
+    while !changed && !submit && !*stop && !screen_failed() {
         let hardware = unsafe { input_hardware_event() };
         let raw = unsafe { input_buttons() };
         let pressed = raw & !*held;
         *held = raw;
-        let action = controls.step(hardware, pressed, unsafe { esp_timer_get_time() }, unsafe {
+        let action = controls.step(hardware, pressed, esp_timer_get_time(), unsafe {
             input_board_idle()
         });
         if action.contains(Action::EXIT) {

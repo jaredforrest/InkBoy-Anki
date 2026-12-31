@@ -1,3 +1,4 @@
+pub(crate) use crate::device_status::{esp_timer_get_time, screen_failed};
 use super::*;
 #[repr(C)]
 pub(super) struct Diagnostics {
@@ -10,7 +11,6 @@ pub(super) struct Diagnostics {
     pub first_pc: u16,
 }
 unsafe extern "C" {
-    pub fn esp_timer_get_time() -> i64;
     pub fn heap_caps_malloc(size: usize, caps: u32) -> Handle;
     pub fn heap_caps_free(data: Handle);
     pub fn heap_caps_get_free_size(caps: u32) -> usize;
@@ -95,7 +95,6 @@ unsafe extern "C" {
     pub fn screen_panel() -> *mut u8;
     pub fn screen_packed_image() -> *mut u8;
     pub fn screen_video() -> *mut u8;
-    pub fn screen_failed() -> bool;
     pub fn screen_fail();
     #[cfg(feature = "physical-test")]
     pub fn screen_close() -> bool;

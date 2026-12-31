@@ -1,4 +1,5 @@
 //! Home menu and transitions between emulator, Anki, settings and power.
+use crate::device_status::screen_failed;
 use core::{
     ffi::{c_char, c_int},
     ptr,
@@ -21,7 +22,6 @@ unsafe extern "C" {
     fn anki_standalone_open();
     fn settings_ui_open();
     fn power_off();
-    fn screen_failed() -> bool;
     fn screen_close() -> bool;
     fn input_wait_controller() -> bool;
     fn input_wait_release();
@@ -69,7 +69,7 @@ pub extern "C" fn inkboy_player_loop() {
         c"SETTINGS".as_ptr(),
         c"POWER OFF".as_ptr(),
     ];
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let ready = unsafe { game_session_ready() };
         let visible = if ready { &items[..] } else { &items[1..] };
         let mut choice = unsafe {
@@ -93,7 +93,7 @@ pub extern "C" fn inkboy_player_loop() {
             choice += 1;
         }
         let mut play = choose_action(choice);
-        while play && !unsafe { screen_failed() } && unsafe { input_wait_controller() } {
+        while play && !screen_failed() && unsafe { input_wait_controller() } {
             if !unsafe { screen_close() } {
                 break;
             }
@@ -102,7 +102,7 @@ pub extern "C" fn inkboy_player_loop() {
                 input_clear_events();
                 game_session_play();
             }
-            if unsafe { screen_failed() } || !unsafe { game_session_ensure_saved() } {
+            if screen_failed() || !unsafe { game_session_ensure_saved() } {
                 break;
             }
             selected = 0;

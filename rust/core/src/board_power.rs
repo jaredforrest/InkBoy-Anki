@@ -1,4 +1,5 @@
 //! GPIO retention and automatic-light-sleep policy for ESP32-S3.
+use crate::device_status::esp_timer_get_time;
 use crate::gpio::{GpioConfig, gpio_config};
 use core::ffi::c_void;
 #[repr(C)]
@@ -74,7 +75,6 @@ unsafe extern "C" {
     fn rtc_gpio_pulldown_dis(pin: i32) -> i32;
     fn esp_pm_get_configuration(config: *mut PmConfig) -> i32;
     fn esp_pm_configure(config: *const PmConfig) -> i32;
-    fn esp_timer_get_time() -> i64;
     fn vTaskDelay(ticks: u32);
 }
 #[unsafe(no_mangle)]

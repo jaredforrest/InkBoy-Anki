@@ -43,7 +43,7 @@ pub(super) fn dose_settings(lighten: bool) {
         [[3, 2], [3, 1], [3, 0], [2, 1], [2, 0], [1, 0]]
     };
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let mut labels: [Label; 12] = core::array::from_fn(|_| Label::new());
         let mut items = [ptr::null(); 13];
         let config = gray_profile_current().tuning;

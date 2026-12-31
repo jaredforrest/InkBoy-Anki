@@ -54,7 +54,7 @@ fn select_transport(connections: [&CStr; 3]) -> bool {
 pub(super) fn controller_settings() {
     let connections = [c"BLUETOOTH", c"USB", c"WIRED"];
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let saved = unsafe { controller_saved() };
         let mut connection = Label::new();
         let _ = write!(
@@ -84,7 +84,7 @@ pub(super) fn controller_settings() {
 }
 pub(super) fn sound_settings() {
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let sound = SOUND.load(Relaxed);
         let volume = VOLUME.load(Relaxed);
         let mut label = Label::new();
@@ -137,7 +137,7 @@ pub(super) fn sound_settings() {
 }
 pub(super) fn fps_settings() {
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let mut config = display_config_get();
         let mut label = Label::new();
         let _ = write!(

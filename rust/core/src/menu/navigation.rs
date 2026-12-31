@@ -84,7 +84,7 @@ fn read_input(display: &mut Display<'_>, held: &mut u8) -> Option<(u32, u8)> {
     let pressed = raw & !*held;
     *held = raw;
     if hardware != 0 || raw != 0 {
-        display.idle_since = unsafe { esp_timer_get_time() };
+        display.idle_since = esp_timer_get_time();
     }
     Some((hardware, pressed))
 }
@@ -101,8 +101,8 @@ unsafe fn run(
         .position(|index| index == selected)
         .unwrap_or(0);
     let mut held = unsafe { input_buttons() };
-    display.idle_since = unsafe { esp_timer_get_time() };
-    while !unsafe { screen_failed() } {
+    display.idle_since = esp_timer_get_time();
+    while !screen_failed() {
         *selected = indices[cursor];
         if !unsafe { display.draw(cursor, selected, items) } {
             return -2;

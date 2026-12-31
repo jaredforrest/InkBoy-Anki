@@ -44,7 +44,7 @@ pub extern "C" fn gray_adaptive_route_settings(route: u32) {
         c"LIGHT > DARK > LIGHT",
     ];
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let adaptive = gray_profile_current().adaptive;
         let mut done = Label::new();
         let mut reverse = Label::new();
@@ -104,7 +104,7 @@ pub extern "C" fn gray_adaptive_settings() {
     let modes = ["OFF", "RETURNS", "REVERSALS", "BOTH"];
     let strengths = ["NORMAL", "11V", "8.8V"];
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let adaptive = gray_profile_current().adaptive;
         let mut history = Label::new();
         let mut weak = Label::new();

@@ -2,7 +2,7 @@ use super::*;
 
 fn advanced() {
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let config = display_config::display_config_get();
         let gray = config.mode == 1;
         let mut active = [0; 23];
@@ -56,7 +56,7 @@ fn darkness() {
 #[unsafe(no_mangle)]
 pub extern "C" fn video_ui_open() {
     let mut selected = 0;
-    while !unsafe { screen_failed() } {
+    while !screen_failed() {
         let config = display_config::display_config_get();
         let (rows, count) = rows(&config);
         let mut labels: [Label; 5] = core::array::from_fn(|_| Label::new());

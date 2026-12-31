@@ -1,4 +1,5 @@
 //! Saved game selection and start choices.
+use crate::device_status::screen_failed;
 use core::{
     ffi::{CStr, c_char, c_int},
     ptr,
@@ -26,7 +27,6 @@ unsafe extern "C" {
     fn input_wait_controller() -> bool;
     fn input_mapping_valid() -> bool;
     fn input_calibrate() -> bool;
-    fn screen_failed() -> bool;
 }
 
 #[repr(C)]
@@ -117,7 +117,7 @@ pub unsafe extern "C" fn inkboy_select_game(
             }
             continue;
         }
-        if unsafe { screen_failed() } {
+        if screen_failed() {
             return false;
         }
     }

@@ -1,4 +1,5 @@
 //! Single display owner. The sweep reuses the paused game's display buffers.
+use crate::device_status::esp_timer_get_time;
 use super::{c_char, gray_profile_current, host_log, ptr, retarget, screen_failed};
 use crate::frame::PACKED_BYTES;
 use core::ffi::c_void;
@@ -22,7 +23,6 @@ unsafe extern "C" {
     fn gb_video_prepare_gray(video: *mut u8, packed: *const u8, panel: *mut u8) -> u32;
     fn uxTaskPriorityGet(task: *mut c_void) -> u32;
     fn vTaskPrioritySet(task: *mut c_void, priority: u32);
-    fn esp_timer_get_time() -> i64;
     fn input_buttons() -> u8;
     fn input_hardware_event() -> u32;
     fn input_wait_release();
@@ -97,12 +97,12 @@ impl Sweep {
         unsafe { (!changed && screen_pending() == 0) || screen_present(changed) }
     }
     fn run(&mut self) -> Option<u32> {
-        while !unsafe { screen_failed() } {
+        while !screen_failed() {
             if unsafe { screen_lifetime_reached() } {
                 return Some(1);
             }
             unsafe { screen_wait_slot(self.next) };
-            let now = unsafe { esp_timer_get_time() };
+            let now = esp_timer_get_time();
             if !self.paused {
                 self.elapsed += now - self.last;
             }
@@ -160,7 +160,7 @@ extern "C" fn gray_settings_ui_transition_test() {
     unsafe { video.write_bytes(0, PACKED_BYTES + 1) };
     sweep.render(0, 0, true);
     let ok = unsafe { screen_present(true) };
-    sweep.last = unsafe { esp_timer_get_time() };
+    sweep.last = esp_timer_get_time();
     let tuning = gray_profile_current().tuning;
     log!(
         c"PLAYER_GRAY_TEST_BEGIN,mode,%u,travel_us,%lld,retarget_percent,%u,scan_policy,%u",
@@ -178,7 +178,7 @@ extern "C" fn gray_settings_ui_transition_test() {
             screen_close();
         }
     }
-    let error = result.is_none() || unsafe { screen_failed() };
+    let error = result.is_none() || screen_failed();
     log!(
         c"PLAYER_GRAY_TEST_END,reason,%u,error,%u",
         result.unwrap_or(0),

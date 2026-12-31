@@ -1,4 +1,5 @@
 //! Global and per-game video settings, including custom recovery tuning.
+use crate::device_status::screen_failed;
 use crate::{
     display_config::{self, DisplayConfig, GameVideo, Recovery},
     display_preset::active_preset,
@@ -22,7 +23,6 @@ unsafe extern "C" {
     ) -> c_int;
     fn menu_notice(title: *const c_char, line1: *const c_char, line2: *const c_char);
     fn menu_confirm(title: *const c_char, question: *const c_char, action: *const c_char) -> bool;
-    fn screen_failed() -> bool;
     fn gray_settings_ui_open();
     fn gray_settings_ui_transition_test();
     fn game_session_set_video(video: *const GameVideo) -> c_int;
