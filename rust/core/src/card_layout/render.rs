@@ -38,12 +38,16 @@ pub(super) fn render_side(
     media: &mut Media,
 ) -> bool {
     let structured = raw.starts_with(b"inkboy:v2:");
-    let (front, back) = sides(raw, if structured { 2 } else { 1 }).unwrap();
+    let Some((front, back)) = sides(raw, if structured { 2 } else { 1 }) else {
+        return false;
+    };
     let side = if request.answer { back } else { front };
     if structured {
         sections(font, frame, text, fields, (side, index), request, media)
     } else {
-        let side = parse_side(side, field_count(fields), index).unwrap();
+        let Some(side) = parse_side(side, field_count(fields), index) else {
+            return false;
+        };
         generic(
             font,
             Some(frame),

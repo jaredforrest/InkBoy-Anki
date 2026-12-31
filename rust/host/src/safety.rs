@@ -66,7 +66,7 @@ fn check_commands(driver: &Path, comments: &Regex) -> Result<()> {
         .0;
     let cases = Regex::new(r"case (CMD_\w+):")?
         .captures_iter(guard)
-        .map(|c| c.get(1).unwrap().as_str())
+        .map(|c| c.extract::<1>().1[0])
         .collect::<BTreeSet<_>>();
     ensure!(
         cases == commands.keys().copied().collect(),
@@ -100,7 +100,7 @@ fn check_sources(root: &Path, comments: &Regex) -> Result<()> {
     for entry in fs::read_dir(root.join("components"))? {
         let directory = entry?.path();
         if directory.is_dir() {
-            let directory = if directory.file_name().unwrap() == "esp32-ws154" {
+            let directory = if directory.ends_with("esp32-ws154") {
                 directory.join("components")
             } else {
                 directory
@@ -158,11 +158,11 @@ fn command_values(source: &str) -> Result<BTreeMap<&str, u8>> {
     let commands: BTreeMap<_, _> = enum_values
         .captures_iter(source)
         .map(|c| {
-            let name = c.get(1).unwrap().as_str();
-            let hex = c.get(2).unwrap().as_str();
-            (name, u8::from_str_radix(&hex[2..], 16).unwrap())
+            let (_, [name, hex]) = c.extract();
+            let code = u8::from_str_radix(&hex[2..], 16).context("command exceeds a byte")?;
+            Ok((name, code))
         })
-        .collect();
+        .collect::<Result<_>>()?;
     let expected = BTreeSet::from([
         0x01, 0x10, 0x11, 0x12, 0x18, 0x20, 0x21, 0x22, 0x24, 0x26, 0x32, 0x3c, 0x44, 0x45, 0x4e,
         0x4f, 0x03, 0x04, 0x2c, 0x37, 0x3f,
@@ -182,4 +182,10 @@ fn command_values(source: &str) -> Result<BTreeMap<&str, u8>> {
         "Vendor command set changed"
     );
     Ok(commands)
+}
+
+#[test]
+fn rejects_command_larger_than_a_byte() {
+    let error = command_values("CMD_INVALID = 0x100").unwrap_err();
+    assert!(error.to_string().contains("command exceeds a byte"));
 }

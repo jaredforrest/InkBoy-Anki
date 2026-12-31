@@ -41,7 +41,7 @@ fn templates(db: &Connection, field_names: &Names) -> Result<Templates> {
                 audio_pairs(
                     std::str::from_utf8(&capture[1])?,
                     field_names.get(&model).unwrap_or(&empty),
-                ),
+                )?,
             );
         }
     }
@@ -110,6 +110,7 @@ fn collect_entries(
                     .iter()
                     .find(|s| s.starts_with("inkboy:v1:") || s.starts_with("inkboy:v2:"))
                     .map(|s| audio_pairs(s, field_names.get(&model).unwrap_or(&empty)))
+                    .transpose()?
                     .unwrap_or_default();
                 &fallback
             }

@@ -46,8 +46,16 @@ impl Mandarin {
             .spawn()
             .context("starting inkboy-kokoro")?;
         let result = (|| -> Result<()> {
-            let mut input = child.stdin.take().unwrap();
-            let mut replies = BufReader::new(child.stdout.take().unwrap());
+            let mut input = child
+                .stdin
+                .take()
+                .context("missing Mandarin worker input")?;
+            let mut replies = BufReader::new(
+                child
+                    .stdout
+                    .take()
+                    .context("missing Mandarin worker output")?,
+            );
             while let Some((path, text)) = pending.get(next.fetch_add(1, Ordering::Relaxed)) {
                 writeln!(input, "{text}")?;
                 let mut reply = String::new();

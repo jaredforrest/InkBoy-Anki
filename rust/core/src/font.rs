@@ -80,7 +80,7 @@ crate::target_abi::layout!(Font, INK_FONT_T_SIZE, INK_FONT_T_ALIGN,
 );
 
 fn word(bytes: &[u8]) -> u32 {
-    u32::from_le_bytes(bytes[..4].try_into().unwrap())
+    u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
 }
 fn advance(entry: &[u8]) -> u32 {
     u32::from(u16::from_le_bytes([entry[8], entry[9]]))

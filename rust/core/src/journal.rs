@@ -123,8 +123,11 @@ fn scan_file(file: &File, visit: Option<Visitor>, context: *mut c_void, valid: &
             Ok(_) => return State::TornTail,
             Err(state) => return state,
         }
-        let length = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
-        let checksum = u32::from_le_bytes(header[8..12].try_into().unwrap());
+        let [_, length, checksum] = header.as_chunks::<4>().0 else {
+            return State::Corrupt;
+        };
+        let length = u32::from_le_bytes(*length) as usize;
+        let checksum = u32::from_le_bytes(*checksum);
         if header[..4] != MAGIC || !(1..=MAX_RECORD).contains(&length) {
             return State::Corrupt;
         }

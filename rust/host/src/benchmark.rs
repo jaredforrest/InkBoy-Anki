@@ -9,9 +9,10 @@ use std::{
 
 fn copy_files(source: &Path, destination: &Path, extension: &str) -> Result<()> {
     for entry in fs::read_dir(source)? {
-        let path = entry?.path();
+        let entry = entry?;
+        let path = entry.path();
         if path.extension().is_some_and(|ext| ext == extension) {
-            fs::copy(&path, destination.join(path.file_name().unwrap()))?;
+            fs::copy(&path, destination.join(entry.file_name()))?;
         }
     }
     Ok(())
