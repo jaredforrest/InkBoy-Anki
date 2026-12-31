@@ -1,5 +1,8 @@
 //! The application task owns the NVS handle and controls USB host lifetime.
-use super::*;
+use super::{
+    AtomicU32, SeqCst, c_char, controller_transport_name, inkboy_controller_usb_disconnected,
+    inkboy_controller_usb_report,
+};
 use crate::player_log::player_log;
 use core::{ffi::c_void, ptr::null_mut};
 

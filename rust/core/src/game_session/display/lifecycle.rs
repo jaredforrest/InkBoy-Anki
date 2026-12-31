@@ -1,7 +1,15 @@
-use super::*;
+use super::{
+    DIRTY, Display, PACKED_BYTES, PlayerFps, c_char, display_config_get,
+    display_config_set_playing, esp_timer_get_time, fast_display_finish, game_audio_set_playing,
+    input_connected, input_hardware_event, input_set_gameplay, pause, pause_core, player_fps_reset,
+    ptr, screen_draw_fps, screen_draw_hud, screen_fail, screen_failed, screen_full_refresh,
+    screen_packed_image, screen_panel, screen_take_display, screen_video, snapshot, ssd1681_create,
+    ssd1681_destroy, ssd1681_enable_continuous_play, ssd1681_power_on, start_completed_frames,
+    uxTaskPriorityGet, vTaskPrioritySet, video,
+};
 fn exit_reason() -> u32 {
     #[cfg(feature = "physical-test")]
-    if let Some(reason) = benchmark::reason() {
+    if let Some(reason) = super::super::benchmark::reason() {
         return reason;
     }
     unsafe {

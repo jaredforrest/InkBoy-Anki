@@ -1,9 +1,17 @@
-use super::*;
+use super::{
+    DisplayConfig, IMAGE_PERIOD, c_char, display_config_get, display_config_recovery,
+    gb_video_convert_fast, gb_video_prepare_gray, gray_settings_ui_load, ptr, screen_packed_image,
+};
 use crate::{
     display_preset::{Preset, display_preset_copy_active},
-    fast_display::*,
-    game_view::*,
-    gray_recovery::*,
+    fast_display::{
+        fast_display_set_gray_game, fast_display_set_gray_game_view, fast_display_set_gray_holds,
+        fast_display_set_gray_immediate,
+    },
+    game_view::{game_view_convert_fast, game_view_prepare_gray, game_view_scale},
+    gray_recovery::{
+        GrayRecovery, gray_recovery_create, gray_recovery_destroy, gray_recovery_frame,
+    },
     viewport::FILL,
 };
 
@@ -40,7 +48,7 @@ pub(super) fn start(config: &DisplayConfig) -> *mut GrayRecovery {
         };
         #[cfg(not(target_arch = "xtensa"))]
         {
-            fixtures::TUNING = Some(*tuning);
+            super::fixtures::TUNING = Some(*tuning);
         }
         let recovery = gray_recovery_create(screen_packed_image(), tuning, config.scene_refresh);
         if recovery.is_null() {
@@ -63,7 +71,7 @@ pub(super) fn recover(recovery: *mut GrayRecovery, packed: *mut u8) {
     if !recovery.is_null() && unsafe { gray_recovery_frame(recovery, packed) } {
         #[cfg(not(target_arch = "xtensa"))]
         unsafe {
-            fixtures::LAUNCHES += 1;
+            super::fixtures::LAUNCHES += 1;
         }
     }
 }

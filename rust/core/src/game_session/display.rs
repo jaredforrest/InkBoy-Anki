@@ -1,8 +1,19 @@
-use super::*;
+use super::{
+    DEADLINE, DIRTY, DisplayConfig, Handle, PACKED_BYTES, c_char, display_config_get,
+    display_config_set_playing, esp_timer_get_time, game_audio_set_playing, input_connected,
+    input_hardware_event, input_set_gameplay, pause, pause_core, ptr, saves, screen_fail,
+    screen_failed, screen_full_refresh, screen_packed_image, screen_panel,
+    screen_partial_activations, screen_take_display, screen_video, snapshot, ssd1681_create,
+    ssd1681_destroy, ssd1681_enable_continuous_play, ssd1681_power_on, start_completed_frames,
+    uxTaskPriorityGet, vTaskPrioritySet, video,
+};
 use crate::{
-    fast_display::*,
+    fast_display::{
+        analog_off, fast_display_finish, fast_display_pending, fast_display_update,
+        fast_display_wait_slot,
+    },
     gray_recovery::GrayRecovery,
-    player_fps::*,
+    player_fps::{PlayerFps, player_fps_poll, player_fps_presented, player_fps_reset},
     screen_draw::{screen_draw_fps, screen_draw_hud},
 };
 
@@ -74,8 +85,7 @@ impl Display {
         self.queue(esp_timer_get_time());
         let now = esp_timer_get_time();
         let rows = self.sample(now);
-        let fps =
-            self.config.show_fps && player_fps_poll(&mut self.fps, esp_timer_get_time());
+        let fps = self.config.show_fps && player_fps_poll(&mut self.fps, esp_timer_get_time());
         if fps {
             unsafe { screen_draw_fps(self.panel.cast(), self.fps.tenths, self.config.border) }
         }

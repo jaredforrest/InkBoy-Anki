@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    FRAME, Handle, INVALID_ARG, INVALID_STATE, Mode, STATE, Timing, c_char, delay, drive_period,
+    now, ptr, ssd1681_vendor_full,
+};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_pending(d: Handle) -> u32 {
@@ -94,5 +97,5 @@ pub fn wake_time(now: i64, ready: i64, deadline: i64, pending: bool, cost: i64) 
 
 #[cfg(any(target_arch = "xtensa", feature = "game-session"))]
 pub(crate) fn analog_off(display: Handle) -> i32 {
-    unsafe { ssd1681_analog_power(display, false, &mut Timing::default()) }
+    unsafe { super::ssd1681_analog_power(display, false, &mut Timing::default()) }
 }

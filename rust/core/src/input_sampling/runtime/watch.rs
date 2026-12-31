@@ -1,4 +1,9 @@
-use super::*;
+#[cfg(target_arch = "xtensa")]
+use crate::target_abi::sdk::{ESP_SLEEP_WAKEUP_GPIO, GPIO_INTR_HIGH_LEVEL, GPIO_INTR_LOW_LEVEL};
+use super::{
+    AtomicBool, Handle, PINS, SeqCst, WAITER, c_char, gpio_get_level, inkboy_input_delay,
+    input_notify, ptr, rtos, ticks,
+};
 use crate::input_sampling::{
     inkboy_input_button_raw, inkboy_input_reset_sampling, inkboy_input_sampling_needed,
     input_sample_hardware,
@@ -11,7 +16,7 @@ mod fake {
     pub const ESP_SLEEP_WAKEUP_GPIO: usize = 7;
 }
 #[cfg(not(target_arch = "xtensa"))]
-use fake::*;
+use fake::{ESP_SLEEP_WAKEUP_GPIO, GPIO_INTR_HIGH_LEVEL, GPIO_INTR_LOW_LEVEL};
 const LOW: i32 = GPIO_INTR_LOW_LEVEL as i32;
 const HIGH: i32 = GPIO_INTR_HIGH_LEVEL as i32;
 #[repr(C)]

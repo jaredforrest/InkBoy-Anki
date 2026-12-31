@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Json, Session, State, Statement, anki_collection_open, anki_study_time, c_char, c_int, c_void,
+    cJSON_Delete, cJSON_GetArraySize, cJSON_IsArray, cJSON_IsObject, cJSON_ParseWithLength,
+    integer, journal, pending, ptr, sqlite3_close, sqlite3_column_int64, sqlite3_exec,
+};
 
 unsafe extern "C" fn load_pending(
     context: *mut c_void,

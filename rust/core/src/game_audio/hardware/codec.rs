@@ -1,7 +1,7 @@
-use super::*;
+use super::{AtomicBool, AtomicPtr, BUS, Config, Handle, SeqCst, c_void, check, ptr};
 use crate::i2c::Device;
 mod interface;
-use interface::*;
+use interface::{Codec, Options, format, options};
 static DEVICE: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 static CODEC: AtomicPtr<Codec> = AtomicPtr::new(ptr::null_mut());
 static FAILED: AtomicBool = AtomicBool::new(false);

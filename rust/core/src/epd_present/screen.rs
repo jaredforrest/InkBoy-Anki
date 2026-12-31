@@ -1,6 +1,12 @@
 //! Shared display context. Menu, card, sweep and gameplay own it in turn.
 //! Only the failure latch is read or written across tasks.
-use super::*;
+use super::{
+    CLASSIC, Config, Handle, Mode, Presenter, View, c_char, epd_present, epd_present_clean,
+    epd_present_close, epd_present_full_refresh, epd_present_lifetime_reached, epd_present_once,
+    epd_present_partial_activations, epd_present_pending, epd_present_service,
+    epd_present_service_deadline, epd_present_set_gray_source, epd_present_set_gray_view,
+    epd_present_take, epd_present_updates, epd_present_wait_slot, ptr,
+};
 use crate::frame::PACKED_BYTES;
 use core::sync::atomic::{AtomicBool, Ordering};
 #[repr(align(4))]

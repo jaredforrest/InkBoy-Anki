@@ -1,4 +1,11 @@
-use super::*;
+#[cfg(feature = "gdem")]
+use super::{c_char, gdem_darkness, gdem_darkness_name, gdem_darkness_save, notice};
+use super::{
+    Label, Write, change_global, choose, display_config, dither_settings,
+    gray_settings_ui_open,
+    gray_settings_ui_transition_test, preset_ui_open, ptr, recovery_settings, rows,
+    screen_failed, text,
+};
 
 fn advanced() {
     let mut selected = 0;
