@@ -6,9 +6,8 @@ use super::{
 
 fn append_rows(
     chunk: RawJson,
-    key: &CStr,
+    (key, index): (&CStr, c_int),
     iter: &mut core::iter::Peekable<Entries>,
-    index: c_int,
     usn: i64,
     rows: &mut usize,
 ) -> Option<()> {
@@ -37,7 +36,7 @@ fn send_chunks(client: &Client, p: &Pending, usn: i64) -> Option<()> {
             (&mut logs, c"revlog", 2),
             (&mut notes, c"notes", 4),
         ] {
-            append_rows(chunk, key, iter, index, usn, &mut rows)?;
+            append_rows(chunk, (key, index), iter, usn, &mut rows)?;
         }
         if cards.peek().is_none() && logs.peek().is_none() && notes.peek().is_none() {
             replace_object(chunk, c"done", Json::new(unsafe { cJSON_CreateBool(1) })?)?;

@@ -23,12 +23,15 @@ fn add_tag(tags: &[u8]) -> Option<Json> {
     }?;
     Some(tag)
 }
+struct NoteText {
+    guid: *const c_char,
+    fields: *const c_char,
+}
 fn note_row(
     stmt: &Statement,
     note_id: i64,
     stamp: i64,
-    guid: *const c_char,
-    fields: *const c_char,
+    NoteText { guid, fields }: NoteText,
     tag: Json,
 ) -> Option<Json> {
     let note = Json::array()?;
@@ -81,6 +84,6 @@ pub(super) fn add_leech_note(p: &Pending, note_id: i64, stamp: i64) -> Option<()
         return Some(());
     }
     let tag = add_tag(tags)?;
-    let note = note_row(&stmt, note_id, stamp, guid, fields, tag)?;
+    let note = note_row(&stmt, note_id, stamp, NoteText { guid, fields }, tag)?;
     notes.push(note)
 }

@@ -3,6 +3,7 @@ use super::{
     c_void, cJSON_GetArraySize, cJSON_IsArray, cJSON_IsObject, cJSON_ParseWithLength, cards,
     deck_deltas, duplicate, find_row, integer, journal, number, sqlite3_column_int64, truth,
 };
+use crate::deck_wire::ReviewDelta;
 
 fn log_status(db: *mut c_void, row: RawJson) -> i32 {
     if unsafe { cJSON_IsArray(row) } == 0 || unsafe { cJSON_GetArraySize(row) } != 9 {
@@ -69,11 +70,13 @@ fn merge(p: &mut Pending, record: &Json, log: RawJson) -> Option<()> {
     deck_deltas(
         p,
         change.deck_id,
-        day,
-        new_delta,
-        review_delta,
-        duration,
-        change.stamp,
+        ReviewDelta {
+            day,
+            new_delta,
+            review_delta,
+            milliseconds: duration,
+            mtime: change.stamp,
+        },
     )?;
     if truth(record.get(c"leech")) {
         add_leech_note(p, change.note_id, change.stamp)?;

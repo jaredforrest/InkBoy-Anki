@@ -2,7 +2,10 @@ use super::{
     CStr, Card, DeckConfig, MaybeUninit, Session, anki_card_clear, anki_study_close,
     anki_study_open, c_int,
 };
-use super::{grading::grade, selection::next};
+use super::{
+    grading::{Grade, grade},
+    selection::next,
+};
 /// Owned reviewer session used by the firmware UI. The C ABI remains available
 /// for external compatibility tests; Rust callers receive owned values.
 pub(crate) struct ReviewSession<'a> {
@@ -88,9 +91,11 @@ impl<'a> ReviewSession<'a> {
             self.journal.as_ptr(),
             &mut card.card,
             &card.config,
-            at,
-            rating as u32,
-            duration,
+            Grade {
+                review_id: at,
+                rating: rating as u32,
+                duration,
+            },
         )
         .is_some()
     }

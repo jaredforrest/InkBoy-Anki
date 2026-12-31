@@ -26,14 +26,21 @@ fn lookup_last_review(session: &Session, card: &Card, data: &Option<Json>) -> Op
     }
     Some(last_review)
 }
+pub(super) struct Grade {
+    pub(super) review_id: i64,
+    pub(super) rating: u32,
+    pub(super) duration: u32,
+}
 pub(super) fn grade(
     session: &mut Session,
     journal: *const c_char,
     card: &mut Card,
     config: &DeckConfig,
-    review_id: i64,
-    rating: u32,
-    mut duration: u32,
+    Grade {
+        review_id,
+        rating,
+        mut duration,
+    }: Grade,
 ) -> Option<()> {
     recover_memory(session, card, &config.scheduler)?;
     let data = if card.data.is_null() || unsafe { *card.data } == 0 {
@@ -98,5 +105,16 @@ pub unsafe extern "C" fn anki_study_grade(
     };
     !session.db.is_null()
         && !journal.is_null()
-        && grade(session, journal, card, config, review_id, rating, duration).is_some()
+        && grade(
+            session,
+            journal,
+            card,
+            config,
+            Grade {
+                review_id,
+                rating,
+                duration,
+            },
+        )
+        .is_some()
 }

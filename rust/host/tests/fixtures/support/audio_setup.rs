@@ -1,37 +1,9 @@
 //! Host SDK layouts from esp32-ws154/tests/host_fakes and game_audio.h.
 use super::*;
 use std::ffi::c_void;
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Config {
-    i2s: [i32; 4],
-    bus: [i32; 3],
-    rail: i32,
-    low: bool,
-    amp: i32,
-    core: i32,
-    priority: u32,
-    stack: u32,
-    blocks: u32,
-    dma: u32,
-    frames: u32,
-    volume: f32,
-}
-const BOARD: Config = Config {
-    i2s: [14, 15, 38, 45],
-    bus: [0, 47, 48],
-    rail: 42,
-    low: true,
-    amp: 46,
-    core: -1,
-    priority: 3,
-    stack: 4096,
-    blocks: 4,
-    dma: 6,
-    frames: 256,
-    volume: -12.,
-};
-
+#[path = "audio_config.rs"]
+mod config;
+use config::{BOARD, Config};
 #[repr(C)]
 struct Channel {
     id: i32,
@@ -86,16 +58,23 @@ fn has(s: &CStr) -> bool {
 }
 fn check_config(cfg: Config) {
     unsafe {
-        assert_eq!({ fake_audio_bus.pins }, cfg.bus);
-        assert_eq!({ fake_audio_std.pins }, cfg.i2s);
-        assert_eq!({ fake_audio_channel.dma }, cfg.dma);
-        assert_eq!({ fake_audio_queue_length }, cfg.blocks);
-        assert_eq!({ fake_audio_codec_db }, cfg.volume);
-        assert_eq!({ host_task_last_create.stack }, cfg.stack);
-        assert_eq!({ host_task_last_create.priority }, cfg.priority);
+        assert_eq!({ fake_audio_bus.pins }, [cfg.i2c_port, cfg.sda, cfg.scl]);
+        assert_eq!(
+            { fake_audio_std.pins },
+            [cfg.mclk, cfg.bclk, cfg.ws, cfg.dout]
+        );
+        assert_eq!({ fake_audio_channel.dma }, cfg.dma_desc_count);
+        assert_eq!({ fake_audio_queue_length }, cfg.queue_blocks);
+        assert_eq!({ fake_audio_codec_db }, cfg.volume_db);
+        assert_eq!({ host_task_last_create.stack }, cfg.task_stack);
+        assert_eq!({ host_task_last_create.priority }, cfg.task_priority);
         assert_eq!(
             { host_task_last_create.core },
-            if cfg.core < 0 { i32::MAX } else { cfg.core }
+            if cfg.task_core < 0 {
+                i32::MAX
+            } else {
+                cfg.task_core
+            }
         );
     }
 }
@@ -127,18 +106,23 @@ pub fn defaults() {
 pub fn configured() {
     start();
     let cfg = Config {
-        i2s: [1, 2, 3, 4],
-        bus: [1, 7, 8],
+        mclk: 1,
+        bclk: 2,
+        ws: 3,
+        dout: 4,
+        i2c_port: 1,
+        sda: 7,
+        scl: 8,
         rail: 21,
-        low: false,
+        rail_active_low: false,
         amp: 33,
-        core: 1,
-        priority: 9,
-        stack: 3072,
-        blocks: 2,
-        dma: 8,
-        frames: 256,
-        volume: -3.,
+        task_core: 1,
+        task_priority: 9,
+        task_stack: 3072,
+        queue_blocks: 2,
+        dma_desc_count: 8,
+        dma_frame_count: 256,
+        volume_db: -3.,
     };
     unsafe {
         assert_eq!(game_audio_configure(&cfg), 0);
@@ -171,10 +155,22 @@ pub fn configured() {
 pub fn rejected() {
     start();
     for cfg in [
-        Config { blocks: 0, ..BOARD },
-        Config { dma: 1, ..BOARD },
-        Config { frames: 0, ..BOARD },
-        Config { stack: 0, ..BOARD },
+        Config {
+            queue_blocks: 0,
+            ..BOARD
+        },
+        Config {
+            dma_desc_count: 1,
+            ..BOARD
+        },
+        Config {
+            dma_frame_count: 0,
+            ..BOARD
+        },
+        Config {
+            task_stack: 0,
+            ..BOARD
+        },
     ] {
         assert_eq!(unsafe { game_audio_configure(&cfg) }, 0x102);
     }

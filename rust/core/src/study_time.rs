@@ -85,12 +85,21 @@ unsafe fn config_integer(db: *mut c_void, key: &CStr) -> Result<Option<i32>, ()>
     }
 }
 
+/// Day boundary settings persisted alongside a collection.
+pub struct CollectionClock {
+    pub creation: i64,
+    pub rollover: Option<i32>,
+    pub creation_offset: Option<i32>,
+}
+
 pub fn study_time(
-    creation: i64,
+    CollectionClock {
+        creation,
+        rollover,
+        creation_offset,
+    }: CollectionClock,
     now: i64,
     offset_minutes_west: i32,
-    rollover: Option<i32>,
-    creation_offset: Option<i32>,
     last_review: i64,
 ) -> Option<Time> {
     if !(1577836800..=4102444800).contains(&now)
@@ -172,11 +181,13 @@ pub unsafe extern "C" fn anki_study_time(
         return false;
     };
     let Some(time) = study_time(
-        creation,
+        CollectionClock {
+            creation,
+            rollover,
+            creation_offset,
+        },
         now,
         offset_minutes_west,
-        rollover,
-        creation_offset,
         last_review,
     ) else {
         return false;

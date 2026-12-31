@@ -25,8 +25,9 @@ fn route_budget(
     history_mode: u32,
     packed: u16,
     h: &History,
-    target: usize,
 ) -> usize {
+    // This route is entered only when returning to the pixel's origin.
+    let target = usize::from(h.origin);
     let level = usize::from(packed & 255);
     let remaining = packed & 0xf00 != 0;
     let old = usize::from((packed >> 12) & 3);
@@ -117,7 +118,7 @@ pub(super) unsafe fn retarget_group(
         if !history.is_null() {
             let h = unsafe { &mut *history.add(k) };
             if usize::from(h.origin) == target && matches!(target, 1 | 2) {
-                budget = route_budget(policy, result, history_mode, packed, h, target);
+                budget = route_budget(policy, result, history_mode, packed, h);
             }
             let settled = packed & (0xf00 | 63) == 0 && (policy.origin_targets >> target) & 1 != 0;
             *h = History {

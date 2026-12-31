@@ -53,7 +53,6 @@ impl Playback {
     }
 }
 mod events;
-use events::wait_action;
 fn review_card(
     session: &mut ReviewSession,
     review: &mut ReviewCard,
@@ -73,14 +72,7 @@ fn review_card(
         if !playing.show(&review.card, &mut controls, audio) {
             return false;
         }
-        let submit = wait_action(
-            &review.card,
-            &mut controls,
-            &playing,
-            audio,
-            held,
-            &mut stop,
-        );
+        let submit = playing.wait_action(&review.card, &mut controls, audio, held, &mut stop);
         if submit {
             audio.stop();
             let Some(rating) = Rating::from_index(controls.rating) else {

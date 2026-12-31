@@ -9,10 +9,15 @@ use crate::{
 };
 use core::mem::MaybeUninit;
 
-fn paint(
-    card: &Card,
+#[derive(Clone, Copy)]
+struct CardPage {
     answer: bool,
     index: u32,
+}
+
+fn paint(
+    card: &Card,
+    CardPage { answer, index }: CardPage,
     pages: &mut u32,
     live: bool,
     panel: *mut [u8; 5000],
@@ -46,10 +51,11 @@ fn paint(
         }
     }
 }
-fn page(card: &Card, deck: u32, answer: bool, index: u32, pages: &mut u32, live: bool) -> bool {
+fn page(card: &Card, deck: u32, position: CardPage, pages: &mut u32, live: bool) -> bool {
+    let CardPage { answer, index } = position;
     let panel = unsafe { screen_panel() }.cast();
     let t = start();
-    let mut ok = paint(card, answer, index, pages, live, panel);
+    let mut ok = paint(card, position, pages, live, panel);
     let ready = start();
     if ok {
         unsafe {
@@ -89,7 +95,7 @@ pub(super) fn render(card: &Card, deck: u32, live: bool) -> bool {
         let mut pages = 1;
         let mut index = 0;
         while index < pages {
-            if !page(card, deck, answer, index, &mut pages, live) {
+            if !page(card, deck, CardPage { answer, index }, &mut pages, live) {
                 return false;
             }
             if live {

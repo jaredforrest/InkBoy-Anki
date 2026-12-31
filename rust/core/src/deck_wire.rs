@@ -134,32 +134,36 @@ pub unsafe extern "C" fn anki_deck_wire(db: *mut c_void, deck_id: i64) -> RawJso
 fn value(raw: RawJson) -> Option<f64> {
     (unsafe { cJSON_IsNumber(raw) } != 0).then(|| unsafe { cJSON_GetNumberValue(raw) })
 }
-fn add_review(
-    deck: &Json,
-    day: u32,
-    new_delta: u32,
-    review_delta: u32,
-    milliseconds: u32,
-    mtime: i64,
-) -> Option<()> {
+#[derive(Clone, Copy)]
+pub(crate) struct ReviewDelta {
+    pub(crate) day: u32,
+    pub(crate) new_delta: u32,
+    pub(crate) review_delta: u32,
+    pub(crate) milliseconds: u32,
+    pub(crate) mtime: i64,
+}
+fn add_review(deck: &Json, change: ReviewDelta) -> Option<()> {
     let date = value(unsafe { cJSON_GetArrayItem(deck.get(c"timeToday"), 0) })?;
-    if date > day as f64 {
+    if date > change.day as f64 {
         return Some(());
     }
-    for (key, delta) in [c"newToday", c"revToday", c"lrnToday", c"timeToday"]
-        .into_iter()
-        .zip([new_delta, review_delta, 0, milliseconds])
-    {
+    for (key, delta) in [
+        (c"newToday", change.new_delta),
+        (c"revToday", change.review_delta),
+        (c"lrnToday", 0),
+        (c"timeToday", change.milliseconds),
+    ] {
         let entry = deck.get(key);
         let date = value(unsafe { cJSON_GetArrayItem(entry, 0) })?;
         let old = value(unsafe { cJSON_GetArrayItem(entry, 1) })?;
-        let amount = if date == day as f64 { old } else { 0. } + delta as f64;
+        let amount = if date == change.day as f64 { old } else { 0. } + delta as f64;
         if amount < i32::MIN as f64 || amount > i32::MAX as f64 {
             return None;
         }
-        count(deck, key, day, amount as i32)?;
+        count(deck, key, change.day, amount as i32)?;
     }
-    number(deck, c"mod", value(deck.get(c"mod"))?.max(mtime as f64))
+    let modified = value(deck.get(c"mod"))?.max(change.mtime as f64);
+    number(deck, c"mod", modified)
 }
 /// # Safety
 /// Deck must be a valid mutable cJSON object owned by the caller.
@@ -176,7 +180,17 @@ pub unsafe extern "C" fn anki_deck_add_review(
         return false;
     }
     let deck = ManuallyDrop::new(Json(deck));
-    add_review(&deck, day, new_delta, review_delta, milliseconds, mtime).is_some()
+    add_review(
+        &deck,
+        ReviewDelta {
+            day,
+            new_delta,
+            review_delta,
+            milliseconds,
+            mtime,
+        },
+    )
+    .is_some()
 }
 
 mod metadata;
