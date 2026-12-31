@@ -65,6 +65,7 @@ impl Roundtrip<'_> {
         let mut output: Vec<u8> = vec![];
         let head = CString::new(header(self.key)).unwrap();
         let payload = c"{\"v\":11,\"cv\":\"anki,26.11 (InkBoy-test),linux\"}";
+        // SAFETY: The request is synchronous and the sink exclusively borrows output until it returns.
         let mut wire = |limit| unsafe {
             output.clear();
             (self.firmware.anki_wire_request)(
@@ -79,10 +80,12 @@ impl Roundtrip<'_> {
             )
         };
         assert!(!wire(1));
+        // SAFETY: The first wire call returned, so no callback still borrows the adapter.
         unsafe {
             (*self.adapter.get()).truncate = true;
         }
         assert!(!wire(4096));
+        // SAFETY: This single-threaded test changes the fault flag only between requests.
         unsafe {
             (*self.adapter.get()).truncate = false;
         }
@@ -131,20 +134,13 @@ fn prepare_collections(root: &Path, endpoint: &str) -> (String, std::path::PathB
 #[test]
 #[ignore = "requires official Anki server and firmware library: standalone/run_host_tests.nu"]
 fn official_server_review_roundtrip() {
+    // SAFETY: The runner links native.so from the trusted local firmware and its bundled codecs.
     let lib = unsafe { Library::new(std::env::var_os("INKBOY_NATIVE_LIB").unwrap()).unwrap() };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let (_server, endpoint) = start_server(root);
     let (key, phone) = prepare_collections(root, &endpoint);
-    let adapter = UnsafeCell::new(Adapter {
-        endpoint: endpoint.clone(),
-        response: vec![],
-        offset: 0,
-        drop_finish: false,
-        drop_current: false,
-        truncate: false,
-        downloads: 0,
-    });
+    let adapter = UnsafeCell::new(Adapter::new(endpoint.clone()));
     let key_c = CString::new(key.clone()).unwrap();
     let client = Client {
         transport: Transport {
@@ -165,6 +161,7 @@ fn official_server_review_roundtrip() {
         path_c(&root.join("backup.anki2")),
     );
     let mut sync = Roundtrip {
+        // SAFETY: The freshly built library matches these ABI declarations and outlives sync.
         firmware: unsafe { Firmware::load(&lib) },
         root,
         key: &key,
@@ -180,6 +177,7 @@ fn official_server_review_roundtrip() {
         adapter: &adapter,
     };
     sync.check_wire();
+    sync.check_path_rejection();
     sync.download();
     sync.review();
     sync.resume();

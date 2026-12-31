@@ -1,6 +1,7 @@
 use super::*;
 impl Roundtrip<'_> {
     pub(super) fn download(&mut self) {
+        // SAFETY: The client and NUL-terminated names live through each synchronous call.
         unsafe {
             assert!((self.firmware.anki_sync_download)(
                 &mut self.client,
@@ -37,6 +38,7 @@ impl Roundtrip<'_> {
         }
     }
     pub(super) fn interrupted_push(&mut self) {
+        // SAFETY: The client and four distinct paths stay live. The adapter is idle when modified.
         unsafe {
             let mut uploaded = 0;
             upload(self.endpoint, self.key, &self.phone);
@@ -69,6 +71,7 @@ impl Roundtrip<'_> {
         }
     }
     pub(super) fn sync_leech(&mut self) {
+        // SAFETY: Paths are distinct, uploaded is exclusive and adapter reads bracket the request.
         unsafe {
             let mut uploaded = 0;
             let previous_downloads = (*self.adapter.get()).downloads;
@@ -83,7 +86,13 @@ impl Roundtrip<'_> {
             assert_eq!(uploaded, 1);
             assert_eq!((*self.adapter.get()).downloads - previous_downloads, 1);
             let db = Connection::open(&self.snapshot).unwrap();
-            assert_eq!(db.query_row("select queue from cards c join notes n on n.id=c.nid where n.flds='什么'||char(31)||'what?'",[],|r|r.get::<_,i64>(0)).unwrap(),-1);
+            let queue: i64 = db.query_row(
+                "select queue from cards c join notes n on n.id=c.nid
+                 where n.flds='什么'||char(31)||'what?'",
+                [],
+                |r| r.get(0),
+            ).unwrap();
+            assert_eq!(queue, -1);
             assert!(
                 db.query_row(
                     "select tags from notes where flds='什么'||char(31)||'what?'",
@@ -97,6 +106,7 @@ impl Roundtrip<'_> {
         }
     }
     pub(super) fn repair(&mut self) {
+        // SAFETY: The damaged database is closed and refresh borrows live paths and local output.
         unsafe {
             let mut uploaded = 0;
             // A readable col row is not enough: a snapshot with missing review
@@ -126,6 +136,31 @@ impl Roundtrip<'_> {
                     .unwrap()
                     > 0
             );
+        }
+    }
+}
+
+impl Roundtrip<'_> {
+    pub(super) fn check_path_rejection(&mut self) {
+        // A separate allocation checks path content, not just pointer identity.
+        let copy = self.snap.clone();
+        for staging in [std::ptr::null(), copy.as_ptr()] {
+            let mut uploaded = 99;
+            // SAFETY: Invalid paths are null or live C strings. All outputs are writable.
+            let ok = unsafe {
+                (self.firmware.anki_sync_refresh)(
+                    &mut self.client,
+                    self.snap.as_ptr(),
+                    self.log.as_ptr(),
+                    staging,
+                    self.backup.as_ptr(),
+                    &mut uploaded,
+                )
+            };
+            assert!(!ok);
+            assert_eq!(uploaded, 99);
+            assert!(!self.snapshot.exists());
+            assert!(!self.journal.exists());
         }
     }
 }

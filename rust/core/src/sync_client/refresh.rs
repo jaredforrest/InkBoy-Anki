@@ -100,7 +100,8 @@ fn publish(
     (unsafe { anki_sync_confirm(snapshot.as_ptr(), journal.as_ptr()) }) && remove(journal)
 }
 /// # Safety
-/// Client must be valid, all paths distinct valid C strings, uploaded writable.
+/// Client must be valid and uploaded writable. Non-null paths must remain valid
+/// C strings throughout the call. Null or duplicate paths fail before any writes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn anki_sync_refresh(
     client: *mut Client,

@@ -66,6 +66,7 @@ pub(super) struct Firmware<'a> {
 }
 impl<'a> Firmware<'a> {
     pub(super) unsafe fn load(lib: &'a Library) -> Self {
+        // SAFETY: The C ABI signatures mirror the linked firmware and Self retains the library lifetime.
         unsafe {
             Self {
                 anki_sync_download: lib.get(c"anki_sync_download".to_bytes_with_nul()).unwrap(),

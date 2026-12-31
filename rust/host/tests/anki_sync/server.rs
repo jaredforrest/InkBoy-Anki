@@ -100,7 +100,12 @@ pub(super) fn fixture(path: &Path, sql: &str, test_time: i64) {
         [study_start, delta * 1000],
     )
     .unwrap();
-    db.execute("update cards set mod=mod+?1, due=case when queue=1 then due+?1 else due end, data=case when json_type(data,'$.lrt') is not null then json_set(data,'$.lrt',json_extract(data,'$.lrt')+?1) else data end", [delta]).unwrap();
+    db.execute(
+        "update cards set mod=mod+?1, due=case when queue=1 then due+?1 else due end,
+         data=case when json_type(data,'$.lrt') is not null
+              then json_set(data,'$.lrt',json_extract(data,'$.lrt')+?1) else data end",
+        [delta],
+    ).unwrap();
     db.execute("update notes set mod=mod+?1", [delta]).unwrap();
     db.execute("update revlog set id=id+?1", [delta * 1000])
         .unwrap();

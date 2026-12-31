@@ -27,6 +27,19 @@ pub(super) struct Adapter {
     pub(super) truncate: bool,
     pub(super) downloads: usize,
 }
+impl Adapter {
+    pub(super) fn new(endpoint: String) -> Self {
+        Self {
+            endpoint,
+            response: vec![],
+            offset: 0,
+            drop_finish: false,
+            drop_current: false,
+            truncate: false,
+            downloads: 0,
+        }
+    }
+}
 pub(super) unsafe extern "C" fn connect(
     ctx: *mut c_void,
     method: *const c_char,
@@ -34,12 +47,16 @@ pub(super) unsafe extern "C" fn connect(
     data: *const c_void,
     len: usize,
 ) -> c_int {
+    // SAFETY: The test lends its Adapter via UnsafeCell to one synchronous callback at a time.
     let adapter = unsafe { &mut *ctx.cast::<Adapter>() };
+    // SAFETY: Wire methods are C literals retained for the duration of connect.
     let method = unsafe { CStr::from_ptr(method) }.to_str().unwrap();
     if method == "download" {
         adapter.downloads += 1;
     }
+    // SAFETY: The request owns its terminated header until connect returns.
     let head = unsafe { CStr::from_ptr(head) }.to_str().unwrap();
+    // SAFETY: The wire layer lends len readable payload bytes for this synchronous request.
     let body = unsafe { slice::from_raw_parts(data.cast::<u8>(), len) };
     let (code, response) = request(&adapter.endpoint, method, head, body);
     adapter.response = response;
@@ -58,6 +75,7 @@ pub(super) unsafe extern "C" fn read(
     buffer: *mut c_void,
     capacity: usize,
 ) -> c_int {
+    // SAFETY: The context is the same live adapter used by connect, which returned before read.
     let adapter = unsafe { &mut *ctx.cast::<Adapter>() };
     if adapter.drop_current {
         return -1;
@@ -65,6 +83,7 @@ pub(super) unsafe extern "C" fn read(
     let count = (adapter.response.len() - adapter.offset)
         .min(capacity)
         .min(251);
+    // SAFETY: Count fits the remaining response and the separate caller-owned buffer.
     unsafe {
         ptr::copy_nonoverlapping(
             adapter.response.as_ptr().add(adapter.offset),
@@ -77,6 +96,7 @@ pub(super) unsafe extern "C" fn read(
 }
 pub(super) unsafe extern "C" fn close(_: *mut c_void) {}
 pub(super) unsafe extern "C" fn sink(ctx: *mut c_void, buffer: *const c_void, len: usize) -> bool {
+    // SAFETY: The wire closure lends its Vec exclusively. The incoming chunk is separate.
     unsafe {
         (&mut *ctx.cast::<Vec<u8>>()).extend_from_slice(slice::from_raw_parts(buffer.cast(), len));
     }
