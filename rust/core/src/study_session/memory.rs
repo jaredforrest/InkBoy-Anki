@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Card, Config, Json, Memory, Session, Statement, Time, anki_study_time,
+    cJSON_DeleteItemFromObjectCaseSensitive, cJSON_IsNumber, cJSON_IsObject, cJSON_Parse,
+    cJSON_PrintUnformatted, expf, expm1f, free, fsrs, powf, sqlite3_column_int,
+    sqlite3_column_int64,
+};
 
 fn estimate(card: &Card, config: &Config) -> Memory {
     let w = &config.weights;

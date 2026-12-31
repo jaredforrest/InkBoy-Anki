@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    GrayConfig, Label, Write, c_char, choose, gray_profile_current, holds_save, ptr, screen_failed,
+    settings_save,
+};
 
 fn label_doses(
     labels: &mut [Label; 12],

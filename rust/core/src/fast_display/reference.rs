@@ -1,4 +1,10 @@
-use super::*;
+use super::{
+    FRAME, Handle, INVALID_ARG, Mode, PREVIOUS, State, Timing, c_char, drive_counters_seed,
+    gray_plan_parallel_seed, gray_plan_parallel_target, ptr, ssd1681_vendor_adopt,
+    ssd1681_vendor_enable_mixed, ssd1681_vendor_full, ssd1681_vendor_gray_frame_rate,
+    ssd1681_vendor_gray_strength, ssd1681_vendor_gray_wave_mode, ssd1681_vendor_set_fast_transport,
+    ssd1681_vendor_set_mixed_frames,
+};
 
 impl State {
     fn enable_mixed(&mut self, d: Handle, frame: *const u8, gray: bool, adopt: bool) -> i32 {

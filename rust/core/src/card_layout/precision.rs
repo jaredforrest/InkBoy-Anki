@@ -1,4 +1,4 @@
-use super::*;
+use super::{Font, Frame, Text, center, header, line, quantity, raw_field, value};
 
 fn precision_attribute(out: &mut Text, tag: &[u8], prefix: &[u8]) -> bool {
     let Some(start) = tag

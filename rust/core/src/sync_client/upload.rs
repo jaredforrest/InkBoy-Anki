@@ -1,4 +1,4 @@
-use super::*;
+use super::{Client, Database, Pending, c_char, push, request, scan};
 
 /// # Safety
 /// Client must be valid, paths must be C strings and uploaded writable.

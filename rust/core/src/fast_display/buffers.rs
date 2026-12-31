@@ -1,4 +1,4 @@
-use super::*;
+use super::{Adaptive, Doses, FRAME, UnsafeCell, ptr};
 #[repr(align(4))]
 pub(super) struct FrameBuffer(UnsafeCell<[u8; FRAME]>);
 

@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    DriveCounters, FRAME, Handle, History, INTERNAL, Mode, NO_MEM, PSRAM, Plan, State, c_char,
+    gray_plan_parallel_acceleration_bytes, gray_plan_parallel_active, gray_plan_parallel_deinit,
+    gray_plan_parallel_init, heap_caps_calloc, heap_caps_free, heap_caps_get_free_size,
+    heap_caps_get_largest_free_block, mem, ptr,
+};
 
 impl State {
     pub(super) fn resources(&mut self, history: bool, buffers: bool) -> i32 {

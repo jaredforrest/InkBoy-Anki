@@ -32,7 +32,7 @@ pub(super) fn inspect(p: &mut Probe) {
         ("WS154_CODEC_RAIL", 42),
         ("WS154_AMP_ENABLE", 46),
     ] {
-        p.expect(name, value);
+        p.require_equal(name, value);
     }
     p.constants("CONFIG_XTAL_FREQ");
     p.layout(

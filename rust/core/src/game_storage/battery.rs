@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    FAIL, GameEntry, INVALID_STATE, NOT_FOUND, OK, PATH, TAG, append, c_char, c_int, esp_log_write,
+    gb_emulator_rom_save_accepted, paths, rom_file_read_upto, save_file_replace,
+};
 
 unsafe fn read_save(
     path: *const c_char,

@@ -1,4 +1,4 @@
-use super::*;
+use super::{Frame, square};
 
 const LETTERS: [[u8; 5]; 26] = [
     [126, 9, 9, 9, 126],

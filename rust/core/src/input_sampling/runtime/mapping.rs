@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    AtomicU32, PINS, SeqCst, c_char, c_void, controller_raw, down, inkboy_input_delay,
+    input_clear_events, input_connected, input_hardware_event,
+};
 use crate::{
     exclusive::Critical,
     input_mapping::{inkboy_mapping_valid, input_calibrate},

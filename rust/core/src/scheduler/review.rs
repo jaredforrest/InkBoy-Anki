@@ -1,4 +1,4 @@
-use super::*;
+use super::{Card, Config, DAY, Memory, Review, Time, fsrs, learning, round, rounded_days};
 
 fn valid(config: &Config, card: &Card, time: &Time, rating: u32) -> Option<()> {
     if !(1..=4).contains(&rating)

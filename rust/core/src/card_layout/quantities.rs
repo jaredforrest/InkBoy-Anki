@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Font, Frame, Kind, NONE, Section, Text, block, center, field, header, line, plain,
+    precision_card, stacked_quantity, value,
+};
 
 pub(super) fn render_quantity(
     font: &mut Font,

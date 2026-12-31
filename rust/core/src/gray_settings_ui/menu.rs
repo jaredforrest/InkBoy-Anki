@@ -1,4 +1,4 @@
-use super::*;
+use super::{CStr, Write, c_char, c_int, fmt, menu_choose};
 
 pub(super) struct Label {
     bytes: [u8; 40],

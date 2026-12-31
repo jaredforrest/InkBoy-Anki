@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Font, Frame, Kind, Line, MAX_LINES, Media, NONE, Section, SectionPage, Side, SidePage, Text,
+    card_sections, center, context_lines, context_pages, detail_lines, field, field_count, generic,
+    header, label, line, render_context, render_detail, render_quantity, value,
+};
 
 fn text_section(
     font: &mut Font,

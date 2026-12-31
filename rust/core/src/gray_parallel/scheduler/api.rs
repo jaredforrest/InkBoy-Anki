@@ -1,7 +1,10 @@
 //! This ABI is called by the single display owner. The caller keeps the plan
 //! and masks live until synchronous return, or until join for async completion.
 use super::{CONFIG, CONTEXT, Job, Plan, dispatch, gray_plan_parallel_complete_join, platform};
-use crate::gray_plan::*;
+use crate::gray_plan::{
+    gray_plan_complete, gray_plan_complete_pair, gray_plan_masks, gray_plan_prepare,
+    gray_plan_prepare_pair, gray_plan_seed, gray_plan_target,
+};
 
 fn empty(plan: *mut Plan) -> Job {
     // Job contains only raw pointers, integers and flags. Unused inputs are null.

@@ -1,5 +1,8 @@
 //! Host-only observation points for the single-threaded RTOS simulator.
-use super::*;
+use super::{
+    COMPLETED, CORE, CRC, CURRENT, DIRTY, PAUSED, PSRAM, READY, ROM, Recovery, SIZE, SeqCst,
+    c_void, heap_caps_malloc, latest_frame_publish, ptr, saves, selection, video,
+};
 pub static mut TUNING: Option<Recovery> = None;
 pub static mut LAUNCHES: u32 = 0;
 pub use super::saves::{game_session_save_idle, inkboy_game_persist};

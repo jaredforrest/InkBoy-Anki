@@ -1,5 +1,9 @@
 use super::display::{Display, Visible};
-use super::*;
+use super::{
+    BTN_A, BTN_B, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_START, BTN_UP, CStr, INPUT_BACK, INPUT_NEXT,
+    INPUT_PC, INPUT_PREVIOUS, INPUT_SELECT, c_char, c_int, esp_timer_get_time, input_buttons,
+    input_hardware_event, ptr, screen_close, screen_failed,
+};
 
 unsafe fn activate(
     hardware: u32,

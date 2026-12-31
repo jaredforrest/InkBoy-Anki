@@ -1,6 +1,9 @@
-use super::*;
+use super::{
+    CStr, Label, Write, display_config_get, display_preset_active_is_user,
+    display_preset_active_label, display_preset_active_modified, menu_choose, ptr, screen_failed,
+};
 
-use super::actions::*;
+use super::actions::{load, restore, save_new, save_over};
 
 fn subtitle(mode: u32, status: &Label) -> Label {
     let mut subtitle = Label::new();

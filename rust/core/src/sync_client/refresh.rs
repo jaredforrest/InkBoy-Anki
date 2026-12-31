@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    CStr, Client, Database, F_OK, State, Statement, access, anki_sync_confirm, anki_sync_download,
+    anki_sync_push, anki_sync_recover_snapshot, c_char, journal, meta, number, remove, rename,
+    snapshot_valid, sqlite3_column_int64, truth,
+};
 
 unsafe fn distinct(paths: [*const c_char; 4]) -> bool {
     if paths.iter().any(|p| p.is_null()) {

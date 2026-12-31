@@ -1,4 +1,4 @@
-use super::*;
+use super::{Font, Frame, Line, MAX_LINES, Side, Text, center, field, header, wrap};
 
 fn grouped_height(
     font: &mut Font,

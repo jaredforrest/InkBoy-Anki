@@ -130,7 +130,9 @@ WS154_EPD_CLK WS154_EPD_MOSI WS154_BATTERY_LATCH GPIO_MODE_INPUT",
 }
 
 fn main() -> io::Result<()> {
-    let path = env::args_os().nth(1).expect("missing SDK probe output");
+    let path = env::args_os()
+        .nth(1)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing SDK probe output"))?;
     let mut probe = Probe::default();
     probe.posix();
     probe.application();

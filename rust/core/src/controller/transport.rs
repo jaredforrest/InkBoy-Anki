@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    ACTIVE, BLUETOOTH, CONSOLE, INVALID_STATE, NOT_SUPPORTED, PARKED, PROBE_UNTIL, PROBE_US,
+    RUNNING, SAVED, SeqCst, TIMEOUT, Transport, active, attach, ble_gamepad_start,
+    ble_gamepad_stop, controller_wake, esp_timer_get_time, inkboy_controller_usb_disconnected,
+    input_watch_wake, saved, sdk, usb_gamepad_running, usb_gamepad_stop, wired_pad_start,
+};
 
 fn start_transport(transport: Transport) -> i32 {
     if transport == Transport::Ble {

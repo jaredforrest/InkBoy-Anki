@@ -1,4 +1,4 @@
-use super::*;
+use super::{Font, Frame, Line, MAX_LINES, SIZES, Scratch, Text, value};
 
 pub(super) fn center(
     font: &mut Font,

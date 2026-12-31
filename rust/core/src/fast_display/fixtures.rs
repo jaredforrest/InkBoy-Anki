@@ -1,4 +1,4 @@
-use super::*;
+use super::{Adaptive, BLACK, DriveCounters, Handle, History, Plan, STATE, WHITE};
 
 // Host fixtures inspect pending delivery state after a failed transport.
 #[unsafe(no_mangle)]

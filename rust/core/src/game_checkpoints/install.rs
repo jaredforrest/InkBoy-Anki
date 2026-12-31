@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    GameEntry, NOT_FOUND, game_session_ensure_saved, game_storage_load_save, game_storage_read,
+    gb_emulator_rom_save_size, heap_caps_free, heap_caps_malloc, inkboy_game_install, notice, ptr,
+};
 
 struct Allocation(*mut u8);
 impl Allocation {

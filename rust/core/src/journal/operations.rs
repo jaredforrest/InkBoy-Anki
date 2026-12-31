@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ENOENT, File, HEADER_SIZE, MAGIC, MAX_RECORD, O_WRONLY, Offset, State, Visitor, c_char, c_void,
+    close, crc32, errno, fopen, fsync, ftruncate, open, ptr, scan_file, slice,
+};
 
 /// # Safety
 /// Path must point to a C string, valid_bytes must be writable, and visitor must obey its callback contract.

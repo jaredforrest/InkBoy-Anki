@@ -1,4 +1,4 @@
-use super::*;
+use super::{Command, Context, Path, Result, Value, fs, run};
 pub fn merge_image(build: &Path, destination: &Path) -> Result<()> {
     let build = build.canonicalize()?;
     let destination = if destination.is_absolute() {

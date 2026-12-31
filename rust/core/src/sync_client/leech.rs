@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    CStr, Json, Pending, Statement, c_char, find_row, free, malloc, ptr, sqlite3_column_int64,
+    sqlite3_column_text, string,
+};
 
 fn add_tag(tags: &[u8]) -> Option<Json> {
     let size = tags.len().checked_add(9)?;

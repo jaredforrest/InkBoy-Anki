@@ -1,4 +1,4 @@
-use super::*;
+use super::{ENTRY, Font, HEADER, SEEK_SET, Surface, advance, c_long, fseek, slice, word};
 impl Font {
     fn find(&self, code: u32) -> Option<&[u8]> {
         if self.index.is_null() {

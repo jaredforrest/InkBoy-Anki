@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Font, Frame, Line, MAX_LINES, Section, SectionPage, Text, block, center, field, heading, label,
+    wrap,
+};
 
 const CONTEXT_SIZES: [u32; 3] = [24, 14, 12];
 const CONTEXT_ROWS: [usize; 3] = [4, 6, 6];

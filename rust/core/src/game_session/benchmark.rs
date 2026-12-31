@@ -1,5 +1,10 @@
 //! Opt-in physical benchmark. Never invoked by the normal player.
-use super::*;
+use super::{
+    AtomicU32, CORE, Critical, DIRTY, PSRAM, READY, ROM, SIZE, SeqCst, c_char, esp_timer_get_time,
+    game_session_play, game_session_resume_after_anki, game_session_suspend_for_anki,
+    gb_emulator_init, gb_emulator_shutdown, heap_caps_free, heap_caps_malloc, ptr, saves,
+    screen_close, screen_failed,
+};
 static UNTIL: Critical<i64> = Critical::new(0);
 static FRAME: AtomicU32 = AtomicU32::new(0);
 pub(super) fn buttons() -> Option<u8> {

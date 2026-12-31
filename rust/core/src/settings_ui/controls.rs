@@ -1,4 +1,10 @@
-use super::*;
+use super::{
+    CStr, Label, Relaxed, SOUND, VOLUME, Write, choose, controller_needs_restart,
+    controller_running, controller_saved, controller_select, controller_transport,
+    display_config_get, display_config_set, game_audio_set_enabled, game_audio_set_volume,
+    input_remap, log, menu_confirm, notice, power_restart, ptr, save, screen_close, screen_failed,
+    volume_db,
+};
 
 fn select_transport(connections: [&CStr; 3]) -> bool {
     let mut transport = unsafe { controller_saved() };

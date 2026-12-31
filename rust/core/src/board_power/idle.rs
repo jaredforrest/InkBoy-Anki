@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    IdleConfig, IdleResult, PmConfig, esp_pm_configure, esp_pm_get_configuration,
+    esp_timer_get_time, gpio_hold_dis, gpio_hold_en, gpio_set_level,
+};
 
 fn release(c: &IdleConfig, count: usize) {
     for index in (0..count).rev() {

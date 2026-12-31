@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    CStr, Entry, Label, MaybeUninit, Preset, Write, activate, active_preset, confirm,
+    display_preset_default, menu_choose, name, preset_store_list, preset_store_load,
+    preset_store_overwrite, preset_store_save_new, ptr, report,
+};
 
 pub(super) fn load(mode: u32, status: &mut Label) {
     let mut entries = MaybeUninit::<[Entry; 16]>::uninit();

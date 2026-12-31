@@ -1,4 +1,4 @@
-use super::*;
+use super::{DisplayConfig, Recovery, SETTINGS, c_char, ptr};
 
 static QUALITY: Recovery = if cfg!(feature = "gdem") {
     Recovery {

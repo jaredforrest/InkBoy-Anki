@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    GameEntry, INVALID_ARG, INVALID_STATE, OK, TAG, c_int, c_void, esp_log_write, state_error,
+    state_file_crc32, state_file_read, state_file_slot_exists, state_file_slot_read,
+    state_file_slot_write, state_file_write, state_path,
+};
 
 /// # Safety
 /// data has size readable bytes.

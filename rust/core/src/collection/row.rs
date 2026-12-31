@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    CStr, Card, SQLITE_DONE, SQLITE_MISUSE, SQLITE_NOMEM, SQLITE_NOTFOUND, SQLITE_OK, SQLITE_ROW,
+    anki_template_layout, c_char, c_int, c_void, free, malloc, ptr, sqlite3_bind_int64,
+    sqlite3_column_bytes, sqlite3_column_int, sqlite3_column_int64, sqlite3_column_text,
+    sqlite3_finalize, sqlite3_prepare_v2, sqlite3_step,
+};
 
 unsafe fn copy_text(stmt: *mut c_void, column: c_int) -> *mut c_char {
     unsafe {

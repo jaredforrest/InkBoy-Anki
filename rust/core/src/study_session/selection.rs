@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Card, DeckConfig, Entries, MaybeUninit, RawJson, Session, Statement, anki_card_clear,
+    anki_collection_card, anki_deck_config_read, anki_record_apply, c_char, c_int, get,
+    inkboy_card_supported_layout, integer, number, ptr, sqlite3_bind_text, sqlite3_column_int,
+    sqlite3_column_int64,
+};
 
 fn latest(session: &Session, id: i64) -> RawJson {
     unsafe { Entries::new(session.pending) }

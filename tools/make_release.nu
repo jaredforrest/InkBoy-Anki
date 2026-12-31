@@ -11,11 +11,10 @@ def build-firmware [] {
     }
 }
 
-def main [version: string] {
+def check-release [version: string] {
     if $version !~ '^[a-zA-Z0-9][a-zA-Z0-9._-]*$' {
         error make {msg: 'Invalid release version. Start with a letter or digit, then use letters, digits, . _ or -'}
     }
-    cd ($env.FILE_PWD | path join ..)
     if (git status --porcelain | is-not-empty) {
         error make {msg: 'Working tree is not clean. Commit or stash your changes.'}
     }
@@ -23,6 +22,11 @@ def main [version: string] {
         error make {msg: 'A submodule is missing or differs from the recorded commit. Check git submodule status.'}
     }
 
+}
+
+def main [version: string] {
+    cd ($env.FILE_PWD | path join ..)
+    check-release $version
     build-firmware
     nu tools/run_tests.nu
     cargo run --locked -p inkboy-tools -- check-safety --config sdkconfig

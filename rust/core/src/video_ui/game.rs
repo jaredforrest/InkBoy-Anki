@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    GameVideo, Label, Setting, Write, choose, display_config, game_session_name,
+    game_session_set_video, menu_choose, notice, ptr, rows, screen_failed, text,
+};
 
 fn save_game(video: &GameVideo) {
     if unsafe { game_session_set_video(video) } != 0 {

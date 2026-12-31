@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Adaptive, DEFAULT_ADAPTIVE, Label, Write, adaptive_save, c_int, choose, gray_profile_current,
+    gray_settings_ui_transition_test, screen_failed, voltage_locked,
+};
 
 fn edit_route(route: usize, adaptive: Adaptive, choice: c_int, direction: c_int) {
     let gain = adaptive.reverse_percent[route];

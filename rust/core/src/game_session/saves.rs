@@ -1,6 +1,10 @@
 //! Take a battery snapshot under CORE. A failed SD write retains that
 //! independent copy until a successful retry or a newer dirty snapshot.
-use super::*;
+use super::{
+    CORE, CURRENT, Handle, Mutex, c_char, esp_timer_get_time, game_storage_save,
+    gb_emulator_save_clean, gb_emulator_save_copy, gb_emulator_save_dirty, heap_caps_free, notify,
+    ptr, vTaskDelay, wait, xTaskCreatePinnedToCore,
+};
 pub(super) static LOCK: Mutex = Mutex::empty();
 pub(super) static mut WORKER: Handle = ptr::null_mut();
 pub(super) static mut BATTERY: usize = 0;

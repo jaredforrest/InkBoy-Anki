@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    EINTR, File, IOERR, Io, OK, Offset, READONLY, SEEK_CUR, SEEK_END, SEEK_SET, c_int, c_void,
+    close, lseek, ptr, read,
+};
 
 unsafe extern "C" fn close_file(file: *mut File) -> c_int {
     if unsafe { close((*file).fd) } == 0 {

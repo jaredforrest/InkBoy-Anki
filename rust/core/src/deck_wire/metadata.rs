@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Field, Json, boolean, bytes, cJSON_CreateNull, cJSON_IsObject, cJSON_ParseWithLength, count,
+    field, fields, number, proto_float, reader, replace, string,
+};
 
 fn other_fields(f: &Field) -> Option<Json> {
     let other = Json::new(unsafe { cJSON_ParseWithLength(f.bytes.cast(), f.length) })?;

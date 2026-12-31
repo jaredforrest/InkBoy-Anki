@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    c_char, game_session_load_checkpoint, menu_choose, ptr, save_ui_open_load, video_ui_open_game,
+};
 
 #[derive(Clone, Copy)]
 enum Row {

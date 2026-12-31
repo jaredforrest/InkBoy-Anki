@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Card, Json, MaybeUninit, Pending, RawJson, anki_card_clear, anki_collection_card,
+    cJSON_GetArraySize, cJSON_IsArray, cJSON_ReplaceItemViaPointer, duplicate, find_row, integer,
+};
 
 pub(super) struct Update {
     pub(super) card_id: i64,

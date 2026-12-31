@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    BLACK, EMPTY_DOSES, FOLLOW_BLACK, FOLLOW_WHITE, FRAME, Handle, Scans, State, Timing, WHITE,
+    c_char, gray_doses_apply, gray_plan_parallel_prepare, gray_plan_parallel_prepare_pair, ptr,
+    ssd1681_analog_power, ssd1681_vendor_gray_strength, ssd1681_vendor_gray_wave_mode,
+    ssd1681_vendor_gray_wave_scan, ssd1681_vendor_mixed_resume, ssd1681_vendor_mixed_scan,
+};
 impl State {
     pub(super) fn gray_scan(
         &self,

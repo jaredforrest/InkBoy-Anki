@@ -1,4 +1,4 @@
-use super::*;
+use super::{FRAME_BYTES, Font, Surface, slice};
 /// # Safety
 /// Font must point to a valid initialized Font.
 #[unsafe(no_mangle)]

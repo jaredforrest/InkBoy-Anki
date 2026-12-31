@@ -1,6 +1,11 @@
 //! The application owns the paused core and drains the battery writer before
 //! loading a manual slot. Never hold CORE across file access.
-use super::*;
+use super::{
+    CORE, CRC, CURRENT, DIRTY, PSRAM, READY, SIZE, c_char, game_session_name,
+    game_storage_has_slot, game_storage_load_slot, game_storage_load_state, game_storage_save_slot,
+    game_storage_save_state, gb_emulator_save_copy, gb_emulator_state_copy, gb_emulator_state_load,
+    gb_emulator_state_size, heap_caps_free, heap_caps_malloc, saves,
+};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_game_state_dirty() -> bool {

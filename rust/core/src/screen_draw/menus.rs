@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Frame, Label, Write, black, bytes, c_char, centered, frame, invert_row, message_lines,
+    orientation_rotated, player_text, slice, text_at,
+};
 
 /// # Safety
 /// Frame must be writable and all text arguments valid C strings.

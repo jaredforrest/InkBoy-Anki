@@ -1,4 +1,4 @@
-use super::*;
+use super::{Handle, Plan, Timing, c_void};
 
 unsafe extern "C" {
     pub(super) fn heap_caps_calloc(count: usize, size: usize, caps: u32) -> *mut c_void;

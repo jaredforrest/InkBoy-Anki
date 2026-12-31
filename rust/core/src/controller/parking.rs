@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    CONSOLE, IGNORE_DP, PARKED, PLUG_WAKE, PROBE_UNTIL, RUNNING, SeqCst, Transport, active,
+    controller_connected, esp_timer_get_time, sdk, start_and_log, stop_transport, usb_detect_begin,
+    usb_detect_end, usb_detect_plugged, usb_detect_wakeup, usb_gamepad_running,
+};
 
 pub(super) fn attach() {
     if !PARKED.load(SeqCst) {

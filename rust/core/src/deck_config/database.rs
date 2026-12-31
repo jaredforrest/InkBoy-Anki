@@ -1,4 +1,4 @@
-use super::*;
+use super::{CStr, DeckConfig, c_char, c_int, c_void, fields, id, ptr, settings, slice};
 
 unsafe extern "C" {
     fn sqlite3_prepare_v2(

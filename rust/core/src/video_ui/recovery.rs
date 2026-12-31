@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    CStr, GRAPHICS, Label, Recovery, Write, choose, display_config, menu_confirm, notice, ptr,
+    save_global, screen_failed, settings_ui_save_recovery, text,
+};
 
 struct Tuning {
     name: &'static CStr,

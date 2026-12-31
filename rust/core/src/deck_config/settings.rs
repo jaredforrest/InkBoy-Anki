@@ -1,4 +1,4 @@
-use super::*;
+use super::{DeckConfig, Field, fields, proto_float, slice};
 
 fn append(f: &Field, values: &mut [f32], count: &mut usize) -> Option<()> {
     if f.wire == 5 {

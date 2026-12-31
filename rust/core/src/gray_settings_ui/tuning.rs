@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    GrayConfig, Label, Write, c_int, choose, dose_settings, gray_adaptive_settings,
+    gray_profile_current, gray_settings_ui_transition_test, immediate_save, retarget,
+    screen_failed, settings_save, strength_save,
+};
 
 fn select_setting(
     config: GrayConfig,

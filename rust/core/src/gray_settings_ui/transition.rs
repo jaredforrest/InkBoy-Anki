@@ -1,5 +1,5 @@
 //! Single display owner. The sweep reuses the paused game's display buffers.
-use super::*;
+use super::{c_char, gray_profile_current, host_log, ptr, retarget, screen_failed};
 use crate::frame::PACKED_BYTES;
 use core::ffi::c_void;
 const TRAVEL: i64 = 5_000_000;

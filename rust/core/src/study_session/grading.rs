@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    CStr, Card, DeckConfig, Json, Session, State, Statement, Time, anki_review_record,
+    anki_study_time, c_char, cJSON_Parse, cJSON_PrintUnformatted, cJSON_free, journal, number,
+    pending, recover_memory, sqlite3_column_int64,
+};
 
 fn lookup_last_review(session: &Session, card: &Card, data: &Option<Json>) -> Option<i64> {
     let mut last_review = data

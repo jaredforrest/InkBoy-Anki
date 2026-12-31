@@ -1,4 +1,4 @@
-use super::*;
+use super::{NONE, card_sections};
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Side {

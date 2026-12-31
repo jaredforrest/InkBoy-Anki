@@ -10,9 +10,9 @@ pub(super) fn validate(p: &mut Probe) {
         ("i2c_master_bus_config_t", 32),
         ("i2c_device_config_t", 20),
     ] {
-        p.expect(&format!("sizeof({ty})"), size);
+        p.require_equal(&format!("sizeof({ty})"), size);
     }
-    p.expect("_Alignof(portMUX_TYPE)", 4);
+    p.require_equal("_Alignof(portMUX_TYPE)", 4);
     for (ty, field, offset) in [
         ("portMUX_TYPE", "owner", 0),
         ("portMUX_TYPE", "count", 4),
@@ -25,17 +25,17 @@ pub(super) fn validate(p: &mut Probe) {
         ("i2c_device_config_t", "device_address", 4),
         ("i2c_device_config_t", "scl_speed_hz", 8),
     ] {
-        p.expect(&format!("offsetof({ty}, {field})"), offset);
+        p.require_equal(&format!("offsetof({ty}, {field})"), offset);
     }
     for (field, width) in [("ssid", 32), ("password", 64)] {
-        p.expect(&format!("sizeof(((wifi_config_t *)0)->sta.{field})"), width);
+        p.require_equal(&format!("sizeof(((wifi_config_t *)0)->sta.{field})"), width);
     }
     for (name, value) in [
         ("SPINLOCK_FREE", 0xb33fffffi64),
         ("portMUX_NO_TIMEOUT", -1),
         ("tskNO_AFFINITY", 0x7fffffff),
     ] {
-        p.expect(name, value);
+        p.require_equal(name, value);
     }
     http(p);
 }

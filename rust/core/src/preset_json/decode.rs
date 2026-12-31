@@ -1,6 +1,12 @@
-use super::*;
+use super::{
+    BAD, CStr, HISTORY, Json, MALFORMED, MODES, Preset, ROUTES, RawJson, SCAN, SHADES, STRENGTH,
+    WEAK, WRONG_FORMAT, WRONG_MODE, c_char, c_int, cJSON_GetStringValue, cJSON_IsNull,
+    cJSON_IsObject, display_preset_name_valid, display_preset_valid, gray_valid, item,
+};
 
-use super::members::*;
+use super::members::{
+    as_int, boolean, member, member_array, member_choice, member_int, member_object,
+};
 
 fn doses(settings: RawJson, g: &mut [u8; 38]) -> Result<(), u32> {
     let doses = member_object(settings, c"doses")?;

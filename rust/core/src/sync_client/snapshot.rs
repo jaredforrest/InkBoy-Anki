@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    CStr, Client, DATABASE_LIMIT, Database, ENOENT, O_CREAT, O_EXCL, O_WRONLY, Statement,
+    anki_wire_request, c_char, c_int, c_void, close, fclose, fdopen, fflush, fsync, fwrite,
+    journal, make_header, open, rename, sqlite3_column_text, unlink,
+};
 
 unsafe extern "C" fn file_sink(file: *mut c_void, data: *const c_void, length: usize) -> bool {
     unsafe { fwrite(data, 1, length, file) == length }

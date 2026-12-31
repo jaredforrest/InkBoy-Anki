@@ -1,4 +1,10 @@
-use super::*;
+use super::{
+    AudioBlock, STEREO, c_char, inkboy_audio_amp, inkboy_audio_codec_start, inkboy_audio_delay,
+    inkboy_audio_hw_ready, inkboy_audio_lifecycle_give, inkboy_audio_lifecycle_take,
+    inkboy_audio_mute, inkboy_audio_output_state, inkboy_audio_queue_ready, inkboy_audio_receive,
+    inkboy_audio_release, inkboy_audio_ticks, inkboy_audio_tx_ready, inkboy_audio_wait,
+    inkboy_audio_write, locked,
+};
 
 pub(super) fn drain(block: &mut AudioBlock) {
     while unsafe { inkboy_audio_receive(block) } {

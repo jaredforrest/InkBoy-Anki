@@ -1,4 +1,4 @@
-use super::*;
+use super::{Frame, black, frame, text_at};
 
 fn shape(x: i32, y: i32) -> bool {
     if !(1..=11).contains(&y) || !(0..=17).contains(&x) {

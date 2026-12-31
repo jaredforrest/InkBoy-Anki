@@ -1,4 +1,4 @@
-use super::*;
+use super::{CACHE_STATE, Cache, CacheKey, FILL, HEIGHT, Mode, ROW, View, slice};
 
 const fn dither_lookup() -> [[u8; 256]; 4] {
     let bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];

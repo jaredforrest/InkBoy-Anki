@@ -1,4 +1,4 @@
-use super::*;
+use super::{Handle, is_open, ptr, read, write};
 type Io = extern "C" fn(Handle, i32, i32, *mut u8, i32) -> i32;
 #[repr(C)]
 struct Control {

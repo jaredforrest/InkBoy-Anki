@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    BUFFER, Buffer, Decoder, Input, MAX_REQUEST, Opened, Output, Read, Sink, Transport,
+    WINDOW_LOG_MAX, ZSTD_DCtx_setParameter, ZSTD_compress, ZSTD_compressBound,
+    ZSTD_decompressStream, c_char, c_void, error,
+};
 
 struct ResponseSink {
     limit: usize,

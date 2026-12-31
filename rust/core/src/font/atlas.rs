@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    CStr, ENTRY, Font, HEADER, SEEK_END, SEEK_SET, c_long, fopen, fread, fseek, ftell, malloc,
+    slice, word,
+};
 impl Font {
     fn path(&self, size: u32) -> Option<[u8; 256]> {
         if self.directory.is_null() {

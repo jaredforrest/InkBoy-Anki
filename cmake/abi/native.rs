@@ -2,7 +2,7 @@
 use super::{Probe, layouts};
 pub(super) fn inspect(p: &mut Probe) {
     layouts::device_layouts(p);
-    p.expect("FAST_DISPLAY_IMAGE_PERIOD_US", 33334);
+    p.require_equal("FAST_DISPLAY_IMAGE_PERIOD_US", 33334);
     p.0.push_str("#ifdef CONFIG_TINYUSB_MSC_ENABLED\n");
     usb(p);
     p.0.push_str("#endif\n");
@@ -24,11 +24,10 @@ pub(super) fn inspect(p: &mut Probe) {
 }
 fn signatures(p: &mut Probe) {
     for row in include_str!("signatures.tsv").lines() {
-        let mut cells = row.split('\t');
-        let function = cells.next().unwrap();
-        let result = cells.next().unwrap();
-        let args = cells.next().unwrap();
-        assert!(cells.next().is_none(), "unexpected columns for {function}");
+        let columns = row.split('\t').collect::<Vec<_>>();
+        let [function, result, args] = columns.as_slice() else {
+            panic!("expected three signature columns in {row:?}");
+        };
         p.signature(function, result, args);
     }
     // This builtin has an additional GCC attribute. Check assignability.
@@ -39,10 +38,10 @@ fn signatures(p: &mut Probe) {
     for ty in ["mode_t", "TickType_t", "nvs_handle_t"] {
         p.require(&format!("({ty})-1 > 0"));
     }
-    p.expect("sizeof(float)", 4);
-    p.expect("sizeof(double)", 8);
-    p.expect("eIncrement", 2);
-    p.expect("queueQUEUE_TYPE_BINARY_SEMAPHORE", 3);
+    p.require_equal("sizeof(float)", 4);
+    p.require_equal("sizeof(double)", 8);
+    p.require_equal("eIncrement", 2);
+    p.require_equal("queueQUEUE_TYPE_BINARY_SEMAPHORE", 3);
 }
 
 fn named_fields(p: &mut Probe, ty: &str, fields: &[(&str, &str)]) {
@@ -79,10 +78,10 @@ fn bluetooth(p: &mut Probe) {
         "esp_bt_controller_config_t",
         "BT_CONTROLLER_INIT_CONFIG_DEFAULT()",
     );
-    p.expect("sizeof(esp_bluedroid_config_t)", 2);
-    p.expect("sizeof(esp_ble_scan_params_t)", 20);
-    p.expect("offsetof(esp_ble_scan_params_t, scan_interval)", 12);
-    p.expect("offsetof(esp_ble_scan_params_t, scan_duplicate)", 16);
+    p.require_equal("sizeof(esp_bluedroid_config_t)", 2);
+    p.require_equal("sizeof(esp_ble_scan_params_t)", 20);
+    p.require_equal("offsetof(esp_ble_scan_params_t, scan_interval)", 12);
+    p.require_equal("offsetof(esp_ble_scan_params_t, scan_duplicate)", 16);
     for (key, value) in [
         ("ESP_BT_MODE_BLE", 1),
         ("ESP_BT_MODE_CLASSIC_BT", 2),
@@ -93,7 +92,7 @@ fn bluetooth(p: &mut Probe) {
         ("BLE_SCAN_FILTER_ALLOW_ALL", 0),
         ("BLE_SCAN_DUPLICATE_ENABLE", 1),
     ] {
-        p.expect(key, value);
+        p.require_equal(key, value);
     }
     let ty = "esp_ble_gap_cb_param_t";
     for field in [

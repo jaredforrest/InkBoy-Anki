@@ -1,4 +1,10 @@
-use super::*;
+use super::{
+    ANALOG_IDLE_US, Handle, MAX_UPDATES, Mode, Presenter, c_char, esp_err_to_name,
+    esp_timer_get_time, fast_display_full, fast_display_gray_last_scans, fast_display_pending,
+    fast_display_set_dither_pulses, fast_display_set_gray_game_view,
+    fast_display_standard_last_scans, fast_display_update, ptr, ssd1681_create, ssd1681_destroy,
+    ssd1681_power_on,
+};
 
 impl Presenter {
     pub(super) fn config(&self) -> Mode {

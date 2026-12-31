@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    CStr, Json, Pending, Statement, anki_deck_add_review, anki_deck_wire, c_int, find_row,
+    sqlite3_bind_text, sqlite3_column_int64, sqlite3_column_text,
+};
 
 fn lookup_parent(p: &Pending, prefix: &[u8]) -> Option<Statement> {
     let parent = unsafe {

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Font, Frame, Line, MAX_LINES, Section, SectionPage, Text, Write, center, field, fmt, header,
+    line, value, wrap,
+};
 
 pub(super) fn detail_lines(
     font: &mut Font,

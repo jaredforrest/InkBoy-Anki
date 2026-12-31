@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    BLACK, FRAME, Handle, INVALID_ARG, INVALID_STATE, Mode, PREVIOUS, State, Timing, WHITE, c_char,
+    delay, drive_counters_complete, drive_counters_prepare, drive_period, now, ptr, slice,
+    ssd1681_vendor_mixed_resume, ssd1681_vendor_mixed_scan, ssd1681_vendor_partial,
+};
 
 impl State {
     pub(super) fn update(&mut self, d: Handle, frame: *const u8) -> i32 {

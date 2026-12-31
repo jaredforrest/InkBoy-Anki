@@ -1,5 +1,5 @@
 //! Match the host FreeRTOS fakes. They use ordinary queue and task functions.
-use super::*;
+use super::{AtomicBool, Config, Entry, Handle, SeqCst, c_char, c_void, ptr};
 pub(super) const MEMORY: [u32; 2] = [3, 6];
 unsafe extern "C" {
     fn xSemaphoreCreateBinary() -> Handle;

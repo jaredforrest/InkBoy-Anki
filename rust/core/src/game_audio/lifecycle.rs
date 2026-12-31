@@ -1,4 +1,11 @@
-use super::*;
+use super::{
+    AudioBlock, BLOCK, EMPTY, LIFECYCLE, State, c_char, drain, inkboy_audio_amp,
+    inkboy_audio_amp_ready, inkboy_audio_cleanup, inkboy_audio_codec_start, inkboy_audio_create,
+    inkboy_audio_crystal_hz, inkboy_audio_delay, inkboy_audio_initialized, inkboy_audio_join,
+    inkboy_audio_lifecycle_give, inkboy_audio_lifecycle_take, inkboy_audio_notify,
+    inkboy_audio_queue_ready, inkboy_audio_release, inkboy_audio_send, inkboy_audio_spawn,
+    inkboy_audio_task_ready, locked, slice,
+};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn game_audio_init(rate: u32) -> i32 {

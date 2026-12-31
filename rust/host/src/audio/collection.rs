@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BTreeMap, Clip, Connection, FieldPair, HashMap, OpenFlags, Path, Regex, Result,
+    UnicodeCaseFold, audio_pairs,
+};
 type Names = HashMap<i64, HashMap<String, usize>>;
 type Templates = HashMap<(i64, i64), Vec<FieldPair>>;
 fn names(db: &Connection) -> Result<Names> {
