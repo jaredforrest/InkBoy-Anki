@@ -7,6 +7,11 @@ use crate::sdk::{
 };
 use core::{ffi::CStr, ptr};
 use spi::{Status, delay, direction, level};
+struct Refresh {
+    full: bool,
+    seed: bool,
+}
+
 struct Panel {
     device: spi::Device,
     bus_open: bool,
@@ -112,7 +117,7 @@ impl Panel {
         }
         Ok(())
     }
-    fn refresh(&mut self, bytes: &[u8], full: bool, seed: bool) -> Status {
+    fn refresh(&mut self, bytes: &[u8], Refresh { full, seed }: Refresh) -> Status {
         self.configure(full)?;
         self.frame(0x24, bytes)?;
         if full && seed {
@@ -177,7 +182,7 @@ pub unsafe extern "C" fn gdem_panel_refresh(frame: *const u8, full: bool, seed: 
     let bytes = unsafe { core::slice::from_raw_parts(frame, GDEM_FRAME_BYTES) };
     unsafe {
         (&mut *(&raw mut PANEL))
-            .refresh(bytes, full, seed)
+            .refresh(bytes, Refresh { full, seed })
             .err()
             .unwrap_or(0)
     }

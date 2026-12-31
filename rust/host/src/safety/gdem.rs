@@ -6,11 +6,11 @@ use std::{fs, path::Path};
 const REVIEWED: [(&str, &str); 3] = [
     (
         "gdem_layout.rs",
-        "881979aae61fbf7ed7980d13ae03c394133bc6bd83f0a13b412a3fa77d2bdbc8",
+        "1a1639a0c0ea936939eb9e47d5f7bc617354c5cf9442b4a838bc27184999f6cf",
     ),
     (
         "gdem_panel.rs",
-        "d43e75809dd2515ab962a0dd40b5388f7c3e956282b3bc2a8ef9b42918dd7676",
+        "a0b80bc9fbe536e6ef2c3e9cbc70ef6ce74c62216385dd4d47cdc51281959b2d",
     ),
     (
         "gdem_spi.rs",
