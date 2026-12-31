@@ -9,7 +9,8 @@ fn collection_fixture(collection: &std::path::Path) {
         create table notes(id,mid,flds);
         create table cards(nid,ord);
         insert into fields values(1,0,'Word'),(1,1,'Sound');
-        insert into templates values(1,0,cast('<!-- inkboy:v2:front=text(0);back=voice(@{Word},@{Sound},@{Word}) -->' as blob));").unwrap();
+        insert into templates values(1,0,
+            cast('<!-- inkboy:v2:front=text(0);back=voice(@{Word},@{Sound},@{Word}) -->' as blob));").unwrap();
     for (i, fields) in [
         "长\x1f",
         "长\x1f",
@@ -68,8 +69,8 @@ fn offline_mandarin_cache() {
     cmd.arg("prepare-audio")
         .arg(&collection)
         .arg(root)
-        .arg(root)
-        .arg("--kokoro")
+        .arg(root);
+    cmd.arg("--kokoro")
         .arg(assets.join("kokoro-multi-lang-v1_1"))
         .arg("--kokoro-worker")
         .arg(assets.join("inkboy-kokoro"))

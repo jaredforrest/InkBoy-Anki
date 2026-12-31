@@ -13,6 +13,7 @@ pub struct Backend {
     pub(crate) history_memory: bool,
     pub(crate) weak_memory: bool,
 }
+// SAFETY: Config and Adaptive contain only integer arrays and scalars. The remaining fields are integers or bools.
 const EMPTY: Backend = unsafe { std::mem::zeroed() };
 fn check(c: &Adaptive) {
     assert!(c.history_mode <= 3 && c.weak_wl <= 2);
@@ -28,6 +29,7 @@ fn check(c: &Adaptive) {
 pub static mut fake_gray: Backend = EMPTY;
 #[unsafe(no_mangle)]
 pub extern "C" fn fake_gray_reset() {
+    // SAFETY: The host harness resets this backend before the sole test thread issues display commands.
     unsafe {
         fake_gray = Backend {
             config: DEFAULT_CONFIG,
@@ -44,8 +46,11 @@ pub extern "C" fn fake_gray_reset() {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_set_gray_config(config: *const Config) -> i32 {
+    // SAFETY: The caller lends a readable config for this call. Only the fixture thread writes the backend.
     unsafe {
-        let c = config.as_ref().unwrap();
+        let Some(c) = config.as_ref() else {
+            panic!("missing gray configuration")
+        };
         assert!(valid(c));
         fake_gray.config = *c;
         fake_gray.applies += 1;
@@ -54,8 +59,11 @@ pub unsafe extern "C" fn fast_display_set_gray_config(config: *const Config) -> 
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_reserve_gray_adaptive(config: *const Adaptive) -> i32 {
+    // SAFETY: The caller lends a readable adaptive plan. The isolated fixture owns the allocation flags.
     unsafe {
-        let c = config.as_ref().unwrap();
+        let Some(c) = config.as_ref() else {
+            panic!("missing gray configuration")
+        };
         check(c);
         let history = c.history_mode != 0;
         let weak = c.weak_wl != 0;
@@ -71,6 +79,7 @@ pub unsafe extern "C" fn fast_display_reserve_gray_adaptive(config: *const Adapt
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_set_gray_adaptive(config: *const Adaptive) -> i32 {
+    // SAFETY: Reservation validates the same live plan before the fixture copies it into the backend.
     unsafe {
         let error = fast_display_reserve_gray_adaptive(config);
         if error != 0 {
@@ -86,6 +95,7 @@ pub unsafe extern "C" fn fast_display_set_gray_adaptive(config: *const Adaptive)
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_set_gray_strength(preset: u32) -> i32 {
     assert!(preset < 4);
+    // SAFETY: Only the fixture thread updates the selected strength and its application count.
     unsafe {
         fake_gray.strength = preset;
         fake_gray.applies += 1;
@@ -94,6 +104,7 @@ pub extern "C" fn fast_display_set_gray_strength(preset: u32) -> i32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_set_gray_immediate(enabled: u32) -> i32 {
+    // SAFETY: This synchronous setter runs on the only thread accessing the fake immediate flag.
     unsafe {
         fake_gray.immediate = enabled != 0;
         fake_gray.applies += 1;
@@ -103,6 +114,7 @@ pub extern "C" fn fast_display_set_gray_immediate(enabled: u32) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_set_gray_holds(mask: u32) -> i32 {
     assert!(mask <= 0xffff && mask & 0x8421 == 0x8421);
+    // SAFETY: The isolated display test applies masks and reads their counters on a single thread.
     unsafe {
         fake_gray.holds = mask;
         fake_gray.applies += 1;

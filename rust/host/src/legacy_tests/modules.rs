@@ -40,7 +40,7 @@ pub(super) fn discover<'a>(case: &'a Case, source: &str) -> Result<Vec<&'a str>>
         }
     }
     for capture in include.captures_iter(source) {
-        for dep in dependencies(capture.get(1).unwrap().as_str()) {
+        for dep in dependencies(capture.extract::<1>().1[0]) {
             add(dep);
         }
     }
