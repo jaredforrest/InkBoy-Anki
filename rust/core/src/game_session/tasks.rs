@@ -1,5 +1,5 @@
 //! FreeRTOS macro equivalents on ESP-IDF and direct functions in host fakes.
-use super::*;
+use super::{AtomicPtr, Handle, SeqCst, c_char, c_void, ptr};
 type Worker = unsafe extern "C" fn(Handle);
 unsafe extern "C" {
     pub(super) fn xTaskCreatePinnedToCore(

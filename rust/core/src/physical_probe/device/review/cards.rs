@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    CStr, Card, DeckConfig, FONTS, JOURNAL, SNAPSHOT, Session, anki_card_clear, anki_study_close,
+    anki_study_grade, anki_study_next, anki_study_open, elapsed, esp_log_write,
+    inkboy_anki_current_millis, memory, ptr, screen_panel, screen_present, start, time, vTaskDelay,
+};
 use crate::{
     card_layout::{inkboy_render_card, inkboy_render_card_with_media},
     screen_draw::screen_draw_anki_footer,

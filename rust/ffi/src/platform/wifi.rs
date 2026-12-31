@@ -1,5 +1,10 @@
 // Serialized reviewer lifecycle, with asynchronous ESP event callbacks.
-use super::sdk::*;
+use super::sdk::{
+    CONFIG_FREERTOS_HZ, ESP_ERR_INVALID_STATE, ESP_ERR_NO_MEM, IP_EVENT_STA_GOT_IP, WIFI_DEFAULTS,
+    WIFI_EVENT_STA_DISCONNECTED, WIFI_HOOKS_SIZE, WIFI_IF_STA,
+    WIFI_INIT_wpa_crypto_funcs, WIFI_MODE_STA, WIFI_PASSWORD, WIFI_SSID,
+    WIFI_STATION_SIZE, WIFI_STORAGE_RAM,
+};
 use core::{
     ffi::{CStr, c_char, c_void},
     ptr::{copy_nonoverlapping, null_mut},
@@ -10,19 +15,8 @@ type Base = *const c_char;
 type Callback = extern "C" fn(Handle, Base, i32, Handle);
 static EVENTS: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 static NETIF: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
-#[repr(C, align(8))]
-struct Init([u8; WIFI_INIT_SIZE]);
-#[repr(C, align(4))]
-struct Station([u8; WIFI_STATION_SIZE]);
-const _: () = {
-    assert!(WIFI_INIT_ALIGN == 8 && WIFI_INIT_osi_funcs == 0);
-    assert!(
-        WIFI_STATION_ALIGN == 4
-            && WIFI_SSID + 32 <= WIFI_PASSWORD
-            && WIFI_PASSWORD + 64 <= WIFI_STATION_SIZE
-    );
-    assert!(WIFI_INIT_wpa_crypto_funcs + WIFI_HOOKS_SIZE <= WIFI_INIT_SIZE);
-};
+mod layout;
+use layout::{Init, Station};
 unsafe extern "C" {
     static WIFI_EVENT: Base;
     static IP_EVENT: Base;

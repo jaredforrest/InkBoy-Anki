@@ -1,4 +1,13 @@
-use super::*;
+#[cfg(target_arch = "xtensa")]
+use super::esp_log_write;
+#[cfg(not(target_arch = "xtensa"))]
+use super::host_log;
+use super::{
+    Buffer, CStr, DIRENT_NAME_OFFSET, Dir, ENOENT, Entry, FILE_MAX, INVALID, IO, MAX, MaybeUninit,
+    NO_CARD, NOT_FOUND, OK, Path, Preset, c_char, copy_name, display_preset_is_default_name, errno,
+    fclose, ferror, file_path, file_valid, fopen, fread, game_storage_mount, mode_directory,
+    opendir, preset_json_decode, preset_json_status_name, ptr, readdir,
+};
 
 fn log_invalid(path: *const c_char, status: u32) {
     let name = preset_json_status_name(status);

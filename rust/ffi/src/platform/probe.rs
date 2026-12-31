@@ -6,16 +6,32 @@ use core::{
     ptr,
 };
 use inkboy_core::{
-    fast_display::*,
-    frame::*,
+    fast_display::{
+        fast_display_finish, fast_display_full, fast_display_gray_last_scans, fast_display_pending,
+        fast_display_set_gray_adaptive, fast_display_set_gray_config, fast_display_set_gray_game,
+        fast_display_set_gray_holds, fast_display_set_gray_immediate,
+        fast_display_set_gray_strength, fast_display_update, fast_display_wait_slot,
+    },
+    frame::{
+        LatestFrame, PACKED_BYTES, latest_frame_acquire, latest_frame_publish, latest_frame_seed,
+    },
     gray_plan::{Adaptive, Config},
 };
 mod bindings;
-use bindings::*;
+use bindings::{
+    _binary_probe_rom_end, _binary_probe_rom_start, Buffers, Handle, esp_log_level_set,
+    esp_timer_get_time, gb_emulator_frame, gb_emulator_init, gb_emulator_pixels,
+    gb_video_convert_fast, gb_video_prepare_gray, gpio_deep_sleep_hold_dis, gpio_hold_dis,
+    screen_draw_gray_motion_labels, screen_draw_hud, screen_packed_image, screen_panel,
+    screen_video, ssd1681_create, ssd1681_destroy, ssd1681_enable_continuous_play,
+    ssd1681_gdem0189t61_vcom, ssd1681_power_on, usb_serial_jtag_driver_install,
+    usb_serial_jtag_read_bytes, usb_serial_jtag_write_bytes, vTaskDelay, vTaskDelete,
+    ws154_power_latch_on, xTaskCreatePinnedToCore,
+};
 mod display;
 mod patterns;
 mod settings;
-use display::*;
+use display::{Display, GRAY, Profile, Status, TIMEOUT, check, now};
 mod calibration;
 mod play;
 

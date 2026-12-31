@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    CONFIG_FREERTOS_HZ, GPIO_MODE_INPUT, GPIO_PULLUP_ENABLE, WS154_BTN_BOOT, WS154_EPD_PWR,
+    gpio_config, gpio_deep_sleep_hold_dis, gpio_get_level, gpio_hold_dis, power_enable_battery,
+    rtc_gpio_deinit, vTaskDelay,
+};
 #[repr(C)]
 pub(super) struct Input {
     mask: u64,

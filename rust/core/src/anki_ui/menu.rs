@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    CStr, LocalConfig, MAX_DECKS, MaybeUninit, SNAPSHOT, Statement, access, anki_collection_open,
+    anki_template_layout, c_char, c_void, calloc, free, inkboy_anki_finish, inkboy_anki_setup,
+    inkboy_anki_sync_now, menu_choose, notice, ptr, review_deck, screen_failed, sqlite3_close,
+    sqlite3_column_int, sqlite3_column_int64, sqlite3_column_text, strdup,
+};
 
 #[repr(C)]
 struct DeckMenu {

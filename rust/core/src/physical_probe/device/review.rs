@@ -1,6 +1,9 @@
 use crate::device_status::esp_timer_get_time;
 use super::super::settings::Settings;
-use super::*;
+use super::{
+    CStr, DISPLAY_DITHERED, ENOENT, LIVE, Ptr, TEST, Text, c_char, display_config_get,
+    display_config_set, esp_log_write, fclose, fopen, memory, mount, ptr, unlink,
+};
 use crate::{
     anki_ui::platform,
     collection::{Card, anki_card_clear},

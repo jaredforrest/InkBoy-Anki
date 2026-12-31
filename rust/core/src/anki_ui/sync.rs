@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    CStr, JOURNAL, LocalConfig, SNAPSHOT, access, anki_wifi_start, anki_wifi_stop, fclose, fflush,
+    fileno, fopen, fprintf, fscanf, fsync, game_storage_mount, inkboy_anki_current_millis,
+    inkboy_anki_prepare_hardware, inkboy_anki_refresh, inkboy_anki_restore_hardware,
+    inkboy_anki_sync_clock, notice, ptr, screen_failed, screen_message,
+};
 
 const CONFIG: &CStr = c"/sdcard/inkboy/standalone.cfg";
 const BACKUP: &CStr = c"/sdcard/inkboy/collection.previous";

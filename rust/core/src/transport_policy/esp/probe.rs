@@ -1,5 +1,5 @@
 //! Build-only standalone smoke probe. The fake transport never connects.
-use super::*;
+use super::{Context, Transport, anki_esp_transport, c_char, c_int, c_void, http, ptr};
 use crate::{collection, deck_config, journal, scheduler, sync_wire};
 use http::esp_log_write;
 

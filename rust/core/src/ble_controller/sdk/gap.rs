@@ -1,6 +1,12 @@
 //! BLE-only scanning for the controller. The GAP task publishes a single
 //! matching peripheral to the connection task, without retaining SDK pointers.
-use super::*;
+use super::{
+    BLE_CONFIRM, BLE_REQ, BLE_adv_data_len, BLE_bda, BLE_ble_addr_type, BLE_ble_adv, BLE_rssi,
+    BLE_scan_rsp_len, BLE_search_evt, BT_ALIGN, BT_DEFAULTS, BT_SIZE, ESP_ERR_NO_MEM,
+    ESP_GAP_BLE_NC_REQ_EVT, ESP_GAP_BLE_SCAN_PARAM_SET_COMPLETE_EVT, ESP_GAP_BLE_SCAN_RESULT_EVT,
+    ESP_GAP_BLE_SEC_REQ_EVT, ESP_HID_TRANSPORT_BLE, Handle, SeqCst, c_void, esp_err_to_name,
+    esp_hidh_dev_open, esp_log_write, inkboy_ble_stopping, ptr,
+};
 use crate::exclusive::Critical;
 use core::sync::atomic::AtomicPtr;
 #[derive(Clone, Copy)]

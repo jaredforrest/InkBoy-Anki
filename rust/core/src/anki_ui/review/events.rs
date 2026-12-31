@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Action, Audio, Card, Playback, ReviewControls, esp_timer_get_time, input_board_idle,
+    input_buttons, input_hardware_event, input_wait, screen_draw_anki_footer, screen_failed,
+    screen_panel, screen_present, screen_service,
+};
 pub(super) fn wait_action(
     card: &Card,
     controls: &mut ReviewControls,

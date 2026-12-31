@@ -25,7 +25,9 @@ mod host {
     pub const GPIO_PULLUP_ENABLE: usize = 1;
 }
 #[cfg(not(target_arch = "xtensa"))]
-use host::*;
+use host::{
+    GPIO_MODE_INPUT, GPIO_PULLUP_ENABLE, I2C_NUM_1, WIRED_PAD_INT, WIRED_PAD_SCL, WIRED_PAD_SDA,
+};
 
 type Handle = *mut c_void;
 static BUS: AtomicPtr<c_void> = AtomicPtr::new(null_mut());

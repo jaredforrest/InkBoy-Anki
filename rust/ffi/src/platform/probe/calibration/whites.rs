@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Adaptive, Config, Display, GRAY, PIXELS, Profile, Status, check, fast_display_set_gray_config,
+    fast_display_set_gray_game, gb_video_prepare_gray, now, patterns, pixels, ptr, report, reset,
+    screen_video, settle,
+};
 fn white_columns(d: &Display, deadline: i64, mut config: Config) -> Status {
     for step in 0..10 {
         unsafe {

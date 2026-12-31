@@ -1,4 +1,9 @@
-use super::*;
+#[cfg(target_arch = "xtensa")]
+use super::allocator;
+use super::{
+    CANTOPEN, CStr, F_OK, File, METHODS, O_RDONLY, OK, READONLY, UnsafeCell, Vfs, access, c_char,
+    c_int, mem, open, ptr, sqlite3_vfs_register,
+};
 
 unsafe extern "C" fn open_file(
     _: *mut Vfs,

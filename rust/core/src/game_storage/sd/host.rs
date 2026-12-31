@@ -1,5 +1,8 @@
 //! Legacy SDMMC_HOST_DEFAULT for the pinned ESP-IDF. Compare every field to the SDK.
-use super::*;
+use super::{
+    SD_FLAGS, SDMMC_CURRENT_LIMIT_200MA, SDMMC_DELAY_PHASE_0, SDMMC_DRIVER_STRENGTH_B,
+    SDMMC_FREQ_DEFAULT, SDMMC_HOST_SLOT_1, c_void, ptr,
+};
 unsafe extern "C" {
     fn sdmmc_host_init() -> i32;
     fn sdmmc_host_set_bus_width(slot: i32, width: usize) -> i32;

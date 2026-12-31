@@ -1,4 +1,9 @@
-use super::*;
+use crate::sync_wire::Transport;
+use super::{
+    CStr, Config, Context, HTTP_CONFIG_SIZE, HTTP_CONFIG_disable_auto_redirect, HTTP_CONFIG_method,
+    HTTP_CONFIG_timeout_ms, HTTP_CONFIG_url, HTTP_METHOD_POST, Ptr, Text, c_char, c_int,
+    c_void, esp_http_client_init, inkboy_http_close, inkboy_http_read, ptr, request_url, send,
+};
 
 pub(crate) fn test_transport(state: &mut Context, endpoint: [c_char; 128]) -> Transport {
     state.active_endpoint = endpoint;

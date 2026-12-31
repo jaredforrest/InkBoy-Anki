@@ -8,7 +8,7 @@ use core::{
 };
 type Handle = *mut c_void;
 #[cfg(target_arch = "xtensa")]
-use crate::target_abi::sdk::*;
+use crate::target_abi::sdk::{CONFIG_FREERTOS_HZ, CONFIG_XTAL_FREQ};
 #[cfg(not(target_arch = "xtensa"))]
 const CONFIG_XTAL_FREQ: usize = 40;
 #[repr(C)]

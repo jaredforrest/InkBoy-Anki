@@ -1,8 +1,12 @@
 //! Serial dispatcher linked only into explicitly requested physical-test builds.
-use super::*;
+#[cfg(not(feature = "physical-baseline"))]
+use crate::target_abi::sdk::ENOENT;
+#[cfg(not(feature = "physical-baseline"))]
+use super::{LIVE, TEST};
+use super::{CStr, Command, Line, destination, parse, transfer};
 use crate::{
     display_config::{display_config_get, display_config_set},
-    target_abi::sdk::*,
+    target_abi::sdk::{DISPLAY_DITHERED, MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM},
 };
 use core::{
     ffi::{c_char, c_void},

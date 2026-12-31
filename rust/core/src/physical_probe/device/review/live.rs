@@ -1,6 +1,9 @@
 //! The live probe can request metadata and download a snapshot. It never
 //! uploads reviews or writes to the production collection.
-use super::*;
+use super::{
+    Card, Client, Context, DOWNLOAD, Ptr, Settings, Wifi, anki_card_clear, cards, elapsed,
+    esp_log_write, load, memory, platform, ptr, session, start, unlink,
+};
 use crate::{
     collection::{anki_collection_card, anki_collection_open},
     deck_config::Statement,

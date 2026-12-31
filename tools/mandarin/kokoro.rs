@@ -1,6 +1,15 @@
 //! Synchronous, line-oriented host worker for the pinned Linux x86-64 SDK.
 mod sdk;
-use sdk::*;
+use sdk::{
+    SherpaOnnxCreateOfflineTts,
+    SherpaOnnxDestroyOfflineTts,
+    SherpaOnnxDestroyOfflineTtsGeneratedAudio,
+    SherpaOnnxGenerationConfig,
+    SherpaOnnxOfflineTts,
+    SherpaOnnxOfflineTtsConfig,
+    SherpaOnnxOfflineTtsGenerateWithConfig,
+    SherpaOnnxWriteWave,
+};
 use std::{
     ffi::{CStr, CString},
     io::{self, BufRead, Read, Write},

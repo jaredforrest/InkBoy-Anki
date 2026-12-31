@@ -2,7 +2,7 @@ use crate::{
     display_config::{DisplayConfig, display_config_get, display_config_set},
     local_config::LocalConfig,
     sync_client::{Client, anki_sync_refresh},
-    target_abi::sdk::*,
+    target_abi::sdk::{DISPLAY_DITHERED, MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM},
     transport_policy::esp::{Context, anki_esp_transport},
 };
 use core::{

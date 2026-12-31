@@ -1,4 +1,13 @@
-use super::*;
+#[cfg(target_arch = "xtensa")]
+use super::{esp_ptr_external_ram, gb_emulator_pixels};
+use super::{
+    CORE, CRC, CURRENT, DIRTY, EMULATED, GAMES, GameEntry, GameVideo, PSRAM, READY, ROM, SIZE,
+    SeqCst, c_char, display_config_set_game_video, game_session_name, game_session_ready,
+    game_session_slot_exists, game_storage_crc32, game_storage_has_state, game_video_load,
+    gb_emulator_init, gb_emulator_save_load, gb_emulator_save_size, gb_emulator_shutdown,
+    gb_emulator_state_copy, gb_emulator_state_load, gb_emulator_state_size, heap_caps_free,
+    heap_caps_malloc, menu_notice, ptr, saves,
+};
 use crate::{
     game_checkpoints::{game_session_ensure_saved, inkboy_game_load},
     game_selection::{inkboy_choose_game_start, inkboy_select_game},

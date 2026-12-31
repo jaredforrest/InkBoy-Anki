@@ -1,4 +1,8 @@
-use super::*;
+use crate::target_abi::sdk::{MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM};
+use super::{
+    Config, Entry, Handle, c_char, c_void,
+    ptr,
+};
 pub(super) const MEMORY: [u32; 2] = [
     (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) as u32,
     (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) as u32,

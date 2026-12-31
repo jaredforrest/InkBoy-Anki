@@ -1,4 +1,4 @@
-use super::*;
+use super::{CStr, c_char, inkboy_trusted_endpoint, ptr, request_url};
 use crate::sync_wire::Transport;
 use core::ffi::{c_int, c_void};
 #[repr(C)]
@@ -92,4 +92,4 @@ impl Context {
     feature = "physical-test",
     not(feature = "physical-baseline")
 ))]
-pub(crate) use http::test_transport;
+pub(crate) use http::local::test_transport;

@@ -1,6 +1,12 @@
 //! The SDK can change the size and offsets of this struct with sdkconfig.
-use super::*;
-use crate::target_abi::sdk::*;
+use super::{CStr, Context, c_char, c_int, c_void, inkboy_trusted_endpoint, ptr, request_url};
+use crate::target_abi::sdk::{
+    HTTP_CONFIG_ALIGN, HTTP_CONFIG_SIZE, HTTP_CONFIG_buffer_size, HTTP_CONFIG_buffer_size_tx,
+    HTTP_CONFIG_crt_bundle_attach, HTTP_CONFIG_disable_auto_redirect, HTTP_CONFIG_event_handler,
+    HTTP_CONFIG_method, HTTP_CONFIG_timeout_ms, HTTP_CONFIG_url, HTTP_CONFIG_user_data,
+    HTTP_EVENT_ON_HEADER, HTTP_EVENT_event_id, HTTP_EVENT_header_key, HTTP_EVENT_header_value,
+    HTTP_EVENT_user_data, HTTP_METHOD_POST,
+};
 type Ptr = *mut c_void;
 type Text = *const c_char;
 type Callback = unsafe extern "C" fn(Ptr) -> c_int;
@@ -186,10 +192,4 @@ pub(super) unsafe fn inkboy_http_log(method: Text, status: c_int, redirect: bool
     feature = "physical-test",
     not(feature = "physical-baseline")
 ))]
-mod local;
-#[cfg(all(
-    feature = "app",
-    feature = "physical-test",
-    not(feature = "physical-baseline")
-))]
-pub(crate) use local::test_transport;
+pub(super) mod local;

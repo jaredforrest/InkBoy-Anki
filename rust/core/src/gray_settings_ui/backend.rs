@@ -1,9 +1,13 @@
+#[cfg(target_arch = "xtensa")]
+use super::esp_log_write;
+#[cfg(not(target_arch = "xtensa"))]
+use super::{c_char, host_log};
 use super::{
-    Adaptive, GrayConfig, PROFILE, Preset, Profile, active_preset, c_char, c_int,
+    Adaptive, GrayConfig, PROFILE, Preset, Profile, active_preset, c_int,
     display_preset_set_active, error, fast_display_reserve_gray_adaptive,
     fast_display_set_gray_adaptive, fast_display_set_gray_config, fast_display_set_gray_holds,
     fast_display_set_gray_immediate, fast_display_set_gray_strength, gray_profile_current,
-    host_log, profile_valid, retarget, voltage_locked,
+    profile_valid, retarget, voltage_locked,
 };
 
 use super::serialization::{from_bytes, to_bytes};

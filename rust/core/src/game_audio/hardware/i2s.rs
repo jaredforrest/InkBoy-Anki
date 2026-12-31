@@ -1,5 +1,14 @@
 //! Preserve SDK defaults for clocks, slot widths and DMA channels.
-use super::*;
+#[cfg(target_arch = "xtensa")]
+use crate::target_abi::sdk::{
+    CHANNEL_ALIGN, CHANNEL_DEFAULTS, CHANNEL_SIZE, CHANNEL_auto_clear, CHANNEL_dma_desc_num,
+    CHANNEL_dma_frame_num, I2S_BCLK, I2S_DOUT, I2S_MCLK, I2S_RATE, I2S_STD_ALIGN, I2S_STD_DEFAULTS,
+    I2S_STD_SIZE, I2S_WS,
+};
+use super::{
+    AtomicBool, AtomicPtr, Config, Handle, SeqCst, c_char, c_void, check, codec, config,
+    esp_err_to_name, ptr,
+};
 static TX: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static SILENCE: [u8; 6144] = [0; 6144];

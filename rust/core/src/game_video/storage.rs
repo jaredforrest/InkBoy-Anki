@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    GameVideo, c_char, c_int, c_void, encode, errno, game_storage_video_path, game_video_decode,
+    remove, rom_file_read_upto, save_file_replace,
+};
 
 fn log_ignored(path: *const c_char) {
     #[cfg(target_arch = "xtensa")]

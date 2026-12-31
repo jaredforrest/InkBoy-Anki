@@ -1,4 +1,4 @@
-use super::*;
+use super::{c_int, c_void, ptr};
 const CAPS: u32 = (1 << 10) | (1 << 2);
 unsafe extern "C" {
     fn heap_caps_malloc(size: usize, caps: u32) -> *mut c_void;

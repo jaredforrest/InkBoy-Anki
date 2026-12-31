@@ -1,4 +1,14 @@
-use super::*;
+#[cfg(feature = "physical-test")]
+use super::benchmark;
+#[cfg(target_arch = "xtensa")]
+use super::vTaskDelete;
+use super::{
+    COMPLETED, CORE, DEADLINE, EMULATED, Handle, IMAGE_PERIOD, PAUSED, PUBLISH, SeqCst, TASK,
+    TASK_LOCK, c_char, esp_timer_get_time, game_audio_submit, gb_emulator_audio_samples,
+    gb_emulator_buttons, gb_emulator_diagnostics, gb_emulator_error, gb_emulator_frame,
+    gb_emulator_pixels, input_buttons, input_report_count, latest_frame_publish, ptr, screen_fail,
+    screen_failed, vTaskDelay, wait, xTaskGetCurrentTaskHandle,
+};
 
 // Preserve the exact rational DMG cadence without overflowing at high frame counts.
 fn elapsed(frames: u32) -> i64 {

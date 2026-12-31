@@ -1,12 +1,22 @@
-use super::*;
+#[cfg(not(target_arch = "xtensa"))]
+use super::AtomicBool;
+use super::{
+    AtomicPtr, AudioBlock, Config, Handle, SeqCst, c_char, c_void, config, inkboy_audio_worker, ptr,
+};
 #[cfg(not(target_arch = "xtensa"))]
 mod host;
 #[cfg(target_arch = "xtensa")]
 mod target;
 #[cfg(not(target_arch = "xtensa"))]
-use host::*;
+use host::{
+    MEMORY, binary, delete_queue, delete_sem, delete_task, give, mutex, notify, queue, send, spawn,
+    take,
+};
 #[cfg(target_arch = "xtensa")]
-use target::*;
+use target::{
+    MEMORY, binary, delete_queue, delete_sem, delete_task, give, mutex, notify, queue, send, spawn,
+    take,
+};
 type Entry = unsafe extern "C" fn(Handle);
 type Slot = AtomicPtr<c_void>;
 static TASK: Slot = Slot::new(ptr::null_mut());

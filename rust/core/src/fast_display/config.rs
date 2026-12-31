@@ -1,7 +1,16 @@
 use super::{
-    Adaptive, CLASSIC, Config, Doses, INVALID_ARG, INVALID_STATE, STATE, View, adaptive_valid, ptr,
+    Adaptive, CLASSIC, Config, Doses, INVALID_ARG, INVALID_STATE, STATE, View, ptr,
     valid,
 };
+
+fn adaptive_valid(c: &Adaptive) -> bool {
+    c.history_mode <= 3
+        && c.weak_wl <= 2
+        && c.return_delta.iter().all(|&d| (-3..=3).contains(&d))
+        && c.reverse_percent
+            .iter()
+            .all(|&g| g == 0 || ((50..=200).contains(&g) && g % 25 == 0))
+}
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_set_dither_pulses(black: u32, white: u32) -> i32 {

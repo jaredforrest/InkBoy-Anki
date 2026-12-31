@@ -55,7 +55,7 @@ crate::target_abi::layout!(Timing, SSD1681_TIMING_T_SIZE, SSD1681_TIMING_T_ALIGN
     bytes => SSD1681_TIMING_T_upload_bytes,
 );
 mod buffers;
-use buffers::*;
+use buffers::{BLACK, DEFAULT_ADAPTIVE, EMPTY_DOSES, FOLLOW_BLACK, FOLLOW_WHITE, PREVIOUS, WHITE};
 struct State {
     drive: *mut DriveCounters,
     dither_black: u32,
@@ -150,17 +150,20 @@ fn delay(us: i64) {
 fn drive_period(mode: Mode) -> i64 {
     if mode == Mode::Gray { 15000 } else { 30000 }
 }
-fn adaptive_valid(c: &Adaptive) -> bool {
-    c.history_mode <= 3
-        && c.weak_wl <= 2
-        && c.return_delta.iter().all(|&d| (-3..=3).contains(&d))
-        && c.reverse_percent
-            .iter()
-            .all(|&g| g == 0 || ((50..=200).contains(&g) && g % 25 == 0))
-}
-
 mod ffi;
-use ffi::*;
+use ffi::{
+    esp_timer_get_time, gray_plan_parallel_acceleration_bytes, gray_plan_parallel_active,
+    gray_plan_parallel_complete, gray_plan_parallel_complete_begin,
+    gray_plan_parallel_complete_join, gray_plan_parallel_complete_pair, gray_plan_parallel_deinit,
+    gray_plan_parallel_init, gray_plan_parallel_prepare, gray_plan_parallel_prepare_pair,
+    gray_plan_parallel_seed, gray_plan_parallel_target, heap_caps_calloc, heap_caps_free,
+    heap_caps_get_free_size, heap_caps_get_largest_free_block, ssd1681_analog_power,
+    ssd1681_vendor_adopt, ssd1681_vendor_enable_mixed, ssd1681_vendor_full,
+    ssd1681_vendor_gray_frame_rate, ssd1681_vendor_gray_strength, ssd1681_vendor_gray_wave_mode,
+    ssd1681_vendor_gray_wave_scan, ssd1681_vendor_mixed_resume, ssd1681_vendor_mixed_scan,
+    ssd1681_vendor_mixed_upload_all_next, ssd1681_vendor_partial,
+    ssd1681_vendor_set_fast_transport, ssd1681_vendor_set_mixed_frames, vTaskDelay,
+};
 mod config;
 pub use config::{
     fast_display_gray_last_scans, fast_display_reserve_gray_adaptive,

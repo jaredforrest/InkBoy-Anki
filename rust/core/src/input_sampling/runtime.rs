@@ -13,7 +13,7 @@ static WRITE: AtomicU32 = AtomicU32::new(0);
 static WAITER: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 static TASK: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 #[cfg(target_arch = "xtensa")]
-use crate::target_abi::sdk::*;
+use crate::target_abi::sdk::{CONFIG_FREERTOS_HZ, WIRED_PAD_INT, WS154_BTN_BOOT, WS154_BTN_PWR};
 #[cfg(not(target_arch = "xtensa"))]
 const CONFIG_FREERTOS_HZ: usize = 1000;
 #[cfg(not(target_arch = "xtensa"))]

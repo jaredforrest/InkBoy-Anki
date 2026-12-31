@@ -1,4 +1,4 @@
-use super::*;
+use super::{Adaptive, GrayConfig, Profile};
 
 pub(super) fn to_bytes(profile: Profile) -> [u8; 38] {
     let mut bytes = [0; 38];
@@ -55,6 +55,7 @@ pub(super) fn from_bytes(bytes: [u8; 38]) -> Profile {
 }
 #[cfg(test)]
 mod tests {
+    use super::super::{DEFAULT_ADAPTIVE, DEFAULT_CONFIG};
     use super::*;
     #[test]
     fn profile_serialization_preserves_signed_deltas_and_legacy_bytes() {

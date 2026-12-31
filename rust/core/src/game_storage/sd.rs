@@ -2,7 +2,11 @@
 use super::{INVALID_SIZE, NOT_FOUND, OK, c_char, c_void, ptr};
 use crate::target_abi::{
     posix::{Mode, Offset},
-    sdk::*,
+    sdk::{
+        FAT_ALIGN, FAT_SIZE, FAT_max_files, S_IFMT, S_IFREG, SD_FLAGS, SDMMC_CURRENT_LIMIT_200MA,
+        SDMMC_DELAY_PHASE_0, SDMMC_DRIVER_STRENGTH_B, SDMMC_FREQ_DEFAULT, SDMMC_HOST_SLOT_1,
+        STAT_ALIGN, STAT_SIZE, STAT_st_mode, STAT_st_size, WS154_SD_CLK, WS154_SD_CMD, WS154_SD_D0,
+    },
 };
 use core::sync::atomic::{AtomicPtr, Ordering};
 mod host;

@@ -1,5 +1,7 @@
+#[cfg(target_arch = "xtensa")]
+use super::PACKED_BYTES;
 pub(crate) use crate::device_status::{esp_timer_get_time, screen_failed};
-use super::*;
+use super::{GameEntry, GameVideo, Handle, c_char, c_void};
 #[repr(C)]
 pub(super) struct Diagnostics {
     pub error: i32,
@@ -119,7 +121,10 @@ crate::target_abi::layout!(Diagnostics, GB_DIAG_SIZE, GB_DIAG_ALIGN,
 );
 #[cfg(target_arch = "xtensa")]
 const _: () = {
-    use crate::target_abi::sdk::*;
+    use crate::target_abi::sdk::{
+        GAME_CATALOG_MAX, GB_AUDIO_FRAME_SAMPLES_MAX, GB_PACKED_BYTES, GB_VIDEO_SIZE,
+        GRAY_PROFILE_T_holds_hi, GRAY_PROFILE_T_holds_lo,
+    };
     assert!(GB_AUDIO_FRAME_SAMPLES_MAX == 524 && GAME_CATALOG_MAX == 64);
     assert!(GB_PACKED_BYTES == PACKED_BYTES && GB_VIDEO_SIZE == PACKED_BYTES + 1);
     assert!(GRAY_PROFILE_T_holds_lo == 22 && GRAY_PROFILE_T_holds_hi == 23);

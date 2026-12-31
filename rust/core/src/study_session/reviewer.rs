@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    CStr, Card, DeckConfig, MaybeUninit, Session, anki_card_clear, anki_study_close,
+    anki_study_open, c_int,
+};
 use super::{grading::grade, selection::next};
 /// Owned reviewer session used by the firmware UI. The C ABI remains available
 /// for external compatibility tests; Rust callers receive owned values.

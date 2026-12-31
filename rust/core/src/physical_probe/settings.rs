@@ -1,4 +1,4 @@
-use super::*;
+use super::CStr;
 use core::ffi::c_char;
 pub(super) struct Settings {
     pub ssid: [c_char; 33],

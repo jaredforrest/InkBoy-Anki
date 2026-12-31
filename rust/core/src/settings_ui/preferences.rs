@@ -1,4 +1,11 @@
-use super::*;
+#[cfg(not(target_arch = "xtensa"))]
+use super::{c_char, host_log};
+#[cfg(target_arch = "xtensa")]
+use super::esp_log_write;
+use super::{
+    CStr, DisplayConfig, Recovery, Relaxed, SETTINGS, active_preset, c_int, display_config_get,
+    display_config_set, nvs_commit, nvs_get_blob, nvs_get_u8, nvs_set_blob,
+};
 
 pub(super) fn load(key: &CStr) -> Option<u8> {
     let mut value = 0;

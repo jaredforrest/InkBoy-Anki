@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Adaptive, Config, Display, GRAY, PACKED_BYTES, Profile, Status, TIMEOUT, check,
+    fast_display_gray_last_scans, fast_display_set_gray_adaptive, fast_display_set_gray_config,
+    fast_display_set_gray_game, fast_display_set_gray_holds, gb_video_prepare_gray, line, now,
+    patterns, ptr, report, say, screen_video, settings,
+};
 use settings::Calibration;
 
 static mut PIXELS: patterns::Pixels = [0; PACKED_BYTES];

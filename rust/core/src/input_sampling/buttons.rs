@@ -1,4 +1,4 @@
-use super::*;
+use super::{AtomicBool, BACK, NEXT, PC, PREVIOUS, SELECT, Sampler, SeqCst};
 
 impl Sampler {
     fn sample_chord(
@@ -86,6 +86,7 @@ impl Sampler {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{BUTTON, PAD};
     use super::*;
 
     #[test]

@@ -1,4 +1,11 @@
-use super::*;
+#[cfg(target_arch = "xtensa")]
+use super::esp_log_write;
+#[cfg(not(target_arch = "xtensa"))]
+use super::host_log;
+use super::{
+    Label, Setting, Write, active_preset, c_char, choose, display_config, notice,
+    preset_ui_activate, ptr, screen_failed, settings_ui_save,
+};
 
 pub(super) fn save_global(setting: Setting, value: u32) -> bool {
     let mut next = display_config::display_config_get();

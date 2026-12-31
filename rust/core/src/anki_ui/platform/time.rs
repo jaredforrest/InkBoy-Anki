@@ -1,4 +1,11 @@
-use crate::{clock::clock_set_utc, target_abi::sdk::*};
+use crate::{
+    clock::clock_set_utc,
+    target_abi::sdk::{
+        CONFIG_FREERTOS_HZ, CONFIG_LWIP_SNTP_MAX_SERVERS, IP_EVENT_STA_GOT_IP, LOCAL_TM_ALIGN,
+        LOCAL_TM_SIZE, LOCAL_TM_tm_hour, LOCAL_TM_tm_min, LOCAL_TM_tm_yday, LOCAL_TM_tm_year,
+        SNTP_CONFIG_ALIGN, SNTP_CONFIG_SIZE, SNTP_CONFIG_ip_event_to_renew, SNTP_CONFIG_servers,
+    },
+};
 use core::{
     ffi::{c_char, c_void},
     ptr::null_mut,

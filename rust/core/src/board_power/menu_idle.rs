@@ -1,8 +1,23 @@
 //! Preserve queued buttons and USB plug detection while the menu sleeps.
-use super::*;
+use super::{
+    IdleConfig, IdleResult, c_void, esp_timer_get_time, gpio_get_level, ws154_idle_next_check,
+    ws154_idle_wait,
+};
 #[cfg(target_arch = "xtensa")]
-use crate::target_abi::sdk::*;
-use crate::{controller::*, player_log::player_log, wired_pad::wired_pad_active};
+use crate::target_abi::sdk::{
+    MENU_SLEEP_ENABLED, WIRED_PAD_INT, WS154_AMP_ENABLE, WS154_BATTERY_LATCH, WS154_BTN_BOOT,
+    WS154_BTN_PWR, WS154_CODEC_RAIL, WS154_EPD_CLK, WS154_EPD_CS, WS154_EPD_DC, WS154_EPD_MOSI,
+    WS154_EPD_PWR, WS154_EPD_RST,
+};
+use crate::{
+    controller::{
+        controller_bluetooth_started, controller_host_running, controller_parked,
+        controller_plug_pending, controller_plug_wakeup, controller_remote_connected,
+        controller_transport, controller_transport_name,
+    },
+    player_log::player_log,
+    wired_pad::wired_pad_active,
+};
 use core::ffi::c_char;
 #[cfg(target_arch = "xtensa")]
 const HELD: [i32; 9] = [

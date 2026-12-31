@@ -1,4 +1,4 @@
-use super::*;
+use super::{Capture, Duration, Instant, Result, ensure};
 pub(super) struct Startup {
     pub(super) identity: bool,
     pub(super) ready: bool,
@@ -55,6 +55,7 @@ impl Capture {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
     use super::*;
 
     #[test]

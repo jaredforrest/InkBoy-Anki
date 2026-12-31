@@ -1,6 +1,10 @@
 //! Single display owner. The sweep reuses the paused game's display buffers.
 use crate::device_status::esp_timer_get_time;
-use super::{c_char, gray_profile_current, host_log, ptr, retarget, screen_failed};
+#[cfg(target_arch = "xtensa")]
+use super::esp_log_write;
+#[cfg(not(target_arch = "xtensa"))]
+use super::{c_char, host_log};
+use super::{gray_profile_current, ptr, retarget, screen_failed};
 use crate::frame::PACKED_BYTES;
 use core::ffi::c_void;
 const TRAVEL: i64 = 5_000_000;

@@ -1,5 +1,14 @@
 //! Dedicated USB boot. No game services or local file access during export.
-use super::*;
+use super::{
+    CONFIG_FREERTOS_HZ, ESP_PM_CPU_FREQ_MAX, ESP_RST_SW, MSC_ALIGN, MSC_BASE, MSC_CARD,
+    MSC_EVENT_id, MSC_EVENT_mount_point, MSC_PRESERVE, MSC_SIZE, MSC_mount_point, SD_CARD_ALIGN,
+    SD_CARD_SIZE, TINYUSB_DEFAULT_TASK_AFFINITY, TINYUSB_DEFAULT_TASK_PRIO, TINYUSB_EVENT_ATTACHED,
+    TINYUSB_EVENT_DETACHED, TINYUSB_MSC_EVENT_FORMAT_REQUIRED, TINYUSB_MSC_EVENT_MOUNT_COMPLETE,
+    TINYUSB_MSC_STORAGE_MOUNT_USB, TINYUSB_PORT_FULL_SPEED_0, USB_ALIGN, USB_CORE, USB_EVENT_id,
+    USB_PRIO, USB_SIZE, USB_STACK, USB_VBUS, USB_event_cb, USB_port, WS154_BATTERY_LATCH,
+    WS154_BTN_BOOT, c_char, esp_err_to_name, esp_log_write, esp_reset_reason, gpio_get_level,
+    prepare_board, vTaskDelay,
+};
 use core::{ffi::c_void, ptr};
 type Handle = *mut c_void;
 type Callback = extern "C" fn(*const u8, Handle);

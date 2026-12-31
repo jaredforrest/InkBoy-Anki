@@ -1,6 +1,16 @@
 //! ESP-IDF Bluedroid adapter. HID and GAP own all callback and scan buffers.
-use super::*;
-use crate::target_abi::sdk::*;
+use super::{
+    SeqCst, c_void, inkboy_ble_closed, inkboy_ble_connect_task, inkboy_ble_input, inkboy_ble_open,
+    inkboy_ble_stopping, ptr,
+};
+use crate::target_abi::sdk::{
+    BLE_CONFIRM, BLE_REQ, BLE_adv_data_len, BLE_bda, BLE_ble_addr_type, BLE_ble_adv, BLE_rssi,
+    BLE_scan_rsp_len, BLE_search_evt, BT_ALIGN, BT_DEFAULTS, BT_SIZE, CONFIG_FREERTOS_HZ,
+    ESP_BLE_SM_AUTHEN_REQ_MODE, ESP_BLE_SM_IOCAP_MODE, ESP_ERR_NO_MEM, ESP_GAP_BLE_NC_REQ_EVT,
+    ESP_GAP_BLE_SCAN_PARAM_SET_COMPLETE_EVT, ESP_GAP_BLE_SCAN_RESULT_EVT, ESP_GAP_BLE_SEC_REQ_EVT,
+    ESP_HID_TRANSPORT_BLE, ESP_HIDH_CLOSE_EVENT, ESP_HIDH_INPUT_EVENT, ESP_HIDH_OPEN_EVENT,
+    ESP_IO_CAP_NONE, ESP_LE_AUTH_BOND, HID_BYTES, HID_DEVICE, HID_LENGTH, HID_REPORT, HID_STATUS,
+};
 use core::ffi::c_char;
 type Handle = *mut c_void;
 type Event = extern "C" fn(Handle, *const c_char, usize, *const u8);

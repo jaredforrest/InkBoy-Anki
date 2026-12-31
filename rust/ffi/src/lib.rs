@@ -1,6 +1,7 @@
 #![cfg_attr(target_arch = "xtensa", no_std)]
 
-pub use inkboy_core::*;
+// Link the core C exports into this static archive, including builds without snapshot support.
+use inkboy_core as _;
 
 #[cfg(target_arch = "xtensa")]
 #[panic_handler]

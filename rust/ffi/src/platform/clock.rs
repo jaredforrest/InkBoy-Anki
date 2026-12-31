@@ -1,6 +1,9 @@
 // PCF85063 device lifetime is serialized by the existing clock driver.
 // The SDK may supply a shared codec bus. Only delete buses created here.
-use super::sdk::*;
+use super::sdk::{
+    CONFIG_FREERTOS_HZ, GPIO_MODE_OUTPUT, WS154_AMP_ENABLE, WS154_CODEC_RAIL, WS154_I2C_SCL,
+    WS154_I2C_SDA,
+};
 use core::{
     ffi::{c_char, c_void},
     ptr::null_mut,

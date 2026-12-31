@@ -1,4 +1,6 @@
-use super::*;
+#[cfg(target_arch = "xtensa")]
+use super::c_void;
+use super::{Handle, SeqCst, TASK, WAITER, c_char, ptr};
 type Entry = unsafe extern "C" fn(Handle);
 #[cfg(target_arch = "xtensa")]
 unsafe extern "C" {
