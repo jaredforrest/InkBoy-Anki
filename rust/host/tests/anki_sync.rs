@@ -21,6 +21,8 @@ mod firmware;
 mod refresh;
 #[path = "anki_sync/review.rs"]
 mod review;
+#[path = "anki_sync/merged.rs"]
+mod merged;
 #[path = "anki_sync/server.rs"]
 mod server;
 #[path = "anki_sync/transport.rs"]
@@ -104,6 +106,8 @@ fn prepare_collections(root: &Path, endpoint: &str) -> (String, std::path::PathB
     fixture(
         &base,
         concat!(
+            include_str!("fixtures/anki/schema.sql"),
+            include_str!("fixtures/anki/common.sql"),
             include_str!("fixtures/anki/base.sql"),
             include_str!("fixtures/anki/indexes.sql")
         ),
@@ -113,6 +117,8 @@ fn prepare_collections(root: &Path, endpoint: &str) -> (String, std::path::PathB
     fixture(
         &phone,
         concat!(
+            include_str!("fixtures/anki/schema.sql"),
+            include_str!("fixtures/anki/common.sql"),
             include_str!("fixtures/anki/phone.sql"),
             include_str!("fixtures/anki/indexes.sql")
         ),
