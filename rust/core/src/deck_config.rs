@@ -5,7 +5,7 @@ use crate::{
 };
 use core::{
     ffi::{CStr, c_char, c_int, c_void},
-    ptr, slice,
+    slice,
 };
 
 #[repr(C)]
@@ -41,22 +41,17 @@ crate::target_abi::layout!(DeckConfig, ANKI_DECK_CONFIG_T_SIZE, ANKI_DECK_CONFIG
 pub(crate) fn reader(bytes: &[u8]) -> Reader {
     Reader {
         cursor: bytes.as_ptr(),
-        end: unsafe { bytes.as_ptr().add(bytes.len()) },
+        end: bytes.as_ptr_range().end,
     }
 }
 pub(crate) fn field() -> Field {
-    Field {
-        field: 0,
-        wire: 0,
-        integer: 0,
-        bytes: ptr::null(),
-        length: 0,
-    }
+    Field::default()
 }
 pub(crate) fn fields(bytes: &[u8], mut callback: impl FnMut(&Field) -> Option<()>) -> Option<()> {
     let mut r = reader(bytes);
     let mut f = field();
     loop {
+        // SAFETY: the input slice outlives all field callbacks and each decode overwrites only local f.
         match unsafe { r.next(&mut f) } {
             0 => return Some(()),
             1 => callback(&f)?,
@@ -67,6 +62,7 @@ pub(crate) fn fields(bytes: &[u8], mut callback: impl FnMut(&Field) -> Option<()
 fn id(bytes: &[u8]) -> Option<i64> {
     let mut r = reader(bytes);
     let mut f = field();
+    // SAFETY: reader is bounded by the borrowed kind blob for the entire search.
     while unsafe { r.next(&mut f) } > 0 {
         if f.field == 2 {
             return None;
@@ -76,8 +72,10 @@ fn id(bytes: &[u8]) -> Option<i64> {
         }
         let mut nested = Reader {
             cursor: f.bytes,
+            // SAFETY: wire type two was decoded only after checking the length against the remaining blob.
             end: unsafe { f.bytes.add(f.length) },
         };
+        // SAFETY: nested copied both bounds before f was reused and still refers to the original blob.
         while unsafe { nested.next(&mut f) } > 0 {
             if f.field == 1 && f.wire == 0 && f.integer <= i64::MAX as u64 {
                 return (f.integer > 0).then_some(f.integer as i64);

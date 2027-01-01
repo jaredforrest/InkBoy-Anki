@@ -3,6 +3,7 @@ use super::{DeckConfig, Field, fields, proto_float, slice};
 fn append(f: &Field, values: &mut [f32], count: &mut usize) -> Option<()> {
     if f.wire == 5 {
         let dst = values.get_mut(*count)?;
+        // SAFETY: the field comes from the live settings blob and dst points inside the weight or step array.
         if !unsafe { proto_float(f, dst) } {
             return None;
         }
@@ -12,6 +13,7 @@ fn append(f: &Field, values: &mut [f32], count: &mut usize) -> Option<()> {
     if f.wire != 2 || !f.length.is_multiple_of(4) {
         return None;
     }
+    // SAFETY: the length-delimited payload was bounded by the reader and lives throughout append.
     for bytes in unsafe { slice::from_raw_parts(f.bytes, f.length) }
         .as_chunks::<4>()
         .0
@@ -27,6 +29,7 @@ fn append(f: &Field, values: &mut [f32], count: &mut usize) -> Option<()> {
 }
 fn floating(f: &Field) -> Option<f32> {
     let mut value = 0.0;
+    // SAFETY: the field is from the current callback. The decoder checks fixed32 before reading into value.
     unsafe { proto_float(f, &mut value) }.then_some(value)
 }
 unsafe extern "C" {
@@ -76,6 +79,7 @@ fn apply_weights(weights: &mut [f32; 21], w4: &[f32], w5: &[f32], w6: &[f32]) ->
     } else if c4 == 17 {
         weights[..17].copy_from_slice(w4);
         weights[4] += weights[5] * 2.;
+        // SAFETY: logf receives an f32 by value. The C math routine reports domain errors numerically.
         weights[5] = unsafe { logf(weights[5] * 3. + 1.) } / 3.;
         weights[6] += 0.5;
         weights[17..20].fill(0.);

@@ -72,7 +72,7 @@ fn bytes(field: &Field) -> &[u8] {
     unsafe { slice::from_raw_parts(field.bytes, field.length) }
 }
 unsafe fn deck(db: *mut c_void, deck_id: i64) -> Option<Json> {
-    let stmt = unsafe {
+    let mut stmt = unsafe {
         Statement::prepare(
             db,
             c"select name,mtime_secs,usn,common,kind from decks where id=?",
@@ -83,8 +83,10 @@ unsafe fn deck(db: *mut c_void, deck_id: i64) -> Option<Json> {
     if stmt.step() != 100 {
         return None;
     }
-    let json = common(stmt.blob(3))?;
-    normal(&json, stmt.blob(4))?;
+    // SAFETY: the row projects common at index three. The JSON owns the decoded values.
+    let json = common(unsafe { stmt.blob(3) })?;
+    // SAFETY: kind is the fifth projected column. normal consumes it before the name lookup.
+    normal(&json, unsafe { stmt.blob(4) })?;
     let name = unsafe { sqlite3_column_text(stmt.0, 0) };
     if name.is_null() {
         return None;
