@@ -6,6 +6,7 @@ use super::{
 };
 
 unsafe fn copy_text(stmt: *mut c_void, column: c_int) -> *mut c_char {
+    // SAFETY: The current row has this text column and the length check bounds the new allocation and terminator.
     unsafe {
         let text = sqlite3_column_text(stmt, column);
         let bytes = sqlite3_column_bytes(stmt, column);
@@ -28,6 +29,7 @@ pub unsafe extern "C" fn anki_card_clear(card: *mut Card) {
     if card.is_null() {
         return;
     }
+    // SAFETY: The caller transfers three independently allocated fields or null and retains writable card storage.
     unsafe {
         free((*card).deck_name.cast());
         free((*card).data.cast());
@@ -37,6 +39,7 @@ pub unsafe extern "C" fn anki_card_clear(card: *mut Card) {
 }
 
 unsafe fn read_row(stmt: *mut c_void, card: &mut Card) -> c_int {
+    // SAFETY: The successful row uses the 21-column query below and each string is copied before advancing.
     unsafe {
         card.id = sqlite3_column_int64(stmt, 0);
         card.note_id = sqlite3_column_int64(stmt, 1);
@@ -76,6 +79,7 @@ pub unsafe extern "C" fn anki_collection_card(
     if db.is_null() || card.is_null() {
         return SQLITE_MISUSE;
     }
+    // SAFETY: An open database and writable card are supplied, with the row consumed before finalizing its statement.
     unsafe {
         ptr::write_bytes(card, 0, 1);
         let card = &mut *card;

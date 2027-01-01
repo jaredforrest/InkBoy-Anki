@@ -8,6 +8,7 @@ unsafe extern "C" {
     fn roundf(value: f32) -> f32;
 }
 fn round(value: f32) -> f32 {
+    // SAFETY: The platform roundf accepts any f32 by value and returns a rounded f32.
     unsafe { roundf(value) }
 }
 
@@ -159,6 +160,7 @@ fn rounded_days(interval: f32, minimum: u32, maximum: u32) -> u32 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn anki_schedule_defaults(config: *mut Config) {
     if !config.is_null() {
+        // SAFETY: The caller supplies aligned writable configuration storage and null was excluded.
         unsafe { config.write(Config::default()) };
     }
 }
@@ -174,6 +176,7 @@ pub unsafe extern "C" fn anki_schedule_review(
     output: *mut Review,
 ) -> bool {
     let (Some(config), Some(card), Some(time)) =
+        // SAFETY: Non-null input pointers reference initialized configuration, card and time values through review.
         (unsafe { (config.as_ref(), card.as_ref(), time.as_ref()) })
     else {
         return false;
@@ -184,6 +187,7 @@ pub unsafe extern "C" fn anki_schedule_review(
     let Some(result) = review(config, card, time, rating) else {
         return false;
     };
+    // SAFETY: The output is checked and all input borrows have ended before writing the review.
     unsafe { output.write(result) };
     true
 }

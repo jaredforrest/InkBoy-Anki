@@ -103,6 +103,7 @@ pub unsafe extern "C" fn anki_collection_open(path: *const c_char, db: *mut *mut
     if path.is_null() || db.is_null() {
         return SQLITE_MISUSE;
     }
+    // SAFETY: The caller lends a live path and writable connection slot, with any partially opened handle closed here.
     unsafe {
         db.write(ptr::null_mut());
         let mut result = snapshot_vfs_register();

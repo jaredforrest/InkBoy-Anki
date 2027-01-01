@@ -94,9 +94,6 @@ unsafe extern "C" {
     fn sqlite3_column_int(stmt: *mut c_void, column: c_int) -> c_int;
     fn sqlite3_column_int64(stmt: *mut c_void, column: c_int) -> i64;
     fn free(memory: *mut c_void);
-    fn powf(x: f32, y: f32) -> f32;
-    fn expf(x: f32) -> f32;
-    fn expm1f(x: f32) -> f32;
 }
 
 pub(crate) use crate::review_record::{get, integer, item, number};

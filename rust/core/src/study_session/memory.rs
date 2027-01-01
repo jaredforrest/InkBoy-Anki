@@ -1,22 +1,21 @@
 use super::{
     Card, Config, Json, Memory, Session, Statement, Time, anki_study_time,
     cJSON_DeleteItemFromObjectCaseSensitive, cJSON_IsNumber, cJSON_IsObject, cJSON_Parse,
-    cJSON_PrintUnformatted, expf, expm1f, free, fsrs, powf, sqlite3_column_int,
+    cJSON_PrintUnformatted, free, fsrs, sqlite3_column_int,
     sqlite3_column_int64,
 };
 
 fn estimate(card: &Card, config: &Config) -> Memory {
     let w = &config.weights;
     let decay = -w[20];
-    let factor = unsafe { powf(0.9, 1. / decay) } - 1.;
-    let stability =
-        0.0001_f32.max(card.interval as f32 * factor / (unsafe { powf(0.9, 1. / decay) } - 1.));
+    let factor = fsrs::powf(0.9, 1. / decay) - 1.;
+    let stability = 0.0001_f32.max(card.interval as f32 * factor / factor);
     let ease = if card.factor != 0 {
         card.factor as f32 / 1000.
     } else {
         2.5
     };
-    let denominator = unsafe { expf(w[8]) * powf(stability, -w[9]) * expm1f(0.1 * w[10]) };
+    let denominator = fsrs::expf(w[8]) * fsrs::powf(stability, -w[9]) * fsrs::expm1f(0.1 * w[10]);
     let estimate = 11. - (ease - 1.) / denominator;
     // Preserve the lower bound for indeterminate estimates (e.g. zero weights).
     let difficulty = if estimate.is_nan() {

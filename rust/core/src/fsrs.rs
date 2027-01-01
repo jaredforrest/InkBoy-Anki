@@ -26,18 +26,9 @@ crate::target_abi::layout!(Memory, FSRS_MEMORY_T_SIZE, FSRS_MEMORY_T_ALIGN,
 // Keep the platform's single-precision libm during migration: using the same
 // functions as the reference guarantees the same rounding at review boundaries.
 unsafe extern "C" {
-    fn expf(x: f32) -> f32;
-    fn expm1f(x: f32) -> f32;
-    fn powf(x: f32, y: f32) -> f32;
-}
-fn exp(x: f32) -> f32 {
-    unsafe { expf(x) }
-}
-fn expm1(x: f32) -> f32 {
-    unsafe { expm1f(x) }
-}
-fn pow(x: f32, y: f32) -> f32 {
-    unsafe { powf(x, y) }
+    pub(crate) safe fn expf(x: f32) -> f32;
+    pub(crate) safe fn expm1f(x: f32) -> f32;
+    pub(crate) safe fn powf(x: f32, y: f32) -> f32;
 }
 
 fn valid(w: &[f32; WEIGHT_COUNT]) -> bool {
@@ -45,7 +36,7 @@ fn valid(w: &[f32; WEIGHT_COUNT]) -> bool {
 }
 
 fn initial_difficulty(w: &[f32; WEIGHT_COUNT], rating: u32) -> f32 {
-    w[4] - exp(w[5] * (rating - 1) as f32) + 1.0
+    w[4] - expf(w[5] * (rating - 1) as f32) + 1.0
 }
 
 pub fn next(
@@ -67,10 +58,10 @@ pub fn next(
         let s = previous.stability.clamp(MIN_STABILITY, MAX_STABILITY);
         let d = previous.difficulty.clamp(1.0, 10.0);
         let decay = -w[20];
-        let factor = pow(0.9, 1.0 / decay) - 1.0;
-        let r = pow(1.0 + factor * elapsed as f32 / s, decay);
+        let factor = powf(0.9, 1.0 / decay) - 1.0;
+        let r = powf(1.0 + factor * elapsed as f32 / s, decay);
         let stability = if elapsed == 0 {
-            let multiplier = exp(w[17] * (rating as f32 - 3.0 + w[18])) * pow(s, -w[19]);
+            let multiplier = expf(w[17] * (rating as f32 - 3.0 + w[18])) * powf(s, -w[19]);
             s * if rating >= 2 {
                 1.0_f32.max(multiplier)
             } else {
@@ -78,12 +69,12 @@ pub fn next(
             }
         } else if rating == 1 {
             let failed =
-                w[11] * pow(d, -w[12]) * (pow(s + 1.0, w[13]) - 1.0) * exp((1.0 - r) * w[14]);
-            failed.min(s / exp(w[17] * w[18]))
+                w[11] * powf(d, -w[12]) * (powf(s + 1.0, w[13]) - 1.0) * expf((1.0 - r) * w[14]);
+            failed.min(s / expf(w[17] * w[18]))
         } else {
             let hard = if rating == 2 { w[15] } else { 1.0 };
             let easy = if rating == 4 { w[16] } else { 1.0 };
-            s * (exp(w[8]) * (11.0 - d) * pow(s, -w[9]) * expm1((1.0 - r) * w[10]) * hard * easy
+            s * (expf(w[8]) * (11.0 - d) * powf(s, -w[9]) * expm1f((1.0 - r) * w[10]) * hard * easy
                 + 1.0)
         };
         let delta = -w[6] * (rating as f32 - 3.0);
@@ -115,9 +106,9 @@ pub fn interval(w: &[f32; WEIGHT_COUNT], state: Memory, retention: f32) -> Optio
         return None;
     }
     let decay = -w[20];
-    let factor = pow(0.9, 1.0 / decay) - 1.0;
+    let factor = powf(0.9, 1.0 / decay) - 1.0;
     let days = (state.stability.clamp(MIN_STABILITY, MAX_STABILITY) / factor)
-        * (pow(retention, 1.0 / decay) - 1.0);
+        * (powf(retention, 1.0 / decay) - 1.0);
     days.is_finite().then(|| days.clamp(0.0, MAX_STABILITY))
 }
 
@@ -131,15 +122,18 @@ pub unsafe extern "C" fn fsrs6_next(
     rating: c_uint,
     result: *mut Memory,
 ) -> bool {
+    // SAFETY: The caller lends an initialized array of 21 weights if non-null.
     let Some(w) = (unsafe { w.as_ref() }) else {
         return false;
     };
     if result.is_null() {
         return false;
     }
+    // SAFETY: The optional previous state is initialized when present and copied before writing output.
     let Some(memory) = next(w, unsafe { previous.as_ref() }.copied(), elapsed, rating) else {
         return false;
     };
+    // SAFETY: The non-null output holds one Memory and no input borrow remains active.
     unsafe { result.write(memory) };
     true
 }
@@ -153,6 +147,7 @@ pub unsafe extern "C" fn fsrs6_interval(
     retention: f32,
     days: *mut f32,
 ) -> bool {
+    // SAFETY: The weight array remains initialized through the synchronous interval calculation.
     let Some(w) = (unsafe { w.as_ref() }) else {
         return false;
     };
@@ -162,6 +157,7 @@ pub unsafe extern "C" fn fsrs6_interval(
     let Some(interval) = interval(w, state, retention) else {
         return false;
     };
+    // SAFETY: The output is checked for null and the caller supplies writable space for one float.
     unsafe { days.write(interval) };
     true
 }

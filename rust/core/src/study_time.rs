@@ -37,53 +37,30 @@ impl Statement {
     unsafe fn prepare(db: *mut c_void, query: &CStr) -> Option<Self> {
         let mut raw = ptr::null_mut();
         let status =
+            // SAFETY: The caller retains the open connection and the terminated SQL is compiled into a local slot.
             unsafe { sqlite3_prepare_v2(db, query.as_ptr(), -1, &mut raw, ptr::null_mut()) };
         let statement = Self(raw);
-        if status == SQLITE_OK {
+        if status == SQLITE_OK && !raw.is_null() {
             Some(statement)
         } else {
             None
         }
     }
     fn step(&self) -> c_int {
+        // SAFETY: This owned statement is live and no borrowed SQLite column survives a step.
         unsafe { sqlite3_step(self.0) }
     }
 }
 
 impl Drop for Statement {
     fn drop(&mut self) {
+        // SAFETY: This guard owns the sole statement handle and finalize also accepts null on failure.
         unsafe { sqlite3_finalize(self.0) };
     }
 }
 
-unsafe fn config_integer(db: *mut c_void, key: &CStr) -> Result<Option<i32>, ()> {
-    let statement =
-        unsafe { Statement::prepare(db, c"select cast(val as text) from config where key=?") }
-            .ok_or(())?;
-    if unsafe { sqlite3_bind_text(statement.0, 1, key.as_ptr(), -1, None) } != SQLITE_OK {
-        return Err(());
-    }
-    match statement.step() {
-        SQLITE_DONE => Ok(None),
-        SQLITE_ROW => {
-            let text = unsafe { sqlite3_column_text(statement.0, 0) };
-            if text.is_null() {
-                return Err(());
-            }
-            let value = unsafe { CStr::from_ptr(text) }
-                .to_str()
-                .map_err(|_| ())?
-                .trim_start_matches(|c: char| c.is_ascii_whitespace())
-                .parse::<i32>()
-                .map_err(|_| ())?;
-            if !(-2000..=2000).contains(&value) {
-                return Err(());
-            }
-            Ok(Some(value))
-        }
-        _ => Err(()),
-    }
-}
+mod config;
+use config::config_integer;
 
 /// Day boundary settings persisted alongside a collection.
 pub struct CollectionClock {
@@ -166,17 +143,21 @@ pub unsafe extern "C" fn anki_study_time(
     if db.is_null() || output.is_null() {
         return false;
     }
+    // SAFETY: The checked database is open throughout this collection metadata query.
     let Some(statement) = (unsafe { Statement::prepare(db, c"select crt from col") }) else {
         return false;
     };
     if statement.step() != SQLITE_ROW {
         return false;
     }
+    // SAFETY: The successful row contains exactly the requested creation column at index zero.
     let creation = unsafe { sqlite3_column_int64(statement.0, 0) };
     drop(statement);
+    // SAFETY: The same open database remains valid during the nested configuration lookup.
     let Ok(rollover) = (unsafe { config_integer(db, c"rollover") }) else {
         return false;
     };
+    // SAFETY: The connection is retained and the creation offset key is a static C string.
     let Ok(creation_offset) = (unsafe { config_integer(db, c"creationOffset") }) else {
         return false;
     };
@@ -192,6 +173,7 @@ pub unsafe extern "C" fn anki_study_time(
     ) else {
         return false;
     };
+    // SAFETY: The caller supplies a writable time slot and all statement guards have been released.
     unsafe { output.write(time) };
     true
 }
