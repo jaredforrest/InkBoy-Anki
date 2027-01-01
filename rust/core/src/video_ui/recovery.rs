@@ -145,16 +145,14 @@ pub(super) fn recovery_settings() {
             let _ = write!(
                 labels[i],
                 "{}: {}",
-                text(row.name.as_ptr()),
-                text(row.labels[tuning_index(tuning, i)].as_ptr())
+                text(row.name),
+                text(row.labels[tuning_index(tuning, i)])
             );
         }
         let _ = write!(
             labels[6],
             "RESET TO {}",
-            text(display_config::display_config_graphics_name(
-                config.custom_base
-            ))
+            text(GRAPHICS.label(config.custom_base))
         );
         let items = labels.each_ref().map(Label::ptr);
         // SAFETY: the displayed labels keep their terminated storage through this modal interaction.

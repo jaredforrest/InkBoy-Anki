@@ -51,7 +51,7 @@ pub(super) fn change_global(setting: Setting) {
         return;
     }
     let count = setting.choices(&config);
-    let items: [*const c_char; 4] = core::array::from_fn(|i| setting.label(i as u32));
+    let items: [*const c_char; 4] = core::array::from_fn(|i| setting.label(i as u32).as_ptr());
     // SAFETY: the profile label functions return static C strings for every choice.
     let choice = unsafe {
         choose(

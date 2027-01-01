@@ -1,7 +1,7 @@
 use super::{
-    Label, Write, change_global, choose, display_config, dither_settings, gray_settings_ui_open,
-    gray_settings_ui_transition_test, preset_ui_open, ptr, recovery_settings, rows, screen_failed,
-    text,
+    CStr, Label, Write, change_global, choose, display_config, dither_settings,
+    gray_settings_ui_open, gray_settings_ui_transition_test, preset_ui_open, ptr,
+    recovery_settings, rows, screen_failed, text,
 };
 #[cfg(feature = "gdem")]
 use super::{c_char, gdem_darkness, gdem_darkness_name, gdem_darkness_save, notice};
@@ -12,15 +12,18 @@ fn advanced() {
         let config = display_config::display_config_get();
         let gray = config.mode == 1;
         let mut active = [0; 23];
-        unsafe {
+        // SAFETY: the preset writer reserves a NUL inside the supplied length.
+        // Borrow the result only while the stack buffer lives.
+        let active_label = unsafe {
             crate::display_preset::display_preset_active_label(
                 config.mode,
                 active.as_mut_ptr(),
                 active.len(),
             );
-        }
+            CStr::from_ptr(active.as_ptr())
+        };
         let mut preset = Label::new();
-        let _ = write!(preset, "PANEL PRESET: {}", text(active.as_ptr()));
+        let _ = write!(preset, "PANEL PRESET: {}", text(active_label));
         let items = [
             preset.ptr(),
             c"PANEL TUNING".as_ptr(),
@@ -75,7 +78,7 @@ pub extern "C" fn video_ui_open() {
             let _ = write!(
                 labels[i],
                 "{}: {}",
-                text(rows[i].name.as_ptr()),
+                text(rows[i].name),
                 text(rows[i].label(rows[i].value(&config)))
             );
             items[i] = labels[i].ptr();
@@ -84,11 +87,9 @@ pub extern "C" fn video_ui_open() {
         if config.mode != 2 {
             #[cfg(feature = "gdem")]
             {
-                let _ = write!(
-                    labels[4],
-                    "DARKNESS: {}",
-                    text(unsafe { gdem_darkness_name(gdem_darkness()) })
-                );
+                // SAFETY: the platform maps every level to a static, terminated label.
+                let level = unsafe { CStr::from_ptr(gdem_darkness_name(gdem_darkness())) };
+                let _ = write!(labels[4], "DARKNESS: {}", text(level));
                 items[shown] = labels[4].ptr();
                 shown += 1;
             }

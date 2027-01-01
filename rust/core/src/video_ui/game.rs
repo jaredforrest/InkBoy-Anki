@@ -22,7 +22,7 @@ fn change_game(setting: Setting) {
     items[0] = inherit.ptr();
     let count = setting.choices(&global);
     for i in 0..count {
-        items[i + 1] = setting.label(i as u32);
+        items[i + 1] = setting.label(i as u32).as_ptr();
     }
     let mut selected = if video.overrides & setting.flag != 0 {
         setting.value(&config) + 1
@@ -69,7 +69,7 @@ pub extern "C" fn video_ui_open_game() {
             let _ = write!(
                 labels[i],
                 "{}: {}{}",
-                text(rows[i].name.as_ptr()),
+                text(rows[i].name),
                 text(rows[i].label(rows[i].value(&config))),
                 if overrides & rows[i].flag != 0 {
                     " *"

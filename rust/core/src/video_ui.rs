@@ -75,8 +75,8 @@ const SCENE: Setting = Setting {
     count: 2,
 };
 impl Setting {
-    fn label(self, value: u32) -> *const c_char {
-        match self.flag {
+    fn label(self, value: u32) -> &'static CStr {
+        let label = match self.flag {
             1 => display_config::display_config_mode_label(value),
             2 => display_config::display_config_border_name(value),
             4 => display_config::display_config_graphics_name(value),
@@ -87,7 +87,10 @@ impl Setting {
                     c"OFF".as_ptr()
                 }
             }
-        }
+        };
+        // SAFETY: the three display profile functions return C literals for
+        // every value, including fallbacks. ON and OFF have the same lifetime.
+        unsafe { CStr::from_ptr(label) }
     }
     fn value(self, c: &DisplayConfig) -> u32 {
         match self.flag {
@@ -109,8 +112,8 @@ impl Setting {
         (self.count - u32::from(self.flag == 4 && !c.custom_saved)) as usize
     }
 }
-fn text(ptr: *const c_char) -> &'static str {
-    unsafe { CStr::from_ptr(ptr) }.to_str().unwrap_or("")
+fn text(label: &CStr) -> &str {
+    label.to_str().unwrap_or("")
 }
 fn notice(line1: &CStr, line2: &CStr) {
     unsafe {
