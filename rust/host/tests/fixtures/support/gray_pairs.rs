@@ -3,6 +3,7 @@ pub(super) fn immediate_hold() {
     assert_eq!(fast_display_set_gray_strength(0), 0);
     assert_eq!(fast_display_set_gray_immediate(1), 0);
     assert_eq!(fast_display_set_gray_immediate(2), 0x102);
+    // SAFETY: This scenario owns the panel counters through the immediate-hold sequence.
     unsafe {
         panel_state.updates = 0;
         fill(255);
@@ -24,6 +25,7 @@ pub(super) fn immediate_hold() {
 
 pub(super) fn cadence() {
     for policy in 0..2 {
+        // SAFETY: Reset the virtual panel before measuring the next cadence.
         unsafe {
             panel_state.updates = 0;
             set(&Config {
@@ -53,6 +55,7 @@ pub(super) fn cadence() {
 }
 
 pub(super) fn hold_failure() {
+    // SAFETY: The fixture injects the hold fault between panel operations.
     unsafe {
         panel_state.updates = 0;
         fill(255);
@@ -82,6 +85,7 @@ pub(super) fn hold_failure() {
 }
 
 pub(super) fn mixed() {
+    // SAFETY: Only the scenario thread advances the mixed refresh sequence.
     unsafe {
         panel_state.updates = 0;
         fill(255);
@@ -100,6 +104,7 @@ pub(super) fn mixed() {
 }
 
 pub(super) fn second_failure() {
+    // SAFETY: The second-pulse failure flag is set before synchronous dispatch.
     unsafe {
         panel_state.updates = 0;
         full();
@@ -112,6 +117,7 @@ pub(super) fn second_failure() {
     }
 }
 pub(super) fn dithered() {
+    // SAFETY: The binary framebuffer stays live for the entire full refresh.
     unsafe {
         assert_eq!(fast_display_full(H, BINARY.as_ptr(), 0), 0);
         assert!(panel_state.frame_rate == 2 && panel_state.strength == 0);

@@ -1,4 +1,6 @@
 //! Compare the upstream serial planner and production Rust after every phase.
+#[path = "support/empty_plan.rs"]
+mod empty_plan;
 use inkboy_core::{
     gray_plan::*,
     viewport::{CLASSIC, FILL, View},
@@ -35,7 +37,7 @@ struct Planner {
 impl Planner {
     fn new() -> Self {
         // Plan is a repr(C) record of integer fields, bools and nullable pointers.
-        let mut plan = unsafe { Box::<Plan>::new_zeroed().assume_init() };
+        let mut plan = empty_plan::new();
         let mut history = vec![History::default(); 40000];
         plan.history = history.as_mut_ptr();
         plan.config = DEFAULT_CONFIG;
@@ -84,6 +86,7 @@ impl Planner {
             gray_plan_prepare_pair
         };
         let [a, b, c, d] = &mut self.masks;
+        // SAFETY: Each planner receives its own mutable state and disjoint full-size masks.
         unsafe {
             prepare(
                 &mut *self.plan,
@@ -105,6 +108,7 @@ pub extern "C" fn main() -> i32 {
     let (mut a, mut b) = (Planner::new(), Planner::new());
     let mut binary = [0; 5000];
     let mut game = [0u8; 10000];
+    // SAFETY: The reference state is exclusive and binary covers the complete seed frame.
     unsafe {
         reference_seed(&mut *a.plan, binary.as_ptr());
         gray_plan_seed(&mut *b.plan, binary.as_ptr())
@@ -147,6 +151,7 @@ pub extern "C" fn main() -> i32 {
             }
         }
         let [black, white, fb, fw] = a.masks.each_ref().map(|x| x.as_ptr());
+        // SAFETY: These four input masks outlive the paired update and are distinct from plan storage.
         unsafe {
             reference_complete_pair(&mut *a.plan, black, white, fb, fw);
             gray_plan_complete_pair(&mut *b.plan, black, white, fb, fw);

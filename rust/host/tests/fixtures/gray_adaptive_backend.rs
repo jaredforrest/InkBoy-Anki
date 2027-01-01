@@ -45,6 +45,7 @@ fn disable(options: Adaptive) {
         weak_wl: 0,
         ..options
     };
+    // SAFETY: The fixture owns the plan and compares old buffer addresses without dereferencing them.
     unsafe {
         let p = inkboy_test_display_gray();
         let saved = (*p).history;
@@ -69,6 +70,7 @@ fn disable(options: Adaptive) {
 fn weak_delivery(mut options: Adaptive) {
     let mut frame = [0u8; 5760];
     let game = frame.as_mut_ptr();
+    // SAFETY: The scenario's game framebuffer remains alive through all updates.
     unsafe {
         fast_display_set_gray_game(game);
         assert_eq!(fast_display_full(H, BINARY.as_ptr(), 1), 0);
@@ -114,6 +116,7 @@ fn weak_delivery(mut options: Adaptive) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
+    // SAFETY: The virtual panel and heap are idle when the test resets them.
     unsafe {
         host_fakes_reset();
         host_panel_reset();
@@ -126,6 +129,7 @@ pub extern "C" fn main() -> i32 {
         weak_wl: 1,
         ..QUIET
     };
+    // SAFETY: Only the host thread toggles allocator failure between synchronous reservations.
     unsafe {
         for (fail, expected) in [(true, 0x101), (false, 0)] {
             host_heap_fail_all = fail;

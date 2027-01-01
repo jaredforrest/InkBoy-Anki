@@ -1,6 +1,7 @@
 use super::*;
 pub(super) fn overlay() {
     fill(85);
+    // SAFETY: The fixture holds the game image for the lifetime of the overlay.
     unsafe {
         fast_display_set_gray_game(game());
         full();
@@ -29,6 +30,7 @@ pub(super) fn overlay() {
 
 pub(super) fn live_tuning() {
     let pixel = first();
+    // SAFETY: Sample the mock panel counters only between synchronous tuning updates.
     unsafe {
         let before = (panel_state.scans, panel_state.updates);
         let mut config = TUNING;
@@ -44,10 +46,12 @@ pub(super) fn live_tuning() {
 }
 
 pub(super) fn failed_scan() {
+    // SAFETY: Inject a scan failure before dispatch on the sole simulated panel thread.
     unsafe { panel_state.scan_fails = true };
     assert_eq!(update(), 99);
     assert_eq!(pending(), 0);
     assert_eq!(update(), 0x103);
+    // SAFETY: The failed update has returned before allowing the next full refresh.
     unsafe { panel_state.scan_fails = false };
     full();
     assert_eq!((first().0, pending()), (192, 23040));
@@ -59,6 +63,7 @@ pub(super) fn cadence() {
             scan_policy: u8::from(slow == 2),
             ..TUNING
         });
+        // SAFETY: This test exclusively resets the simulated update count between cadence runs.
         unsafe {
             panel_state.updates = 0;
             panel_state.scan_us = if slow == 1 { 22000 } else { 13000 };
@@ -102,6 +107,7 @@ pub(super) fn cadence() {
 }
 
 pub(super) fn voltage() {
+    // SAFETY: Read the voltage test's panel counters while no simulated update is running.
     unsafe {
         let updates = panel_state.updates;
         let changes = panel_state.strength_changes;

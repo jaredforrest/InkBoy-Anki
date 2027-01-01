@@ -1,10 +1,14 @@
+#[path = "empty_plan.rs"]
+mod empty_plan;
 use super::*;
 fn target(p: &mut Plan, shade: usize) {
     let game = [(3 - shade) as u8 * 85; 5760];
+    // SAFETY: The binary plane and local packed image cover a full target and outlive this call.
     unsafe { gray_plan_target(p, BINARY.as_ptr(), game.as_ptr()) };
 }
 fn pulse(p: &mut Plan, deliver: bool) {
     let [mut b, mut w] = [[0; 5000]; 2];
+    // SAFETY: Two distinct 5000-byte arrays hold masks until optional completion returns.
     unsafe {
         gray_plan_masks(p, b.as_mut_ptr(), w.as_mut_ptr());
         if deliver {
@@ -18,7 +22,7 @@ fn drain(p: &mut Plan) {
     }
 }
 pub(super) fn history() {
-    let mut p = unsafe { Box::<Plan>::new_zeroed().assume_init() };
+    let mut p = empty_plan::new();
     let mut records = vec![History::default(); 40000];
     p.config = TUNING;
     p.history = records.as_mut_ptr();
@@ -27,6 +31,7 @@ pub(super) fn history() {
     p.history_mode = 3;
     let routes = [(2, 0), (1, 0), (1, 3), (2, 3), (1, 2), (2, 1)];
     for (route, (from, via)) in routes.into_iter().enumerate() {
+        // SAFETY: The seed plane and history allocation stay live across this route.
         unsafe { gray_plan_seed(&mut *p, BINARY.as_ptr()) };
         target(&mut p, from);
         drain(&mut p);
@@ -44,6 +49,7 @@ pub(super) fn history() {
             p.config.dose[1][2] = 4;
             p.config.dose[2][1] = 4;
         }
+        // SAFETY: The seed uses the same full plane after the previous route drained.
         unsafe { gray_plan_seed(&mut *p, BINARY.as_ptr()) };
         target(&mut p, from);
         drain(&mut p);

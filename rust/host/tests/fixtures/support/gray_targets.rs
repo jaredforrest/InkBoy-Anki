@@ -30,6 +30,7 @@ impl Model {
         assert!(self.p.history.is_null());
         let mut copy = Box::<Plan>::new_uninit();
         // No owned allocations or history pointer in this plan.
+        // SAFETY: The fresh allocation cannot alias the source and the checked plan owns no history.
         let mut copy = unsafe {
             ptr::copy_nonoverlapping(&*self.p, copy.as_mut_ptr(), 1);
             copy.assume_init()
@@ -45,6 +46,7 @@ impl Model {
                 );
             }
         }
+        // SAFETY: Both independent plans borrow the live model masks through the sequential comparisons.
         unsafe {
             gray_plan_complete(&mut *copy, self.b.as_ptr(), self.w.as_ptr());
             gray_plan_complete(&mut *copy, self.fb.as_ptr(), self.fw.as_ptr());

@@ -1,4 +1,6 @@
 //! Lifecycle and allocation fallback on a host without background workers.
+#[path = "support/empty_plan.rs"]
+mod empty_plan;
 use inkboy_core::gray_plan::{DEFAULT_CONFIG, Plan, gray_plan_prepare};
 use std::ptr;
 #[repr(C)]
@@ -34,7 +36,7 @@ unsafe extern "C" {
 
 fn plan() -> Box<Plan> {
     // Zero initializes the state including the null history pointer.
-    let mut p = unsafe { Box::<Plan>::new_zeroed().assume_init() };
+    let mut p = empty_plan::new();
     p.config = DEFAULT_CONFIG;
     p
 }
@@ -43,6 +45,7 @@ fn fallback() {
     let (mut a, mut b) = (plan(), plan());
     let binary = [0x5a; 5000];
     let [mut ab, mut aw, mut bb, mut bw] = [[0; 5000]; 4];
+    // SAFETY: The plan and output masks are separate live allocations for this fallback run.
     unsafe {
         let count = gray_plan_prepare(
             &mut *a,
@@ -82,6 +85,7 @@ pub extern "C" fn main() -> i32 {
         complete_priority: 12,
         complete_core: 1,
     };
+    // SAFETY: The local worker configuration outlives the configure call and teardown follows completion.
     unsafe {
         assert!(gray_plan_parallel_configure(&custom));
         gray_plan_parallel_host_init_fails = true;

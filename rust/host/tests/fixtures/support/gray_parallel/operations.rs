@@ -49,6 +49,7 @@ impl Suite {
         }
     }
     pub(super) fn seed(&mut self) {
+        // SAFETY: Both plans own independent history buffers and borrow a complete seed plane.
         unsafe {
             gray_plan_seed(&mut *self.old.plan, self.binary.as_ptr());
             gray_plan_parallel_seed(&mut *self.new.plan, self.binary.as_ptr())
@@ -60,6 +61,7 @@ impl Suite {
     pub(super) fn target(&mut self, on: bool) {
         let g = self.image(on);
         let a = self.binary.as_ptr();
+        // SAFETY: The input pointers refer to fixture frames or the supported null game image.
         unsafe {
             gray_plan_target(&mut *self.old.plan, a, g);
             gray_plan_parallel_target(&mut *self.new.plan, a, g)
@@ -76,9 +78,11 @@ impl Suite {
     }
     pub(super) fn masks(&mut self, step: usize) {
         let [b, w, ..] = &mut self.old.masks;
+        // SAFETY: The serial plan is separate from both writable mask arrays.
         let rc = unsafe { gray_plan_masks(&*self.old.plan, b.as_mut_ptr(), w.as_mut_ptr()) };
         let [b, w, ..] = &mut self.new.masks;
         let nc =
+            // SAFETY: Parallel output uses the second plan's independent pair of full-size masks.
             unsafe { gray_plan_parallel_masks(&*self.new.plan, b.as_mut_ptr(), w.as_mut_ptr()) };
         self.equal(step, rc, nc, false);
     }
@@ -87,6 +91,7 @@ impl Suite {
         let a = self.binary.as_ptr();
         let [b, w, fb, fw] = &mut self.old.masks;
         let p = &mut *self.old.plan;
+        // SAFETY: Four disjoint masks and the borrowed input planes outlive serial preparation.
         let rc = unsafe {
             match hold {
                 Some(h) => gray_plan_prepare_pair(
@@ -104,6 +109,7 @@ impl Suite {
         };
         let [b, w, fb, fw] = &mut self.new.masks;
         let p = &mut *self.new.plan;
+        // SAFETY: Parallel preparation uses independent writable state with the same live inputs.
         let nc = unsafe {
             match hold {
                 Some(h) => gray_plan_parallel_prepare_pair(
@@ -123,6 +129,7 @@ impl Suite {
     }
     pub(super) fn complete(&mut self, pair: bool) {
         let [b, w, fb, fw] = self.old.masks.each_ref().map(|m| m.as_ptr());
+        // SAFETY: Each side keeps its masks and history alive through the completion join.
         unsafe {
             if pair {
                 gray_plan_complete_pair(&mut *self.old.plan, b, w, fb, fw)
@@ -164,6 +171,7 @@ impl Suite {
         let [x, y, ..] = &mut self.new.masks;
         let p = &raw mut *self.new.plan;
         let (x, y) = (x.as_mut_ptr(), y.as_mut_ptr());
+        // SAFETY: Both mask slices remain live and disjoint from the mutable serial state.
         unsafe {
             gray_plan_complete(&mut *self.old.plan, b.as_ptr(), w.as_ptr());
             assert!(gray_plan_parallel_complete_begin(

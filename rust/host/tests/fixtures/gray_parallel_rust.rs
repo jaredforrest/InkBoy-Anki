@@ -1,5 +1,7 @@
 //! Differential checks against the serial planner across five phases of
 //! worker initialization, teardown and fallback, with the original RNG seed.
+#[path = "support/empty_plan.rs"]
+mod empty_plan;
 use inkboy_core::{
     gray_plan::*,
     viewport::{CLASSIC, FILL, View},
@@ -36,7 +38,7 @@ impl Side {
     fn new() -> Self {
         let mut side = Self {
             // The C ABI permits the all-zero plan, including its null history.
-            plan: unsafe { Box::<Plan>::new_zeroed().assume_init() },
+            plan: empty_plan::new(),
             history: vec![History::default(); PIXELS].into_boxed_slice(),
             masks: [[0; 5000]; 4],
         };
@@ -140,9 +142,11 @@ unsafe extern "C" {
     fn gray_plan_parallel_active() -> bool;
 }
 fn init() {
+    // SAFETY: The host owns worker initialization and checks activity before dispatch.
     unsafe { assert!(gray_plan_parallel_init() && gray_plan_parallel_active()) }
 }
 fn deinit() {
+    // SAFETY: Teardown runs after the fixture's final worker join.
     unsafe {
         gray_plan_parallel_deinit();
         assert!(!gray_plan_parallel_active())

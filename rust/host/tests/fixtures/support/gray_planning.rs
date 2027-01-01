@@ -1,3 +1,5 @@
+#[path = "empty_plan.rs"]
+mod empty_plan;
 use super::*;
 #[path = "gray_targets.rs"]
 mod targets;
@@ -13,10 +15,12 @@ struct Model {
 }
 impl Model {
     fn seed(&mut self) {
+        // SAFETY: The seed borrows the model's complete binary plane independently of the plan.
         unsafe { gray_plan_seed(&mut *self.p, self.binary.as_ptr()) }
     }
     fn pattern(&mut self, value: u8) {
         self.game.fill(value);
+        // SAFETY: Both model frames remain live and separate from the writable target state.
         unsafe { gray_plan_target(&mut *self.p, self.binary.as_ptr(), self.game.as_ptr()) }
     }
     fn target(&mut self, shade: u8) {
@@ -32,9 +36,11 @@ impl Model {
         (self.p.pixel[FIRST] >> 14) as u8
     }
     fn masks(&mut self) -> u32 {
+        // SAFETY: The model owns distinct full-size black and white outputs.
         unsafe { gray_plan_masks(&*self.p, self.b.as_mut_ptr(), self.w.as_mut_ptr()) }
     }
     fn pair(&mut self, hold: u32) -> u32 {
+        // SAFETY: Both mask pairs are separate from the plan and live through preparation.
         unsafe {
             gray_plan_prepare_pair(
                 &mut *self.p,
@@ -49,11 +55,13 @@ impl Model {
         }
     }
     fn complete(&mut self) {
+        // SAFETY: The current mask pair is initialized and distinct from the plan being advanced.
         unsafe { gray_plan_complete(&mut *self.p, self.b.as_ptr(), self.w.as_ptr()) }
     }
     fn deliver(&mut self) {
         self.masks();
         let [mut b, mut w] = [[0; 5000]; 2];
+        // SAFETY: Model-owned output planes are writable for the whole single-frame preparation.
         let count = unsafe {
             gray_plan_prepare(
                 &mut *self.p,
@@ -125,6 +133,7 @@ impl Model {
                 if left != 0 {
                     self.complete();
                     assert_eq!((self.source(), self.remaining()), (src, left - 1));
+                    // SAFETY: The follow-up pair remains live until the plan consumes it.
                     unsafe { gray_plan_complete(&mut *self.p, self.fb.as_ptr(), self.fw.as_ptr()) };
                     assert_eq!(self.remaining(), left.saturating_sub(2));
                 }
@@ -133,7 +142,7 @@ impl Model {
     }
 }
 pub(super) fn run() {
-    let mut p = unsafe { Box::<Plan>::new_zeroed().assume_init() };
+    let mut p = empty_plan::new();
     p.config = TUNING;
     let mut m = Model {
         p,

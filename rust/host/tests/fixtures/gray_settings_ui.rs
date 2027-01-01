@@ -53,6 +53,7 @@ fn load() {
     boot();
     let expected = Profile::from(default_preset().gray);
     assert!(current() == expected);
+    // SAFETY: The synchronous edit has returned before reading the private backend snapshot.
     unsafe {
         assert!(backend.config == expected.tuning && backend.adaptive == expected.adaptive);
         assert!(backend.strength == 0 && backend.immediate && backend.holds == 0xe667);
@@ -112,6 +113,7 @@ fn restart() {
 }
 fn failure() {
     boot();
+    // SAFETY: The fixture thread samples notices and applications before changing the menu.
     unsafe {
         let (before, applies) = (notices(), backend.applies);
         host_nvs_commit_error = 0x111b;

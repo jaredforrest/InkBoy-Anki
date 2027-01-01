@@ -23,6 +23,7 @@ thread_local! {static LAST:RefCell<Option<Delivery>>=const{RefCell::new(None)};}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fast_display_set_gray_doses(d: Doses) {
     let masks = [d.launched, d.released, d.returning[0], d.returning[1]].map(|mask| {
+        // SAFETY: Each non-null dose plane spans BYTES and is copied before the callback returns.
         (!mask.is_null()).then(|| unsafe { std::slice::from_raw_parts(mask, BYTES) }.to_vec())
     });
     LAST.set(Some(Delivery {
@@ -64,6 +65,7 @@ fn compare(variant: u8, state: &mut u32) {
     };
     let refresh = variant & 4 != 0;
     // Each handle owns its own state, and both receive aligned copies of the same frame.
+    // SAFETY: The reference receives live input storage and a borrowed tuning value.
     unsafe {
         let reference = reference_create(input.0.as_ptr(), &tuning, refresh);
         let rust = gray_recovery_create(input.0.as_ptr(), &tuning, refresh);

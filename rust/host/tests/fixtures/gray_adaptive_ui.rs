@@ -37,6 +37,7 @@ fn change(row: i32, direction: i32) {
     finish();
 }
 fn edit(p: Profile) {
+    // SAFETY: Seed the private backend before the menu can query adaptive settings.
     unsafe { backend.adaptive = p.adaptive }
     seed(p)
 }
@@ -97,6 +98,7 @@ fn failed_edits() {
     let before = current();
     let disk = stored();
     let writes = commits();
+    // SAFETY: Each edit finishes before clearing the injected allocation or commit fault.
     unsafe {
         for count in 1..=2 {
             if count == 1 {
@@ -138,6 +140,7 @@ fn boot() {
     assert_eq!(display_preset_load_active(), 0);
     assert_eq!(unsafe { display_preset_set_active(&preset, false) }, 0);
     gray_settings_ui_load();
+    // SAFETY: The namespace and key are static terminated literals in this fixture's NVS.
     unsafe {
         host_nvs_erase(c"inkboy".as_ptr(), c"g_values".as_ptr());
         host_nvs_commits = 0;

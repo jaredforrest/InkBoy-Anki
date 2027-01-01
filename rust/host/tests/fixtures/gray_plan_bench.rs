@@ -1,4 +1,6 @@
 //! Both comparison runs share this stimulus and use sequential row dispatch.
+#[path = "support/empty_plan.rs"]
+mod empty_plan;
 use inkboy_core::gray_plan::{Adaptive, DEFAULT_CONFIG, History, Plan};
 use std::{
     ffi::{CStr, c_char},
@@ -103,7 +105,7 @@ impl Random {
 }
 fn run(api: &Planner, rng: &mut Random, name: &str, edits: usize, history_enabled: bool) {
     // All zeroes are valid for the integer fields, flags and raw pointers.
-    let mut plan = unsafe { Box::<Plan>::new_zeroed().assume_init() };
+    let mut plan = empty_plan::new();
     let mut history = vec![History::default(); 40000];
     plan.config = DEFAULT_CONFIG;
     plan.adaptive = Adaptive {
@@ -123,14 +125,17 @@ fn run(api: &Planner, rng: &mut Random, name: &str, edits: usize, history_enable
     let mut game = [0u8; 10000];
     game.fill_with(|| (rng.next() & rng.next()) as u8);
     let [mut b, mut w, mut fb, mut fw] = [[0u8; 5000]; 4];
+    // SAFETY: The plan owns stable backing history and binary covers the seed frame.
     unsafe { (api.seed)(&mut *plan, binary.as_ptr()) };
     let mut times = [0.0; 3];
     for _ in 0..600 {
         rng.update(&mut game, edits);
         let start = Instant::now();
+        // SAFETY: The input frames remain live and disjoint from the mutable plan during targeting.
         unsafe { (api.target)(&mut *plan, binary.as_ptr(), game.as_ptr()) };
         times[0] += start.elapsed().as_secs_f64();
         let start = Instant::now();
+        // SAFETY: All four mask arrays have separate storage and survive the paired preparation.
         unsafe {
             (api.prepare)(
                 &mut *plan,
@@ -145,6 +150,7 @@ fn run(api: &Planner, rng: &mut Random, name: &str, edits: usize, history_enable
         };
         times[1] += start.elapsed().as_secs_f64();
         let start = Instant::now();
+        // SAFETY: The same initialized masks remain live through synchronous completion.
         unsafe { (api.complete)(&mut *plan, b.as_ptr(), w.as_ptr(), fb.as_ptr(), fw.as_ptr()) };
         times[2] += start.elapsed().as_secs_f64();
     }
@@ -154,6 +160,7 @@ fn run(api: &Planner, rng: &mut Random, name: &str, edits: usize, history_enable
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The checked argument vector contains the terminated planner selector.
     let api = match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"old" => OLD,
         b"rust" => RUST,
@@ -170,6 +177,7 @@ pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     ] {
         run(&api, &mut rng, name, edits, name != "dense_nohist");
     }
+    // SAFETY: The selected planner has finished all benchmark runs before teardown.
     unsafe { (api.deinit)() };
     0
 }

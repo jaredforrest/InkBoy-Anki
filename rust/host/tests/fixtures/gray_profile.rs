@@ -35,6 +35,7 @@ fn open() -> u32 {
 }
 
 fn put_raw(data: &[u8]) {
+    // SAFETY: Both static NVS keys and the supplied byte slice remain live during seeding.
     unsafe { host_nvs_seed(SPACE, SLOT, 3, data.as_ptr(), data.len()) }
 }
 
@@ -69,6 +70,7 @@ fn malformed(handle: u32) {
         bad[offset] = value;
         put_raw(&bad);
         unchanged(handle, c"slot", INVALID);
+        // SAFETY: The commit count is sampled between synchronous NVS operations.
         let before = unsafe { host_nvs_commits };
         assert_eq!(unsafe { set(handle, c"other".as_ptr(), &bad) }, INVALID);
         assert_eq!(unsafe { host_nvs_commits }, before);
@@ -77,11 +79,14 @@ fn malformed(handle: u32) {
 
 fn faults(handle: u32) {
     put_raw(&SAMPLE);
+    // SAFETY: This test sets the read failure on its own simulated store.
     unsafe { host_nvs_get_error = IO };
     unchanged(handle, c"slot", IO);
+    // SAFETY: Reset the same store before exercising the missing-key case.
     unsafe { host_nvs_get_error = 0 };
     unchanged(handle, c"missing", 0x1102);
     let mut out = SENTINEL;
+    // SAFETY: The getter rejects null arguments before access and valid slots are local.
     unsafe {
         assert_eq!(get(handle, ptr::null(), &mut out), INVALID);
         assert_eq!(get(handle, SLOT, ptr::null_mut()), INVALID);
@@ -95,12 +100,14 @@ fn faults(handle: u32) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
+    // SAFETY: The isolated test resets host storage before using any handles.
     unsafe { host_fakes_reset() };
     assert_eq!(size_of::<Config>(), 19);
     assert_eq!(size_of::<Profile>(), 38);
     assert!(valid(&SAMPLE));
     let handle = open();
     let mut out = SENTINEL;
+    // SAFETY: The opened NVS handle and static slot key remain valid through the round trip.
     unsafe {
         assert_eq!(set(handle, SLOT, &SAMPLE), 0);
         assert!(host_nvs_find(SPACE, SLOT).is_null());
@@ -120,6 +127,7 @@ pub extern "C" fn main() -> i32 {
     assert_eq!(out, SAMPLE);
     malformed(handle);
     faults(handle);
+    // SAFETY: This is the final operation on the successfully opened handle.
     unsafe { nvs_close(handle) };
     0
 }
