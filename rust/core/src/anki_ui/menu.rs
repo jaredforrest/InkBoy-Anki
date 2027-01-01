@@ -170,7 +170,7 @@ pub extern "C" fn anki_standalone_open() {
         return;
     }
     // SAFETY: setup returns true only after read_config initialized every field.
-    let mut config = unsafe { config.assume_init() };
+    let config = unsafe { config.assume_init_mut() };
     // SAFETY: request one complete menu. calloc aligns it and zeros all raw pointers and the count.
     let raw = unsafe { calloc(1, core::mem::size_of::<DeckMenu>()) }.cast::<DeckMenu>();
     if raw.is_null() {
@@ -178,11 +178,11 @@ pub extern "C" fn anki_standalone_open() {
     } else {
         // SAFETY: the checked allocation has no other owner. Null slots and a zero count form an empty menu.
         let menu = unsafe { &mut *raw };
-        menu.run(&config);
+        menu.run(config);
         // SAFETY: clear released the label pairs. The final menu borrow ended before freeing its base.
         unsafe {
             free(raw.cast());
         }
     }
-    inkboy_anki_finish(&mut config);
+    inkboy_anki_finish(config);
 }

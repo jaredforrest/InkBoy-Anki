@@ -2,7 +2,7 @@ use super::{
     CStr, JOURNAL, LocalConfig, SNAPSHOT, access, anki_wifi_start, anki_wifi_stop, fclose, ferror,
     fflush, fileno, fopen, fprintf, fread, fsync, game_storage_mount, inkboy_anki_current_millis,
     inkboy_anki_prepare_hardware, inkboy_anki_refresh, inkboy_anki_restore_hardware,
-    inkboy_anki_sync_clock, notice, ptr, screen_failed, screen_message,
+    inkboy_anki_sync_clock, notice, screen_failed, screen_message,
 };
 
 const CONFIG: &CStr = c"/sdcard/inkboy/standalone.cfg";
@@ -150,9 +150,9 @@ pub(super) fn inkboy_anki_finish(config: &mut LocalConfig) {
     {
         inkboy_anki_sync_now(config, false);
     }
-    // Explicitly clear the credentials before returning to the player.
+    config.clear();
+    // SAFETY: setup saved the previous hardware mode on this task before entering the menu.
     unsafe {
-        ptr::write_bytes(config, 0, 1);
         inkboy_anki_restore_hardware();
     }
 }
