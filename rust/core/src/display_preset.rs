@@ -70,6 +70,7 @@ fn pulses(value: u8) -> bool {
 }
 fn name_bytes(name: &[c_char; 21]) -> Option<&[u8]> {
     let end = name.iter().position(|&b| b == 0)?;
+    // SAFETY: The terminator search bounds end within the array and c_char has byte size and alignment.
     Some(unsafe { slice::from_raw_parts(name.as_ptr().cast(), end) })
 }
 fn valid_name(name: &[u8]) -> bool {
@@ -106,24 +107,28 @@ fn same(a: &Preset, b: &Preset) -> bool {
 /// Name is a valid NUL-terminated string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_preset_name_valid(name: *const c_char) -> bool {
+    // SAFETY: The caller guarantees termination for non-null names and keeps the text live for validation.
     !name.is_null() && valid_name(unsafe { CStr::from_ptr(name) }.to_bytes())
 }
 /// # Safety
 /// Name is a valid NUL-terminated string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_preset_is_default_name(name: *const c_char) -> bool {
+    // SAFETY: The non-null input is a caller-owned C string retained through the comparison.
     !name.is_null() && is_default(unsafe { CStr::from_ptr(name) }.to_bytes())
 }
 /// # Safety
 /// Preset must be initialized.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_preset_valid(preset: *const Preset) -> bool {
+    // SAFETY: The caller provides a readable preset or null, which as_ref maps to None.
     unsafe { preset.as_ref() }.is_some_and(valid)
 }
 /// # Safety
 /// Both presets must be initialized.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_preset_same_settings(a: *const Preset, b: *const Preset) -> bool {
+    // SAFETY: Both optional presets are borrowed only for comparison and may alias immutably.
     match unsafe { (a.as_ref(), b.as_ref()) } {
         (Some(a), Some(b)) => same(a, b),
         _ => false,
@@ -182,14 +187,12 @@ pub unsafe extern "C" fn display_preset_active_label(mode: u32, label: *mut c_ch
     let suffix = if modified { b" *".as_slice() } else { b"" };
     let mut used = 0;
     for &b in name.iter().chain(suffix).take(size - 1) {
-        unsafe {
-            label.add(used).write(b as c_char);
-        }
+        // SAFETY: Iteration reserves one byte for the terminator inside the supplied output capacity.
+        unsafe { label.add(used).write(b as c_char) };
         used += 1;
     }
-    unsafe {
-        label.add(used).write(0);
-    }
+    // SAFETY: The positive capacity and bounded iteration guarantee used is below size.
+    unsafe { label.add(used).write(0) };
 }
 
 mod storage;

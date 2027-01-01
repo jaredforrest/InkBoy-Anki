@@ -24,6 +24,7 @@ struct Handle(u32);
 impl Handle {
     fn open(mode: c_int) -> Result<Self, c_int> {
         let mut handle = 0;
+        // SAFETY: The static namespace and writable handle slot live through the NVS open call.
         let status = unsafe { nvs_open(c"inkboy".as_ptr(), mode, &mut handle) };
         if status == 0 {
             Ok(Self(handle))
@@ -34,6 +35,7 @@ impl Handle {
 }
 impl Drop for Handle {
     fn drop(&mut self) {
+        // SAFETY: Only successful open constructs this owner and Drop releases its handle once.
         unsafe {
             nvs_close(self.0);
         }
@@ -43,11 +45,13 @@ fn read_values(handle: u32, mode: usize) -> Result<Preset, c_int> {
     let mut preset = DEFAULTS[mode];
     if mode == 1 {
         let status =
+            // SAFETY: The mode selects a static key and the preset owns a complete writable gray profile.
             unsafe { gray_profile_nvs_get(handle, VALUES[mode].as_ptr(), &mut preset.gray) };
         return if status == 0 { Ok(preset) } else { Err(status) };
     }
     let mut blob = [0u8; 3];
     let mut size = 3;
+    // SAFETY: The size slot starts at the three-byte destination capacity and remains writable.
     let status = unsafe {
         nvs_get_blob(
             handle,
@@ -69,9 +73,11 @@ fn read_values(handle: u32, mode: usize) -> Result<Preset, c_int> {
 fn write_values(handle: u32, preset: &Preset) -> c_int {
     let mode = preset.mode as usize;
     if mode == 1 {
+        // SAFETY: The complete profile and static mode key outlive the synchronous NVS write.
         return unsafe { gray_profile_nvs_set(handle, VALUES[mode].as_ptr(), &preset.gray) };
     }
     let blob = [1, preset.black_pulses, preset.white_pulses];
+    // SAFETY: The driver copies exactly the initialized version and two pulse counts from blob.
     unsafe {
         nvs_set_blob(
             handle,
@@ -97,12 +103,14 @@ fn load_mode(handle: u32, mode: usize) -> c_int {
     };
     let mut name = [0; 21];
     let mut size = name.len();
+    // SAFETY: The NVS size argument bounds the string read to the writable name buffer.
     if unsafe { nvs_get_str(handle, NAME[mode].as_ptr(), name.as_mut_ptr(), &mut size) } == 0
         && name_bytes(&name).is_some_and(valid_name)
     {
         loaded.name = name;
     }
     let mut flag = 0;
+    // SAFETY: The selected key is terminated and flag provides one writable byte.
     let has_flag = unsafe { nvs_get_u8(handle, MODIFIED[mode].as_ptr(), &mut flag) } == 0;
     let mut modified = has_flag && flag == 1;
     if name_bytes(&loaded.name).is_some_and(is_default) && !same(&loaded, &DEFAULTS[mode]) {
@@ -139,6 +147,7 @@ pub extern "C" fn display_preset_load_active() -> c_int {
 /// Preset must point to an initialized object.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_preset_set_active(preset: *const Preset, modified: bool) -> c_int {
+    // SAFETY: The caller keeps a non-null preset readable through validation and the local copy.
     let Some(preset) = (unsafe { preset.as_ref() }) else {
         return INVALID;
     };
@@ -165,12 +174,15 @@ pub unsafe extern "C" fn display_preset_set_active(preset: *const Preset, modifi
     let mode = stored.mode as usize;
     let mut status = write_values(handle.0, &stored);
     if status == 0 {
+        // SAFETY: The stored name was checked for an in-bounds terminator and is retained through the write.
         status = unsafe { nvs_set_str(handle.0, NAME[mode].as_ptr(), stored.name.as_ptr()) };
     }
     if status == 0 {
+        // SAFETY: The owner retains its open handle through the single-byte modification flag update.
         status = unsafe { nvs_set_u8(handle.0, MODIFIED[mode].as_ptr(), u8::from(modified)) };
     }
     if status == 0 {
+        // SAFETY: Commit operates on the same live handle used for all successful writes.
         status = unsafe { nvs_commit(handle.0) };
     }
     if status == 0 {

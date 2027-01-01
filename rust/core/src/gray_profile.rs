@@ -63,6 +63,7 @@ pub unsafe extern "C" fn gray_profile_nvs_get(
     }
     let mut stored = [0; SIZE];
     let mut size = SIZE;
+    // SAFETY: The key is terminated and size is initialized to the full local storage capacity.
     let result = unsafe { nvs_get_blob(handle, key, stored.as_mut_ptr().cast(), &mut size) };
     if result != 0 {
         return result;
@@ -70,6 +71,7 @@ pub unsafe extern "C" fn gray_profile_nvs_get(
     if size != SIZE || !valid(&stored) {
         return INVALID;
     }
+    // SAFETY: The caller supplies a writable profile and validation accepted the exact stored length.
     unsafe {
         profile.write(stored);
     }
@@ -83,8 +85,10 @@ pub unsafe extern "C" fn gray_profile_nvs_set(
     key: *const c_char,
     profile: *const [u8; SIZE],
 ) -> c_int {
+    // SAFETY: The caller retains a readable profile array or supplies null for rejection.
     if key.is_null() || !unsafe { profile.as_ref() }.is_some_and(valid) {
         return INVALID;
     }
+    // SAFETY: The checked profile supplies SIZE readable bytes while the NVS write copies them.
     unsafe { nvs_set_blob(handle, key, profile.cast(), SIZE) }
 }

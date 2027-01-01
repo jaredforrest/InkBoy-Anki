@@ -126,6 +126,7 @@ fn locked<R>(f: impl FnOnce(&mut State) -> R) -> R {
         inkboy_audio_lock();
     }
     let _guard = Unlock;
+    // SAFETY: The live unlock guard excludes other tasks and these private callbacks never reenter locked.
     f(unsafe { &mut *STATE.0.get() })
 }
 impl State {

@@ -121,12 +121,14 @@ impl<T> Critical<T> {
             // ESP-IDF permits recursive acquisition on the same core. Prevent
             // that from creating a second mutable borrow of this particular cell.
             if self.taken.swap(true, Ordering::Relaxed) {
+                // SAFETY: Balance only this recursive acquisition, leaving the outer borrow and its guard intact.
                 unsafe {
                     inkboy_state_unlock();
                 }
                 panic!("recursive critical state access");
             }
             let _unlock = Unlock(&self.taken);
+            // SAFETY: The SDK lock excludes other tasks and the taken flag excludes nested access on this core.
             f(unsafe { &mut *self.inner.get() })
         }
     }
