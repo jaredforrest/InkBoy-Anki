@@ -1,6 +1,7 @@
 //! Exercise the firmware's C ABI with the official Anki sync server over loopback.
 //! The two SQL fixtures contain synthetic cards generated using official Anki.
 use inkboy_core::{collection::Card, deck_config::DeckConfig, study_session::Session};
+use inkboy_core::{review_record::Grade, sync_client::RefreshPaths, sync_wire::Request};
 use libloading::Library;
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -17,12 +18,12 @@ use std::{
 
 #[path = "anki_sync/firmware.rs"]
 mod firmware;
+#[path = "anki_sync/merged.rs"]
+mod merged;
 #[path = "anki_sync/refresh.rs"]
 mod refresh;
 #[path = "anki_sync/review.rs"]
 mod review;
-#[path = "anki_sync/merged.rs"]
-mod merged;
 #[path = "anki_sync/server.rs"]
 mod server;
 #[path = "anki_sync/transport.rs"]
@@ -68,14 +69,16 @@ impl Roundtrip<'_> {
         // SAFETY: The request is synchronous and the sink exclusively borrows output until it returns.
         let mut wire = |limit| unsafe {
             output.clear();
-            (self.firmware.anki_wire_request)(
+            (self.firmware.anki_send_request)(
                 &self.client.transport,
-                c"meta".as_ptr(),
-                head.as_ptr(),
-                payload.as_ptr(),
-                payload.to_bytes().len(),
+                Request {
+                    method: c"meta".as_ptr(),
+                    header: head.as_ptr(),
+                    json: payload.as_ptr(),
+                    length: payload.to_bytes().len(),
+                },
                 limit,
-                sink,
+                Some(sink),
                 (&mut output as *mut Vec<u8>).cast(),
             )
         };

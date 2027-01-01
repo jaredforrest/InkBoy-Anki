@@ -1,7 +1,7 @@
 use super::{
-    Card, Config, Json, MAX_SAFE_INTEGER, Memory, Printed, RawJson, Time, c_int,
-    cJSON_AddBoolToObject, cJSON_CreateString, cJSON_DeleteItemFromObjectCaseSensitive,
-    cJSON_IsObject, cJSON_Parse, json::numeric_value, number_array, ptr, round, scheduler,
+    Card, Config, Json, MAX_SAFE_INTEGER, Memory, Printed, Time, c_int, cJSON_AddBoolToObject,
+    cJSON_CreateString, cJSON_DeleteItemFromObjectCaseSensitive, cJSON_IsObject, cJSON_Parse,
+    json::numeric_value, number_array, round, scheduler,
 };
 
 fn old_card(card: &Card, data: &Json) -> scheduler::Card {
@@ -105,17 +105,25 @@ unsafe fn read_metadata(card: &Card, review_id: i64, elapsed_ms: u32) -> Option<
     Some(data)
 }
 
-struct Grade {
-    review_id: i64,
-    rating: u32,
-    elapsed_ms: u32,
+#[repr(C)]
+pub struct Grade {
+    pub review_id: i64,
+    pub rating: u32,
+    pub duration: u32,
 }
 
-unsafe fn record(card: &Card, config: &Config, time: &Time, grade: Grade) -> Option<Json> {
+/// # Safety
+/// Optional card data must remain a readable C string throughout encoding.
+pub(crate) unsafe fn record(
+    card: &Card,
+    config: &Config,
+    time: &Time,
+    grade: Grade,
+) -> Option<Json> {
     let Grade {
         review_id,
         rating,
-        elapsed_ms,
+        duration: elapsed_ms,
     } = grade;
     // SAFETY: The caller retains the card and its optional C metadata for the entire review.
     let data = unsafe { read_metadata(card, review_id, elapsed_ms) }?;
@@ -152,31 +160,4 @@ unsafe fn record(card: &Card, config: &Config, time: &Time, grade: Grade) -> Opt
         return None;
     }
     Some(record)
-}
-
-/// # Safety
-/// Card, config and time must be valid initialized objects. Optional card data
-/// must remain a readable NUL-terminated string until encoding finishes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn anki_review_record(
-    card: *const Card,
-    config: *const Config,
-    time: *const Time,
-    review_id: i64,
-    rating: u32,
-    elapsed_ms: u32,
-) -> RawJson {
-    let (Some(card), Some(config), Some(time)) =
-        // SAFETY: Each non-null input is initialized and borrowed only for this call.
-        (unsafe { (card.as_ref(), config.as_ref(), time.as_ref()) })
-    else {
-        return ptr::null_mut();
-    };
-    let grade = Grade {
-        review_id,
-        rating,
-        elapsed_ms,
-    };
-    // SAFETY: The inputs were checked above and the card retains its metadata during encoding.
-    unsafe { record(card, config, time, grade) }.map_or(ptr::null_mut(), Json::into_raw)
 }

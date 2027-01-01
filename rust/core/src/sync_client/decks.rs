@@ -1,6 +1,6 @@
 use super::{
-    CStr, Json, Pending, Statement, anki_deck_add_review, anki_deck_wire, c_int, find_row,
-    sqlite3_bind_text, sqlite3_column_int64, sqlite3_column_text,
+    CStr, Json, Pending, Statement, anki_deck_wire, c_int, find_row, sqlite3_bind_text,
+    sqlite3_column_int64, sqlite3_column_text, update_review_counts,
 };
 use crate::deck_wire::ReviewDelta;
 
@@ -44,17 +44,7 @@ fn add_deck_delta(p: &Pending, id: i64, change: ReviewDelta) -> Option<()> {
         decks.push(json)?;
     }
     // SAFETY: The deck is a live child of the retained array, including after a successful insertion.
-    unsafe {
-        anki_deck_add_review(
-            deck,
-            change.day,
-            change.new_delta,
-            change.review_delta,
-            change.milliseconds,
-            change.mtime,
-        )
-    }
-    .then_some(())
+    unsafe { update_review_counts(deck, change) }
 }
 pub(super) fn deck_deltas(p: &Pending, id: i64, change: ReviewDelta) -> Option<()> {
     let stmt =

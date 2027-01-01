@@ -1,4 +1,4 @@
-use super::{CStr, Card, Connection, DeckConfig, Roundtrip, Session, millis, now, ptr};
+use super::{CStr, Card, Connection, DeckConfig, Grade, Roundtrip, Session, millis, now, ptr};
 impl Roundtrip<'_> {
     fn open_review(&self) -> (Session, Card, DeckConfig) {
         // SAFETY: Session and Card contain only zero-valid scalar, array and raw pointer fields.
@@ -92,14 +92,16 @@ impl Roundtrip<'_> {
             assert_eq!(config.reviews_per_day, 200);
             assert_eq!(&config.scheduler.learning_steps[..2], &[60, 600]);
             assert!((config.scheduler.desired_retention - 0.9).abs() < 0.0001);
-            assert!((self.firmware.anki_study_grade)(
+            assert!((self.firmware.anki_submit_grade)(
                 &mut session,
                 self.log.as_ptr(),
                 &mut card,
                 &config,
-                millis(),
-                3,
-                2000
+                Grade {
+                    review_id: millis(),
+                    rating: 3,
+                    duration: 2000
+                },
             ));
             (self.firmware.anki_card_clear)(&mut card);
             (self.firmware.anki_study_close)(&mut session);
@@ -143,14 +145,16 @@ impl Roundtrip<'_> {
                 ),
                 0
             );
-            assert!((self.firmware.anki_study_grade)(
+            assert!((self.firmware.anki_submit_grade)(
                 &mut session,
                 self.log.as_ptr(),
                 &mut card,
                 &config,
-                millis() + 1,
-                1,
-                2000
+                Grade {
+                    review_id: millis() + 1,
+                    rating: 1,
+                    duration: 2000
+                },
             ));
             (self.firmware.anki_card_clear)(&mut card);
             (self.firmware.anki_study_close)(&mut session);

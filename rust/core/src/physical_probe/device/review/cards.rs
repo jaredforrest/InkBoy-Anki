@@ -1,6 +1,6 @@
 use super::{
     CStr, Card, DeckConfig, FONTS, JOURNAL, SNAPSHOT, Session, anki_card_clear, anki_study_close,
-    anki_study_grade, anki_study_next, anki_study_open, elapsed, esp_log_write,
+    anki_study_next, anki_study_open, anki_submit_grade, elapsed, esp_log_write,
     inkboy_anki_current_millis, memory, ptr, screen_panel, screen_present, start, time, vTaskDelay,
 };
 use crate::{
@@ -106,6 +106,14 @@ pub(super) fn render(card: &Card, deck: u32, live: bool) -> bool {
     true
 }
 
+fn sample_grade(stamp: i64) -> crate::review_record::Grade {
+    crate::review_record::Grade {
+        review_id: stamp,
+        rating: 3,
+        duration: 1200,
+    }
+}
+
 pub(super) fn review(name: &CStr, index: u32) -> bool {
     let mut study = MaybeUninit::<Session>::uninit();
     // SAFETY: The C card record contains integers, raw pointers and byte arrays with valid zero defaults.
@@ -125,7 +133,12 @@ pub(super) fn review(name: &CStr, index: u32) -> bool {
             log!(1, c"STUDY_OPEN_FAILED %d\n", status);
             return false;
         }
-        let status = anki_study_next(study.as_mut_ptr(), name.as_ptr(), &mut card, deck.as_mut_ptr());
+        let status = anki_study_next(
+            study.as_mut_ptr(),
+            name.as_ptr(),
+            &mut card,
+            deck.as_mut_ptr(),
+        );
         log!(
             3,
             c"NEXT_CARD %s %d MS %lld\n",
@@ -142,14 +155,12 @@ pub(super) fn review(name: &CStr, index: u32) -> bool {
         let stamp = inkboy_anki_current_millis();
         let t = start();
         let ok = rendered
-            && anki_study_grade(
+            && anki_submit_grade(
                 study.as_mut_ptr(),
                 JOURNAL.as_ptr(),
                 &mut card,
                 deck.as_ptr(),
-                stamp,
-                3,
-                1200,
+                sample_grade(stamp),
             );
         log!(
             3,

@@ -115,4 +115,4 @@ fn error(code: usize) -> bool {
 }
 
 mod stream;
-pub use stream::anki_wire_request;
+pub use stream::{Request, anki_send_request};

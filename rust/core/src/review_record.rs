@@ -124,4 +124,5 @@ pub unsafe extern "C" fn anki_record_apply(record: RawJson, card: *mut Card) -> 
 }
 
 mod encode;
-pub use encode::anki_review_record;
+pub use encode::Grade;
+pub(crate) use encode::record;

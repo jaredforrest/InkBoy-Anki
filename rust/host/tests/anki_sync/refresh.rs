@@ -49,21 +49,25 @@ impl Roundtrip<'_> {
                 &mut uploaded
             ));
             (*self.adapter.get()).drop_finish = true;
-            assert!(!(self.firmware.anki_sync_refresh)(
+            assert!(!(self.firmware.anki_refresh_collection)(
                 &mut self.client,
-                self.snap.as_ptr(),
-                self.log.as_ptr(),
-                self.staging.as_ptr(),
-                self.backup.as_ptr(),
+                RefreshPaths {
+                    snapshot: self.snap.as_ptr(),
+                    journal: self.log.as_ptr(),
+                    temporary: self.staging.as_ptr(),
+                    backup: self.backup.as_ptr()
+                },
                 &mut uploaded
             ));
             assert!(self.journal.exists());
-            assert!((self.firmware.anki_sync_refresh)(
+            assert!((self.firmware.anki_refresh_collection)(
                 &mut self.client,
-                self.snap.as_ptr(),
-                self.log.as_ptr(),
-                self.staging.as_ptr(),
-                self.backup.as_ptr(),
+                RefreshPaths {
+                    snapshot: self.snap.as_ptr(),
+                    journal: self.log.as_ptr(),
+                    temporary: self.staging.as_ptr(),
+                    backup: self.backup.as_ptr()
+                },
                 &mut uploaded
             ));
             assert_eq!(uploaded, 0);
@@ -75,23 +79,27 @@ impl Roundtrip<'_> {
         unsafe {
             let mut uploaded = 0;
             let previous_downloads = (*self.adapter.get()).downloads;
-            assert!((self.firmware.anki_sync_refresh)(
+            assert!((self.firmware.anki_refresh_collection)(
                 &mut self.client,
-                self.snap.as_ptr(),
-                self.log.as_ptr(),
-                self.staging.as_ptr(),
-                self.backup.as_ptr(),
+                RefreshPaths {
+                    snapshot: self.snap.as_ptr(),
+                    journal: self.log.as_ptr(),
+                    temporary: self.staging.as_ptr(),
+                    backup: self.backup.as_ptr()
+                },
                 &mut uploaded
             ));
             assert_eq!(uploaded, 1);
             assert_eq!((*self.adapter.get()).downloads - previous_downloads, 1);
             let db = Connection::open(&self.snapshot).unwrap();
-            let queue: i64 = db.query_row(
-                "select queue from cards c join notes n on n.id=c.nid
+            let queue: i64 = db
+                .query_row(
+                    "select queue from cards c join notes n on n.id=c.nid
                  where n.flds='什么'||char(31)||'what?'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert_eq!(queue, -1);
             assert!(
                 db.query_row(
@@ -119,12 +127,14 @@ impl Roundtrip<'_> {
             drop(damaged);
             std::fs::remove_file(self.root.join("backup.anki2")).unwrap();
             let previous_downloads = (*self.adapter.get()).downloads;
-            assert!((self.firmware.anki_sync_refresh)(
+            assert!((self.firmware.anki_refresh_collection)(
                 &mut self.client,
-                self.snap.as_ptr(),
-                self.log.as_ptr(),
-                self.staging.as_ptr(),
-                self.backup.as_ptr(),
+                RefreshPaths {
+                    snapshot: self.snap.as_ptr(),
+                    journal: self.log.as_ptr(),
+                    temporary: self.staging.as_ptr(),
+                    backup: self.backup.as_ptr()
+                },
                 &mut uploaded
             ));
             assert_eq!(uploaded, 0);
@@ -148,12 +158,14 @@ impl Roundtrip<'_> {
             let mut uploaded = 99;
             // SAFETY: Invalid paths are null or live C strings. All outputs are writable.
             let ok = unsafe {
-                (self.firmware.anki_sync_refresh)(
+                (self.firmware.anki_refresh_collection)(
                     &mut self.client,
-                    self.snap.as_ptr(),
-                    self.log.as_ptr(),
-                    staging,
-                    self.backup.as_ptr(),
+                    RefreshPaths {
+                        snapshot: self.snap.as_ptr(),
+                        journal: self.log.as_ptr(),
+                        temporary: staging,
+                        backup: self.backup.as_ptr(),
+                    },
                     &mut uploaded,
                 )
             };

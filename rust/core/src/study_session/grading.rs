@@ -1,7 +1,7 @@
 use super::{
-    CStr, Card, DeckConfig, Json, Session, State, Statement, Time, anki_review_record,
-    anki_study_time, c_char, cJSON_PrintUnformatted, cJSON_free, journal, number,
-    pending, recover_memory, sqlite3_column_int64,
+    CStr, Card, DeckConfig, Json, Session, State, Statement, Time, anki_study_time, c_char,
+    cJSON_PrintUnformatted, cJSON_free, journal, number, pending, record, recover_memory,
+    sqlite3_column_int64,
 };
 
 fn lookup_last_review(session: &Session, card: &Card, data: &Option<Json>) -> Option<i64> {
@@ -28,26 +28,18 @@ fn lookup_last_review(session: &Session, card: &Card, data: &Option<Json>) -> Op
     }
     Some(last_review)
 }
-pub(super) struct Grade {
-    pub(super) review_id: i64,
-    pub(super) rating: u32,
-    pub(super) duration: u32,
-}
+pub(super) use crate::review_record::Grade;
 pub(super) fn grade(
     session: &mut Session,
     journal: &CStr,
     card: &mut Card,
     config: &DeckConfig,
-    Grade {
-        review_id,
-        rating,
-        mut duration,
-    }: Grade,
+    mut answer: Grade,
 ) -> Option<()> {
     recover_memory(session, card, &config.scheduler)?;
     let data = super::card_json(card, || None);
     let last_review = lookup_last_review(session, card, &data)?;
-    let now = review_id / 1000;
+    let now = answer.review_id / 1000;
     let mut time = Time::default();
     if now < session.time.now
         // SAFETY: The open session outlives the lookup and time is an exclusive local result.
@@ -63,13 +55,11 @@ pub(super) fn grade(
     {
         return None;
     }
-    if config.cap_answer_seconds != 0 && duration / 1000 > config.cap_answer_seconds {
-        duration = config.cap_answer_seconds * 1000;
+    if config.cap_answer_seconds != 0 && answer.duration / 1000 > config.cap_answer_seconds {
+        answer.duration = config.cap_answer_seconds * 1000;
     }
     // SAFETY: The loaded card owns its fields and both schedule inputs stay live through serialization.
-    let record = Json::new(unsafe {
-        anki_review_record(card, &config.scheduler, &time, review_id, rating, duration)
-    })?;
+    let record = unsafe { record(card, &config.scheduler, &time, answer) }?;
     // SAFETY: The owned review object remains live while cJSON allocates the print buffer.
     let payload = unsafe { cJSON_PrintUnformatted(record.0) };
     if payload.is_null() {
@@ -78,7 +68,8 @@ pub(super) fn grade(
     // SAFETY: Successful cJSON printing returns a terminated string owned until cJSON_free below.
     let length = unsafe { CStr::from_ptr(payload) }.to_bytes().len();
     // SAFETY: The caller retains the journal path and the encoded record stays live until append returns.
-    let ok = unsafe { journal::anki_journal_append(journal.as_ptr(), payload.cast(), length) } == State::Ok;
+    let ok = unsafe { journal::anki_journal_append(journal.as_ptr(), payload.cast(), length) }
+        == State::Ok;
     // SAFETY: The record has been synchronously consumed and its print buffer is released exactly once.
     unsafe {
         cJSON_free(payload.cast());
@@ -93,14 +84,12 @@ pub(super) fn grade(
 /// # Safety
 /// Session must be open, card and config valid, journal a C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn anki_study_grade(
+pub unsafe extern "C" fn anki_submit_grade(
     session: *mut Session,
     journal: *const c_char,
     card: *mut Card,
     config: *const DeckConfig,
-    review_id: i64,
-    rating: u32,
-    duration: u32,
+    answer: Grade,
 ) -> bool {
     let (Some(session), Some(card), Some(config)) =
         // SAFETY: The caller grants disjoint session and card access and an initialized deck configuration.
@@ -116,11 +105,7 @@ pub unsafe extern "C" fn anki_study_grade(
             unsafe { CStr::from_ptr(journal) },
             card,
             config,
-            Grade {
-                review_id,
-                rating,
-                duration,
-            },
+            answer,
         )
         .is_some()
 }

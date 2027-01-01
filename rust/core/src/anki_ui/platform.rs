@@ -1,7 +1,7 @@
 use crate::{
     display_config::{DisplayConfig, display_config_get, display_config_set},
     local_config::LocalConfig,
-    sync_client::{Client, anki_sync_refresh},
+    sync_client::{Client, anki_refresh_collection},
     target_abi::sdk::{DISPLAY_DITHERED, MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM},
     transport_policy::esp::{Context, anki_esp_transport},
 };
@@ -85,12 +85,14 @@ unsafe extern "C" fn inkboy_anki_refresh(key: *const c_char, uploaded: *mut u32)
             key,
             session: session.as_ptr().cast(),
         };
-        let ok = anki_sync_refresh(
+        let ok = anki_refresh_collection(
             &mut client,
-            c"/sdcard/inkboy/collection.anki2".as_ptr(),
-            c"/sdcard/inkboy/reviews.log".as_ptr(),
-            c"/sdcard/inkboy/collection.new".as_ptr(),
-            c"/sdcard/inkboy/collection.previous".as_ptr(),
+            crate::sync_client::RefreshPaths {
+                snapshot: c"/sdcard/inkboy/collection.anki2".as_ptr(),
+                journal: c"/sdcard/inkboy/reviews.log".as_ptr(),
+                temporary: c"/sdcard/inkboy/collection.new".as_ptr(),
+                backup: c"/sdcard/inkboy/collection.previous".as_ptr(),
+            },
             uploaded,
         );
         esp_log_write(

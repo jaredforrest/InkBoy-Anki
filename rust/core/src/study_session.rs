@@ -6,9 +6,9 @@ use crate::{
     fsrs::{self, Memory},
     journal::{self, State},
     review_record::{
-        Json, RawJson, anki_record_apply, anki_review_record, cJSON_Delete,
-        cJSON_DeleteItemFromObjectCaseSensitive, cJSON_GetArraySize, cJSON_IsArray, cJSON_IsNumber,
-        cJSON_IsObject, cJSON_Parse, cJSON_PrintUnformatted, cJSON_free,
+        Json, RawJson, anki_record_apply, cJSON_Delete, cJSON_DeleteItemFromObjectCaseSensitive,
+        cJSON_GetArraySize, cJSON_IsArray, cJSON_IsNumber, cJSON_IsObject, cJSON_Parse,
+        cJSON_PrintUnformatted, cJSON_free, record,
     },
     scheduler::{Config, Time},
     study_time::anki_study_time,
@@ -111,7 +111,8 @@ pub(crate) unsafe fn stored_revlog(
     expected: impl Fn(c_int) -> Option<i64>,
 ) -> Option<bool> {
     // SAFETY: The caller retains the database and the review identifier is bound by value.
-    let stmt = unsafe { Statement::prepare(db, c"select * from revlog where id=?", Some(id)) }.ok()?;
+    let stmt =
+        unsafe { Statement::prepare(db, c"select * from revlog where id=?", Some(id)) }.ok()?;
     match stmt.step() {
         101 => Some(false),
         100 => {
@@ -152,7 +153,7 @@ pub use selection::anki_study_next;
 mod memory;
 use memory::recover_memory;
 mod grading;
-pub use grading::anki_study_grade;
+pub use grading::anki_submit_grade;
 #[cfg(all(feature = "app", target_arch = "xtensa"))]
 mod reviewer;
 #[cfg(all(feature = "app", target_arch = "xtensa"))]

@@ -1,6 +1,6 @@
 use super::{
     CStr, Client, DATABASE_LIMIT, Database, ENOENT, O_CREAT, O_EXCL, O_WRONLY, Statement,
-    anki_wire_request, c_char, c_int, c_void, close, fclose, fdopen, fflush, fsync, fwrite,
+    anki_send_request, c_char, c_int, c_void, close, fclose, fdopen, fflush, fsync, fwrite,
     journal, make_header, open, rename, sqlite3_column_text, unlink,
 };
 
@@ -97,12 +97,14 @@ pub unsafe extern "C" fn anki_sync_download(client: *mut Client, new_path: *cons
     if !file.is_null() {
         // SAFETY: The synchronous request borrows the live header and open stream through flush.
         ok = unsafe {
-            anki_wire_request(
+            anki_send_request(
                 &client.transport,
-                c"download".as_ptr(),
-                header.0,
-                c"{}".as_ptr(),
-                2,
+                crate::sync_wire::Request {
+                    method: c"download".as_ptr(),
+                    header: header.0,
+                    json: c"{}".as_ptr(),
+                    length: 2,
+                },
                 DATABASE_LIMIT,
                 Some(file_sink),
                 file,

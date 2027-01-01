@@ -1,17 +1,17 @@
-use crate::device_status::esp_timer_get_time;
 use super::super::settings::Settings;
 use super::{
     CStr, DISPLAY_DITHERED, ENOENT, LIVE, Ptr, TEST, Text, c_char, display_config_get,
     display_config_set, esp_log_write, fclose, fopen, memory, mount, ptr, unlink,
 };
+use crate::device_status::esp_timer_get_time;
 use crate::{
     anki_ui::platform,
     collection::{Card, anki_card_clear},
     deck_config::DeckConfig,
     study_session::{
-        Session, anki_study_close, anki_study_grade, anki_study_next, anki_study_open,
+        Session, anki_study_close, anki_study_next, anki_study_open, anki_submit_grade,
     },
-    sync_client::{Client, anki_sync_refresh},
+    sync_client::{Client, anki_refresh_collection},
     transport_policy::esp::{Context, test_transport},
 };
 mod cards;
@@ -119,12 +119,14 @@ fn refresh(cfg: &Settings, upload: bool) -> bool {
     let t = start();
     // SAFETY: The client borrows the retained session and key. Paths are static and uploaded is writable.
     let ok = unsafe {
-        anki_sync_refresh(
+        anki_refresh_collection(
             &mut client,
-            SNAPSHOT.as_ptr(),
-            JOURNAL.as_ptr(),
-            NEXT.as_ptr(),
-            PREVIOUS.as_ptr(),
+            crate::sync_client::RefreshPaths {
+                snapshot: SNAPSHOT.as_ptr(),
+                journal: JOURNAL.as_ptr(),
+                temporary: NEXT.as_ptr(),
+                backup: PREVIOUS.as_ptr(),
+            },
             &mut uploaded,
         )
     };

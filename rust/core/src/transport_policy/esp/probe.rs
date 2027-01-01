@@ -48,12 +48,14 @@ fn wire() {
     };
     // SAFETY: reject and close ignore their context. Both JSON bytes lie in a static C string.
     let ok = unsafe {
-        sync_wire::anki_wire_request(
+        sync_wire::anki_send_request(
             &fake,
-            c"meta".as_ptr(),
-            c"{}".as_ptr(),
-            c"{}".as_ptr(),
-            2,
+            crate::sync_wire::Request {
+                method: c"meta".as_ptr(),
+                header: c"{}".as_ptr(),
+                json: c"{}".as_ptr(),
+                length: 2,
+            },
             1024,
             Some(discard),
             ptr::null_mut(),

@@ -1,5 +1,5 @@
 use super::{
-    Buffer, CStr, Client, JSON_LIMIT, Json, ManuallyDrop, Printed, RawJson, anki_wire_request,
+    Buffer, CStr, Client, JSON_LIMIT, Json, ManuallyDrop, Printed, RawJson, anki_send_request,
     c_char, c_int, c_void, cJSON_CreateString, cJSON_Duplicate, cJSON_GetArraySize, cJSON_IsArray,
     cJSON_IsObject, cJSON_IsTrue, cJSON_Parse, cJSON_ParseWithLengthOpts, cJSON_ReplaceItemInArray,
     cJSON_ReplaceItemInObjectCaseSensitive, get, ptr, realloc,
@@ -100,12 +100,14 @@ pub(super) fn request(client: &Client, method: &CStr, payload: Option<&Json>) ->
     };
     // SAFETY: Body, header and response outlive all synchronous callbacks for this request.
     if !unsafe {
-        anki_wire_request(
+        anki_send_request(
             &client.transport,
-            method.as_ptr(),
-            header.0,
-            json,
-            length,
+            crate::sync_wire::Request {
+                method: method.as_ptr(),
+                header: header.0,
+                json,
+                length,
+            },
             JSON_LIMIT,
             Some(json_sink),
             (&mut response as *mut Buffer).cast(),

@@ -99,22 +99,28 @@ fn publish(
     // SAFETY: Installation succeeded and journal names a different file from the snapshot.
     (unsafe { anki_sync_confirm(snapshot.as_ptr(), journal.as_ptr()) }) && remove(journal)
 }
+/// Files used during journal replay and atomic snapshot replacement.
+#[repr(C)]
+pub struct RefreshPaths {
+    pub snapshot: *const c_char,
+    pub journal: *const c_char,
+    pub temporary: *const c_char,
+    pub backup: *const c_char,
+}
+
 /// # Safety
 /// Client must be valid and uploaded writable. Non-null paths must remain valid
 /// C strings throughout the call. Null or duplicate paths fail before any writes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn anki_sync_refresh(
+pub unsafe extern "C" fn anki_refresh_collection(
     client: *mut Client,
-    snapshot: *const c_char,
-    journal: *const c_char,
-    temporary: *const c_char,
-    backup: *const c_char,
+    files: RefreshPaths,
     uploaded: *mut u32,
 ) -> bool {
     if client.is_null() || uploaded.is_null() {
         return false;
     }
-    let paths = [snapshot, journal, temporary, backup];
+    let paths = [files.snapshot, files.journal, files.temporary, files.backup];
     if paths.iter().any(|p| p.is_null()) {
         return false;
     }

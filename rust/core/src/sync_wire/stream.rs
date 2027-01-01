@@ -68,11 +68,13 @@ unsafe fn receive(
     }
     Some(received && remaining == 0)
 }
-struct Request {
-    method: *const c_char,
-    header: *const c_char,
-    json: *const c_char,
-    length: usize,
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Request {
+    pub method: *const c_char,
+    pub header: *const c_char,
+    pub json: *const c_char,
+    pub length: usize,
 }
 
 unsafe fn request(transport: &Transport, request: Request, response: ResponseSink) -> Option<bool> {
@@ -129,16 +131,19 @@ unsafe fn request(transport: &Transport, request: Request, response: ResponseSin
 /// initialize exactly the reported prefix within capacity. Callbacks must
 /// not retain borrowed buffers, and close must accept a failed open attempt.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn anki_wire_request(
+pub unsafe extern "C" fn anki_send_request(
     transport: *const Transport,
-    method: *const c_char,
-    header: *const c_char,
-    json: *const c_char,
-    length: usize,
+    message: Request,
     limit: usize,
     sink: Option<Sink>,
     context: *mut c_void,
 ) -> bool {
+    let Request {
+        method,
+        header,
+        json,
+        length,
+    } = message;
     if method.is_null() || header.is_null() || json.is_null() || length > MAX_REQUEST {
         return false;
     }
@@ -150,12 +155,7 @@ pub unsafe extern "C" fn anki_wire_request(
     unsafe {
         request(
             transport,
-            Request {
-                method,
-                header,
-                json,
-                length,
-            },
+            message,
             ResponseSink {
                 limit,
                 sink,

@@ -2,14 +2,14 @@
 use crate::{
     collection::{Card, anki_card_clear, anki_collection_card, anki_collection_open},
     deck_config::Statement,
-    deck_wire::{anki_deck_add_review, anki_deck_wire},
+    deck_wire::{anki_deck_wire, update_review_counts},
     journal::{self, State},
     review_record::{
         Json, Printed, RawJson, cJSON_GetArraySize, cJSON_GetStringValue, cJSON_IsArray,
         cJSON_IsObject, cJSON_Parse,
     },
     study_session::{Entries, get, integer, item, number},
-    sync_wire::{Transport, anki_wire_request},
+    sync_wire::{Transport, anki_send_request},
     target_abi::posix::{ENOENT, F_OK, O_CREAT, O_EXCL, O_WRONLY},
 };
 use core::{
@@ -171,6 +171,6 @@ use pending::scan;
 mod transfer;
 use transfer::push;
 mod refresh;
-pub use refresh::anki_sync_refresh;
+pub use refresh::{RefreshPaths, anki_refresh_collection};
 mod upload;
 pub use upload::anki_sync_push;

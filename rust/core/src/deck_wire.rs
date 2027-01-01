@@ -138,30 +138,12 @@ fn add_review(deck: &Json, change: ReviewDelta) -> Option<()> {
 }
 /// # Safety
 /// Deck must be a valid mutable cJSON object owned by the caller.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn anki_deck_add_review(
-    deck: RawJson,
-    day: u32,
-    new_delta: u32,
-    review_delta: u32,
-    milliseconds: u32,
-    mtime: i64,
-) -> bool {
+pub(crate) unsafe fn update_review_counts(deck: RawJson, change: ReviewDelta) -> Option<()> {
     if deck.is_null() {
-        return false;
+        return None;
     }
     let deck = ManuallyDrop::new(Json(deck));
-    add_review(
-        &deck,
-        ReviewDelta {
-            day,
-            new_delta,
-            review_delta,
-            milliseconds,
-            mtime,
-        },
-    )
-    .is_some()
+    add_review(&deck, change)
 }
 
 mod metadata;
