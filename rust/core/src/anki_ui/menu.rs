@@ -51,9 +51,11 @@ impl DeckMenu {
                 );
             } else {
                 review_deck(if choice == 0 {
-                    c"".as_ptr()
+                    c""
                 } else {
-                    self.names[choice as usize - 1]
+                    // SAFETY: choices 1..=count correspond to terminated
+                    // filters owned by this menu until review returns.
+                    unsafe { CStr::from_ptr(self.names[choice as usize - 1]) }
                 });
             }
         }

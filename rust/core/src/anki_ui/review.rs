@@ -1,12 +1,13 @@
 use super::{
     Action, Audio, CStr, Card, JOURNAL, NONE, Rating, ReviewCard, ReviewControls, ReviewSession,
-    SNAPSHOT, c_char, clock_now, draw, esp_timer_get_time, inkboy_anki_current_millis,
+    SNAPSHOT, clock_now, draw, esp_timer_get_time, inkboy_anki_current_millis,
     inkboy_anki_minutes_west, input_board_idle, input_buttons, input_clear_events,
     input_hardware_event, input_wait, input_wait_release, notice, screen_draw_anki_footer,
     screen_failed, screen_panel, screen_present, screen_service, screen_use_card_shades,
 };
 
 fn reset_buttons() {
+    // SAFETY: the reviewer owns the foreground queue and discards events only after release.
     unsafe {
         input_wait_release();
         input_clear_events();
@@ -81,6 +82,7 @@ fn review_card(
             let duration = ((esp_timer_get_time() - shown) / 1000) as u32;
             if !session.grade(
                 review,
+                // SAFETY: the platform reads its initialized wall clock and returns a scalar timestamp.
                 unsafe { inkboy_anki_current_millis() },
                 rating,
                 duration,
@@ -95,8 +97,9 @@ fn review_card(
     !stop
 }
 
-pub(super) fn review_deck(deck: *const c_char) {
+pub(super) fn review_deck(deck: &CStr) {
     let mut now = 0;
+    // SAFETY: the valid-clock path writes one i64 into the independent local slot.
     if !unsafe { clock_now(&mut now) } {
         notice(
             c"CLOCK REQUIRED",
@@ -105,14 +108,14 @@ pub(super) fn review_deck(deck: *const c_char) {
         );
         return;
     }
+    // SAFETY: clock_now supplied epoch seconds. The platform computes the zone offset in local storage.
     let Ok(mut session) = ReviewSession::open(SNAPSHOT, JOURNAL, now, unsafe {
         inkboy_anki_minutes_west(now)
     }) else {
         notice(c"COLLECTION ERROR", c"SYNC ON WIFI FIRST", c"CHECK SD CARD");
         return;
     };
-    // SAFETY: The menu supplies either a static empty string or an owned deck name.
-    let deck = unsafe { CStr::from_ptr(deck) };
+    // SAFETY: the menu has returned, leaving the reviewer as the foreground controller consumer.
     let mut held = unsafe { input_buttons() };
     reset_buttons();
     let mut stop = false;
@@ -140,6 +143,7 @@ pub(super) fn review_deck(deck: *const c_char) {
         stop = !review_card(&mut session, &mut review, &mut audio, &mut held);
     }
     audio.stop();
+    // SAFETY: the last draw released its frame. Disable the optional shade source before returning to the menu.
     unsafe { screen_use_card_shades(false, false) };
     reset_buttons();
 }

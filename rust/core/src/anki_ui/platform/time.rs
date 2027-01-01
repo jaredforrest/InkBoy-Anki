@@ -45,12 +45,18 @@ struct Stamp {
     seconds: i64,
     micros: i32,
 }
+// Keep the Rust buffer in step with the target assertions in cmake/abi/checks.rs.
+const _: () = {
+    assert!(size_of::<Stamp>() == 16);
+    assert!(core::mem::offset_of!(Stamp, micros) == 8);
+};
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_anki_current_millis() -> i64 {
     let mut now = Stamp {
         seconds: 0,
         micros: 0,
     };
+    // SAFETY: the local Stamp provides the checked timeval layout. The unused timezone output is null.
     unsafe {
         gettimeofday(&mut now, null_mut());
     }
@@ -60,6 +66,8 @@ extern "C" fn inkboy_anki_current_millis() -> i64 {
 extern "C" fn inkboy_anki_minutes_west(seconds: i64) -> i32 {
     let mut local = [0; LOCAL_TM_SIZE / 4];
     let mut utc = local;
+    // SAFETY: the target time_t is 64 bits. Each reentrant conversion receives
+    // a separate aligned SDK-sized tm buffer and the same immutable timestamp.
     unsafe {
         if localtime_r(&seconds, &mut local).is_null() || gmtime_r(&seconds, &mut utc).is_null() {
             return 0;
@@ -92,6 +100,8 @@ pub(crate) fn sync(update_rtc: bool) -> bool {
         servers: [core::ptr::null(); CONFIG_LWIP_SNTP_MAX_SERVERS],
     };
     cfg.servers[0] = c"pool.ntp.org".as_ptr();
+    // SAFETY: the checked SDK configuration names one static server. The Wi-Fi owner
+    // waits and deinitializes this instance before returning. time accepts a null output.
     unsafe {
         if esp_netif_sntp_init(&cfg) != 0 {
             return false;
