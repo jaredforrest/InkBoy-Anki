@@ -1,12 +1,13 @@
 use super::{
-    Database, Json, MAX_REVIEWS, Pending, RawJson, State, Statement, add_leech_note, c_char, c_int,
+    Database, Json, MAX_REVIEWS, Pending, RawJson, State, add_leech_note, c_char, c_int,
     c_void, cJSON_GetArraySize, cJSON_IsArray, cJSON_IsObject, cJSON_ParseWithLength, cards,
-    deck_deltas, duplicate, find_row, integer, journal, number, sqlite3_column_int64, truth,
+    deck_deltas, duplicate, find_row, integer, journal, number, truth,
 };
 use crate::deck_wire::ReviewDelta;
 
 fn log_status(db: *mut c_void, row: RawJson) -> i32 {
-    if unsafe { cJSON_IsArray(row) } == 0 || unsafe { cJSON_GetArraySize(row) } != 9 {
+    // SAFETY: The parent record retains the row and the type check precedes array access.
+    if !unsafe { cJSON_IsArray(row) != 0 && cJSON_GetArraySize(row) == 9 } {
         return -1;
     }
     let mut values = [0; 9];
@@ -16,20 +17,10 @@ fn log_status(db: *mut c_void, row: RawJson) -> i32 {
         };
         *value = n;
     }
-    let Ok(stmt) =
-        (unsafe { Statement::prepare(db, c"select * from revlog where id=?", Some(values[0])) })
-    else {
-        return -1;
-    };
-    match stmt.step() {
-        101 => 0,
-        100 if values.iter().enumerate().all(|(i, &value)| {
-            i == 2 || unsafe { sqlite3_column_int64(stmt.0, i as c_int) } == value
-        }) =>
-        {
-            1
-        }
-        _ => -1,
+    // SAFETY: The pending sync owns the open database while matching these nine copied values.
+    match unsafe { crate::study_session::stored_revlog(db, values[0], |i| Some(values[i as usize])) } {
+        Some(found) => i32::from(found),
+        None => -1,
     }
 }
 fn apply_record(p: &Pending, card: RawJson, log: RawJson, change: &cards::Update) -> Option<()> {

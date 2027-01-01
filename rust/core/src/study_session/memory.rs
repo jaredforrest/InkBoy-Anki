@@ -1,6 +1,6 @@
 use super::{
     Card, Config, Json, Memory, Session, Statement, Time, anki_study_time,
-    cJSON_DeleteItemFromObjectCaseSensitive, cJSON_IsNumber, cJSON_IsObject, cJSON_Parse,
+    cJSON_DeleteItemFromObjectCaseSensitive, cJSON_IsNumber, cJSON_IsObject,
     cJSON_PrintUnformatted, free, fsrs, sqlite3_column_int,
     sqlite3_column_int64,
 };
@@ -29,6 +29,7 @@ fn estimate(card: &Card, config: &Config) -> Memory {
     }
 }
 fn replay(session: &Session, card: &Card, config: &Config) -> Option<Memory> {
+    // SAFETY: The open session outlives the statement which binds the card identifier by value.
     let stmt = unsafe {
         Statement::prepare(
             session.db,
@@ -44,8 +45,10 @@ fn replay(session: &Session, card: &Card, config: &Config) -> Option<Memory> {
             100 => (),
             _ => return None,
         }
+        // SAFETY: The active ordered row returns its review timestamp at column zero.
         let stamp = unsafe { sqlite3_column_int64(stmt.0, 0) } / 1000;
         let mut time = Time::default();
+        // SAFETY: The database remains open and the time result is a distinct local output.
         if !unsafe { anki_study_time(session.db, stamp, session.offset_minutes_west, 0, &mut time) }
         {
             continue;
@@ -60,6 +63,7 @@ fn replay(session: &Session, card: &Card, config: &Config) -> Option<Memory> {
                 &config.weights,
                 memory,
                 days,
+                // SAFETY: The same two-column row provides the filtered review ease at index one.
                 unsafe { sqlite3_column_int(stmt.0, 1) } as u32,
             )?);
         previous_day = time.today;
@@ -70,15 +74,14 @@ pub(super) fn recover_memory(session: &Session, card: &mut Card, config: &Config
     if !config.fsrs_enabled || card.kind == 0 {
         return Some(());
     }
-    let data = if card.data.is_null() || unsafe { *card.data } == 0 {
-        Json::object()?
-    } else {
-        Json::new(unsafe { cJSON_Parse(card.data) })?
-    };
+    let data = super::card_json(card, Json::object)?;
+    // SAFETY: The owned parse result remains live while checking its JSON kind.
     if unsafe { cJSON_IsObject(data.0) } == 0 {
         return None;
     }
+    // SAFETY: The object retains the optional stability number through this type check.
     if unsafe { cJSON_IsNumber(data.get(c"s")) } != 0
+        // SAFETY: The difficulty child belongs to the same unmodified JSON object.
         && unsafe { cJSON_IsNumber(data.get(c"d")) } != 0
     {
         return Some(());
@@ -91,16 +94,19 @@ fn store_memory(card: &mut Card, data: &Json, memory: Memory) -> Option<()> {
     if !memory.stability.is_finite() || !memory.difficulty.is_finite() {
         return None;
     }
+    // SAFETY: No child borrow remains while replacing the two memory fields in the owned object.
     unsafe {
         cJSON_DeleteItemFromObjectCaseSensitive(data.0, c"s".as_ptr());
         cJSON_DeleteItemFromObjectCaseSensitive(data.0, c"d".as_ptr());
     }
     data.add(c"s", Json::number(memory.stability as f64)?)?;
     data.add(c"d", Json::number(memory.difficulty as f64)?)?;
+    // SAFETY: The updated JSON tree remains live during serialization into separate storage.
     let encoded = unsafe { cJSON_PrintUnformatted(data.0) };
     if encoded.is_null() {
         return None;
     }
+    // SAFETY: The old field was independently allocated by the collection or default cJSON allocator.
     unsafe {
         free(card.data.cast());
     }

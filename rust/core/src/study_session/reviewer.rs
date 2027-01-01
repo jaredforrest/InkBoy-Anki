@@ -60,6 +60,7 @@ impl<'a> ReviewSession<'a> {
             return Err(status);
         }
         Ok(Self {
+            // SAFETY: Opening initialized every field and transferred the pending records and database.
             inner: unsafe { inner.assume_init() },
             journal,
         })
@@ -88,7 +89,7 @@ impl<'a> ReviewSession<'a> {
     ) -> bool {
         grade(
             &mut self.inner,
-            self.journal.as_ptr(),
+            self.journal,
             &mut card.card,
             &card.config,
             Grade {

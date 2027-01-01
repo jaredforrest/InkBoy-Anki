@@ -91,6 +91,7 @@ unsafe extern "C" {
         length: c_int,
         destructor: Option<unsafe extern "C" fn(*mut c_void)>,
     ) -> c_int;
+    fn sqlite3_column_count(stmt: *mut c_void) -> c_int;
     fn sqlite3_column_int(stmt: *mut c_void, column: c_int) -> c_int;
     fn sqlite3_column_int64(stmt: *mut c_void, column: c_int) -> i64;
     fn free(memory: *mut c_void);
@@ -99,6 +100,49 @@ unsafe extern "C" {
 pub(crate) use crate::review_record::{get, integer, item, number};
 fn pending(session: &Session) -> ManuallyDrop<Json> {
     ManuallyDrop::new(Json(session.pending))
+}
+
+/// # Safety
+/// The caller keeps the SQLite database open while matching the journal row.
+/// A missing row returns Some(false), an existing match Some(true), and a conflict None.
+pub(crate) unsafe fn stored_revlog(
+    db: *mut c_void,
+    id: i64,
+    expected: impl Fn(c_int) -> Option<i64>,
+) -> Option<bool> {
+    // SAFETY: The caller retains the database and the review identifier is bound by value.
+    let stmt = unsafe { Statement::prepare(db, c"select * from revlog where id=?", Some(id)) }.ok()?;
+    match stmt.step() {
+        101 => Some(false),
+        100 => {
+            // SAFETY: The query produced a live row. Reject short schemas before indexing any column.
+            if unsafe { sqlite3_column_count(stmt.0) } < 9 {
+                return None;
+            }
+            for column in 0..9 {
+                // Sync changes the update sequence number without changing the review itself.
+                if column == 2 {
+                    continue;
+                }
+                // SAFETY: The width check covers this index and the statement has not advanced.
+                if expected(column)? != unsafe { sqlite3_column_int64(stmt.0, column) } {
+                    return None;
+                }
+            }
+            Some(true)
+        }
+        _ => None,
+    }
+}
+
+fn card_json(card: &Card, empty: impl FnOnce() -> Option<Json>) -> Option<Json> {
+    // SAFETY: Loaded cards own a terminated data string or a null field.
+    if card.data.is_null() || unsafe { *card.data } == 0 {
+        empty()
+    } else {
+        // SAFETY: The card retains its terminated data through this non-retaining parse.
+        Json::new(unsafe { cJSON_Parse(card.data) })
+    }
 }
 
 mod lifecycle;
