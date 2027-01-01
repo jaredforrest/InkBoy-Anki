@@ -36,11 +36,13 @@ pub unsafe extern "C" fn inkboy_ble_input(report: u32, data: *const u8, length: 
     if report != 3 || length < 2 || data.is_null() {
         return;
     }
+    // SAFETY: The HID caller retains the non-null payload through this callback. At least two bytes are present.
     let buttons = unsafe { *data };
     let previous = RAW.swap(u32::from(buttons), SeqCst);
     LAST_REPORT.store(now_ms(), SeqCst);
     REPORTS.fetch_add(1, SeqCst);
     if previous != u32::from(buttons) {
+        // SAFETY: The log bridge receives a copied scalar and never sees the transient HID buffer.
         unsafe {
             inkboy_ble_log_buttons(buttons);
         }
@@ -60,6 +62,7 @@ pub extern "C" fn inkboy_ble_stopping() -> bool {
 pub extern "C" fn inkboy_ble_connect_task() {
     while !inkboy_ble_stopping() {
         if !CONNECTED.load(SeqCst) {
+            // SAFETY: The sole connector task owns scan state after successful stack startup.
             let opened = unsafe { inkboy_ble_scan_connect() };
             if !opened.is_null() {
                 DEVICE.store(opened, SeqCst);
@@ -69,6 +72,7 @@ pub extern "C" fn inkboy_ble_connect_task() {
             if inkboy_ble_stopping() {
                 break;
             }
+            // SAFETY: The connection task holds no lock during its retry delay.
             unsafe {
                 inkboy_ble_delay(100);
             }
@@ -79,6 +83,7 @@ pub extern "C" fn inkboy_ble_connect_task() {
 #[unsafe(no_mangle)]
 pub extern "C" fn ble_gamepad_start() -> i32 {
     if !STACK_READY.load(SeqCst) {
+        // SAFETY: The controller owner initializes the stack before publishing readiness to the connector.
         let error = unsafe { inkboy_ble_init_stack() };
         if error != 0 {
             return error;
@@ -89,6 +94,7 @@ pub extern "C" fn ble_gamepad_start() -> i32 {
     if TASK_RUNNING.swap(true, SeqCst) {
         return 0;
     }
+    // SAFETY: The running flag reserves one connector task and stack setup completed above.
     if unsafe { inkboy_ble_spawn() } {
         return 0;
     }
@@ -101,6 +107,7 @@ fn wait_for(done: impl Fn() -> bool, timeout: u32) -> bool {
         if elapsed >= timeout {
             return false;
         }
+        // SAFETY: The controller task may block between polls without holding a callback lock.
         unsafe {
             inkboy_ble_delay(20);
         }
@@ -116,6 +123,7 @@ pub extern "C" fn ble_gamepad_stop() -> i32 {
     }
     let opened = DEVICE.load(SeqCst);
     if !opened.is_null() {
+        // SAFETY: The connector has stopped and the SDK receives the current non-null device handle.
         if unsafe { inkboy_ble_close(opened) } != 0 {
             DEVICE.store(ptr::null_mut(), SeqCst);
         } else if !wait_for(|| DEVICE.load(SeqCst).is_null(), 2_000) {
