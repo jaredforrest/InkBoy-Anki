@@ -118,6 +118,9 @@ pub(super) unsafe fn inkboy_http_open_once(
 }
 
 unsafe fn send(client: Ptr, header: Text, payload: *const c_void, length: usize) -> c_int {
+    // SAFETY: open_once checked the signed length bound. Header is a C string
+    // and every positive write advances within the supplied body. The
+    // initialized client remains owned by the context throughout.
     unsafe {
         if client.is_null()
             || esp_http_client_set_header(client, c"anki-sync".as_ptr(), header) != 0
@@ -146,6 +149,8 @@ pub(super) unsafe extern "C" fn inkboy_http_read(
     buffer: Ptr,
     capacity: usize,
 ) -> c_int {
+    // SAFETY: the active wire reader lends an exclusive capacity-byte
+    // buffer. Its close guard keeps context and the HTTP handle alive.
     unsafe {
         let client = (*context.cast::<Context>()).client;
         if client.is_null() || capacity > c_int::MAX as usize || buffer.is_null() {
@@ -159,6 +164,8 @@ pub(super) unsafe extern "C" fn inkboy_http_read(
     }
 }
 pub(super) unsafe extern "C" fn inkboy_http_close(context: Ptr) {
+    // SAFETY: the synchronous open/read calls returned. Only this context
+    // owns the handle, which is cleared after cleanup even on a failed open.
     unsafe {
         let state = context.cast::<Context>();
         if !(*state).client.is_null() {
@@ -167,24 +174,6 @@ pub(super) unsafe extern "C" fn inkboy_http_close(context: Ptr) {
         }
     }
 }
-pub(super) unsafe fn inkboy_http_log(method: Text, status: c_int, redirect: bool, shard: bool) {
-    let format = if shard {
-        c"%s shard HTTP %d\n"
-    } else {
-        c"%s HTTP %d redirect=%d\n"
-    };
-    unsafe {
-        esp_log_write(
-            3,
-            c"anki-https".as_ptr(),
-            format.as_ptr(),
-            method,
-            status,
-            redirect as c_int,
-        );
-    }
-}
-
 // The disposable-server transport is absent from production and baseline
 // firmware and never participates in the normal HTTPS redirect path.
 #[cfg(all(

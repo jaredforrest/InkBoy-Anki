@@ -27,14 +27,10 @@ unsafe extern "C" fn discard(_: *mut c_void, _: *const c_void, _: usize) -> bool
 }
 
 fn wire() {
-    let mut ctx = Context {
-        endpoint: c"https://sync.ankiweb.net".as_ptr(),
-        client: ptr::null_mut(),
-        redirect: [0; 128],
-        active_endpoint: [0; 128],
-    };
-    // Keep the SDK callbacks in the link check without sending a request.
+    let mut ctx = Context::direct();
+    // SAFETY: ctx has a static endpoint and the probe never invokes or exports its callbacks.
     let transport = core::hint::black_box(unsafe { anki_esp_transport(&mut ctx) });
+    // SAFETY: ZSTD supplies a static version string. The readiness flag is promoted to c_int.
     unsafe {
         esp_log_write(
             3,
@@ -50,6 +46,7 @@ fn wire() {
         read: Some(read),
         close: Some(close),
     };
+    // SAFETY: reject and close ignore their context. Both JSON bytes lie in a static C string.
     let ok = unsafe {
         sync_wire::anki_wire_request(
             &fake,
@@ -62,6 +59,7 @@ fn wire() {
             ptr::null_mut(),
         )
     };
+    // SAFETY: the static log format expects just the c_int rejection flag.
     unsafe {
         esp_log_write(
             3,
@@ -79,6 +77,7 @@ fn schedule() {
     };
     let mut output = scheduler::Review::default();
     let mut config = scheduler::Config::default();
+    // SAFETY: the local initialized config and output are separate from the borrowed card and time.
     unsafe {
         scheduler::anki_schedule_defaults(&mut config);
         let ok = scheduler::anki_schedule_review(
@@ -97,6 +96,8 @@ extern "C" fn app_main() {
     schedule();
     let mut db = ptr::null_mut();
     // The collection and journal probes use only existing read-only entry points.
+    // SAFETY: paths are static. Only a successful open is used and closed once.
+    // The scan has no callback and writes its count to a separate local.
     unsafe {
         if collection::anki_collection_open(c"/sdcard/inkboy/collection.anki2".as_ptr(), &mut db)
             == 0

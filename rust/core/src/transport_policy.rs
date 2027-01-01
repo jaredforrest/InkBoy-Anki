@@ -15,7 +15,8 @@ pub fn trusted(url: &[u8]) -> Option<&[u8]> {
     Some(&url[..url.len() - extra.len()])
 }
 /// # Safety
-/// URL must be a C string and output must have capacity writable bytes.
+/// URL must be a C string and output must have capacity writable bytes
+/// disjoint from the input string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inkboy_trusted_endpoint(
     url: *const c_char,
@@ -25,12 +26,14 @@ pub unsafe extern "C" fn inkboy_trusted_endpoint(
     if url.is_null() || output.is_null() {
         return false;
     }
+    // SAFETY: the non-null URL is terminated and remains readable through the copy.
     let Some(endpoint) = trusted(unsafe { CStr::from_ptr(url) }.to_bytes()) else {
         return false;
     };
     if endpoint.len() >= capacity {
         return false;
     }
+    // SAFETY: the accepted prefix plus its terminator fits the separate destination.
     unsafe {
         ptr::copy_nonoverlapping(endpoint.as_ptr(), output.cast(), endpoint.len());
         output.add(endpoint.len()).write(0);
