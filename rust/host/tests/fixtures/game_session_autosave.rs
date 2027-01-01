@@ -24,6 +24,7 @@ fn coalesced() {
     assert!(game_session_save_idle());
 }
 fn retry() {
+    // SAFETY: The scenario edits its own save buffer between synchronous autosave calls.
     unsafe {
         gb.live_save[0] = 1;
         gb.save_dirty = true;
@@ -37,6 +38,7 @@ fn retry() {
     }
 }
 fn replace() {
+    // SAFETY: Only the virtual scheduler observes these save bytes and injected errors.
     unsafe {
         gb.live_save[0] = 4;
         gb.save_dirty = true;
@@ -60,6 +62,7 @@ fn replace() {
 fn delivery() {
     assert!(start_writer());
     configure();
+    // SAFETY: The test has exclusive access to both 8192-byte emulated save arrays.
     unsafe {
         gb.live_save = [0; 8192];
         gb.live_save[0] = 5;
@@ -88,6 +91,7 @@ fn delivery() {
 pub extern "C" fn main() -> i32 {
     let mut first = [0; 4];
     let mut replacement = [0; 4];
+    // SAFETY: Reset the isolated scheduler before enabling any save callbacks.
     unsafe {
         host_fakes_reset();
         host_panel_reset();

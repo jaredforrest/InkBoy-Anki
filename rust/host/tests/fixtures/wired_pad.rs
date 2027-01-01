@@ -61,11 +61,13 @@ pub extern "C" fn game_session_save_idle() -> bool {
     true
 }
 fn watch() -> Task {
+    // SAFETY: The static task name is terminated and a missing handle is rejected below.
     let task = unsafe { host_task_find(c"player_buttons".as_ptr()) };
     assert!(!task.is_null());
     task
 }
 fn run_watch() -> u32 {
+    // SAFETY: watch checks the registered task before this inline scheduler invocation.
     unsafe {
         let start = host_task_delays();
         host_task_run(watch());
@@ -73,9 +75,11 @@ fn run_watch() -> u32 {
     }
 }
 fn int_armed() -> bool {
+    // SAFETY: The mock interrupt query takes the board pin and trigger as integers.
     unsafe { host_gpio_interrupt_armed(INT as i32, 4) }
 }
 fn boot(saved: Option<u8>, present: u32) {
+    // SAFETY: Initialize the process-local bus and USB fixtures before controller setup.
     unsafe {
         host_fakes_reset();
         fake_usb_reset();
@@ -113,6 +117,7 @@ fn decoding() {
 fn sleep() {
     wired(1);
     assert!(controller_connected() && !controller_remote_connected() && possible());
+    // SAFETY: The scenario owns the wake pin and uses static terminated trace keys.
     unsafe {
         assert!(
             input_sleep_wakeup(true) == 0
@@ -140,6 +145,7 @@ fn sleep() {
 fn other_transports() {
     boot(None, 1);
     assert_eq!(controller_start(), 0);
+    // SAFETY: Only this scenario mutates the virtual interrupt pin and clock.
     unsafe {
         host_gpio_level[INT] = 0;
         assert!(!button_down() && input_sleep_wakeup(true) == 0 && !host_gpio_wake[INT]);
@@ -165,6 +171,7 @@ fn usb_stays_off() {
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The checked argument slot points to the runner's terminated case selector.
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"decoding" => decoding(),
         b"setup" => setup::probe(),

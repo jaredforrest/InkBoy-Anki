@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) fn debounce_10ms() {
+    // SAFETY: The fixture owns the simulated expander and advances the watcher synchronously.
     unsafe {
         wired(1);
         assert!(run_watch() == 0 && int_armed() && input_board_idle());
@@ -26,6 +27,7 @@ pub(super) fn debounce_10ms() {
 }
 
 pub(super) fn short_bounce_is_ignored() {
+    // SAFETY: Configure the private bus before sampling scripted pin transitions.
     unsafe {
         wired(1);
         fake_mcp_pins(levels(A)); /* Gone again before the next sample. */
@@ -66,6 +68,7 @@ pub(super) fn short_bounce_is_ignored() {
 }
 
 pub(super) fn int_stuck_low_keeps_sampling() {
+    // SAFETY: Only this watcher controls the injected bus state and virtual clock.
     unsafe {
         wired(1);
         fake_mcp_pins(levels(A)); /* INT is now low and stays low until a read succeeds. */
@@ -93,6 +96,7 @@ pub(super) fn int_stuck_low_keeps_sampling() {
 }
 
 pub(super) fn unplugged_pad_releases_and_sleeps() {
+    // SAFETY: The test sequences expander reads between inline watcher steps.
     unsafe {
         wired(1);
         fake_mcp_pins(levels(RIGHT));
@@ -121,6 +125,7 @@ pub(super) fn unplugged_pad_releases_and_sleeps() {
 static mut BUDGET: Option<u32> = None;
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_host_stop_sampling() -> bool {
+    // SAFETY: Only the virtual sampling loop consumes the optional tick budget.
     unsafe {
         if let Some(left) = BUDGET {
             BUDGET = Some(left - 1);
@@ -132,6 +137,7 @@ pub extern "C" fn inkboy_host_stop_sampling() -> bool {
 }
 fn run_limited(task: Task, limit: u32) -> u32 {
     assert!(limit > 0);
+    // SAFETY: Publish the new limit before invoking the synchronous watcher.
     unsafe {
         BUDGET = Some(limit);
         host_task_run(task);

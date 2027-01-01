@@ -19,6 +19,7 @@ extern "C" fn fail(size: usize, _: u32) -> bool {
 fn blocked(scenario: u8) {
     let previous = cartridge();
     let buffer = writer();
+    // SAFETY: The initial state byte belongs to the isolated emulator before loading.
     unsafe {
         gb.live_state[0] = 17;
         match scenario {
@@ -38,6 +39,7 @@ fn blocked(scenario: u8) {
     }
 }
 fn switch(scenario: u8) {
+    // SAFETY: This process selects the failure scenario before invoking the synchronous loader.
     unsafe {
         if scenario == 5 {
             card.load_save_error = 0x105
@@ -65,6 +67,7 @@ pub extern "C" fn main() -> i32 {
     let scenario = std::env::args().nth(1).unwrap().parse::<u8>().unwrap();
     session::start(c"first.gb", 16);
     assert_eq!(writer().2, 16);
+    // SAFETY: Only this virtual machine owns the configured ROM length and load counters.
     unsafe {
         card.rom_size = 32768;
         gb.rom_save_size = 8192;

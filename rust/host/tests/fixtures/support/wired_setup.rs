@@ -2,6 +2,7 @@ use super::*;
 pub(super) fn probe() {
     wired(1 << 3);
     assert!(wired_pad_active() && wired_pad_address() == 0x23);
+    // SAFETY: The fixed C log key lives through inspection of the configured simulated pad.
     unsafe {
         assert_eq!(host_log_count(c"PLAYER_WIRED,address,0x23".as_ptr()), 1);
         assert!(fake_mcp_bus_port == 1 && fake_mcp_sda == 1 && fake_mcp_scl == 2);
@@ -22,6 +23,7 @@ pub(super) fn probe() {
 pub(super) fn missing() {
     boot(Some(2), 0);
     assert_eq!(controller_start(), 0);
+    // SAFETY: The transport state is sampled between synchronous BLE and wired callbacks.
     unsafe {
         assert!(controller_transport() == BLE && fake_ble_started && !wired_pad_active());
         assert_eq!(host_nvs_u8(SPACE, KEY), 2);

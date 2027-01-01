@@ -4,6 +4,7 @@ pub(super) static mut CANCEL_STEP: u32 = 0;
 pub(super) static mut CONSOLE_REQUESTS: u32 = 0;
 static mut RAW_PENDING: bool = false;
 pub(super) fn sample(pin: usize, level: i32, delay: i64) {
+    // SAFETY: Bounds-checked pin assignment and virtual time advance precede the inline sampler.
     unsafe {
         host_gpio_level[pin] = level;
         host_clock_us += delay;
@@ -34,6 +35,7 @@ pub(super) fn hold(pin: usize, expected: u32) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_raw() -> u8 {
+    // SAFETY: The fake controller consumes its pending byte on the same thread as the prompt.
     unsafe {
         if !RAW_PENDING {
             return 0;
@@ -52,6 +54,7 @@ pub extern "C" fn controller_reports() -> u32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_toggle_usb() -> i32 {
+    // SAFETY: No competing input task updates the console request count.
     unsafe {
         CONSOLE_REQUESTS += 1;
     }
@@ -66,6 +69,7 @@ pub extern "C" fn controller_wake() {}
 type Text = *const c_char;
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn screen_draw_message(_: *mut u8, title: Text, _: Text, _: Text, _: Text) {
+    // SAFETY: The prompt supplies a terminated title valid throughout this synchronous callback.
     unsafe {
         if CStr::from_ptr(title).to_bytes().starts_with(b"PRESS ") {
             PROMPTS += 1;

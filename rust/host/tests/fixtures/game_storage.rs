@@ -25,6 +25,7 @@ extern "C" fn game_storage_mount() -> i32 {
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn inkboy_storage_file_info(path: *const c_char, size: *mut usize) -> i32 {
+    // SAFETY: The host stat shim receives a terminated path valid until the query returns.
     let path = unsafe { CStr::from_ptr(path) }.to_str().unwrap();
     let Ok(meta) = fs::metadata(path) else {
         return 0x105;
@@ -32,11 +33,13 @@ unsafe extern "C" fn inkboy_storage_file_info(path: *const c_char, size: *mut us
     if !meta.is_file() {
         return 0x104;
     }
+    // SAFETY: The ABI supplies a writable size slot separate from the host metadata.
     unsafe { size.write(meta.len() as usize) };
     0
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gb_emulator_validate_rom(rom: *const u8, size: usize) -> bool {
+    // SAFETY: On the accepted size path the validator receives an initialized ROM allocation.
     size == 32768 && unsafe { rom.read() } == 42
 }
 #[unsafe(no_mangle)]
@@ -45,6 +48,7 @@ unsafe extern "C" fn gb_emulator_rom_save_accepted(
     size: usize,
     save_size: usize,
 ) -> bool {
+    // SAFETY: Forward the caller's ROM pointer and byte count unchanged to the validator.
     save_size == 8 && unsafe { gb_emulator_validate_rom(rom, size) }
 }
 #[unsafe(no_mangle)]
@@ -55,6 +59,7 @@ fn battery(entry: &GameEntry, root: &Path, rom: *mut u8, size: usize) {
     let latest = [2; 8];
     let mut data = [0; 8];
     let mut loaded = 0;
+    // SAFETY: Each save read borrows a distinct eight-byte buffer and length output.
     unsafe {
         let read = |data: &mut [u8; 8], loaded: &mut usize| {
             game_storage_load_save(entry, rom, size, data.as_mut_ptr(), 8, loaded)
@@ -75,6 +80,7 @@ fn checkpoints(entry: &GameEntry, rom: *mut u8, size: usize) {
     let latest = [2; 8];
     let mut data = [0; 8];
     let mut exists = true;
+    // SAFETY: The live ROM and entry remain valid through the checksum and state transfers.
     unsafe {
         let crc = game_storage_crc32(rom.cast(), size);
         let size = u32::try_from(size).unwrap();
@@ -121,6 +127,7 @@ pub extern "C" fn main() -> i32 {
     expected[0] = 42;
     let mut rom = ptr::null_mut();
     let mut size = 0;
+    // SAFETY: Entries are byte arrays. The local output slots and 288-byte path remain live throughout.
     unsafe {
         let mut entries: [GameEntry; 2] = std::mem::zeroed();
         assert!(!game_storage_video_path(

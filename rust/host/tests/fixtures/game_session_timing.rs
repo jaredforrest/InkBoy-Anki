@@ -23,6 +23,7 @@ unsafe extern "C" {
 }
 
 fn start(early: i64, mode: u32, scenario: u32, budget: u8) {
+    // SAFETY: The test owns the screen and installs its callbacks before driving playback.
     unsafe {
         assert!(screen_close());
         host_fakes_reset();
@@ -58,6 +59,7 @@ fn start(early: i64, mode: u32, scenario: u32, budget: u8) {
 }
 fn queue(scenario: u32) {
     let result = game_session_play();
+    // SAFETY: The virtual scheduler records task priority on the same thread as these assertions.
     unsafe {
         assert!(host_task_priority == 1);
         if scenario == 2 {
@@ -89,11 +91,13 @@ fn queue(scenario: u32) {
     }
 }
 fn check_audio() {
+    // SAFETY: Playback has returned, leaving audio transition counters stable.
     unsafe {
         assert!(!fake_audio_playing && fake_audio_playing_on == 1 && fake_audio_playing_off == 1)
     }
 }
 fn long(scenario: u32) {
+    // SAFETY: The session and simulated panel are serviced synchronously by this test.
     unsafe {
         assert!(game_session_play() == 1 && !screen_failed() && paused() && !host_panel.analog);
         assert!(host_task_priority == 1);
@@ -110,6 +114,7 @@ fn long(scenario: u32) {
     }
 }
 fn standard() {
+    // SAFETY: No concurrent scheduler mutates playback or panel state during pause checks.
     unsafe {
         assert!(game_session_play() == 1 && !screen_failed() && paused());
         assert!(host_panel.stock_partials >= 5 && host_panel.scans == 0 && host_panel.fulls == 1);

@@ -22,10 +22,12 @@ unsafe extern "C" {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_saved() -> u32 {
+    // SAFETY: Only this fixture thread reads and updates the saved controller selection.
     unsafe { SAVED }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_save(value: u32) -> i32 {
+    // SAFETY: The trace conversion takes an i32 and the fixture owns the saved selection.
     unsafe {
         host_trace(c"controller_save(%d)".as_ptr(), value as i32);
         SAVED = value;
@@ -34,15 +36,18 @@ pub extern "C" fn controller_save(value: u32) -> i32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_ensure_saved() -> bool {
+    // SAFETY: The static trace needs no arguments and SAVE_OK is controlled by this thread.
     unsafe {
         host_trace(c"ensure_saved".as_ptr());
         SAVE_OK
     }
 }
 extern "C" fn sleep() {
+    // SAFETY: The fake sleep callback marks state synchronously instead of suspending.
     unsafe { ASLEEP = true }
 }
 fn start() {
+    // SAFETY: Reset the host fakes before scheduling any power transition.
     unsafe {
         host_fakes_reset();
         fake_storage_reset();
@@ -53,6 +58,7 @@ fn start() {
     }
 }
 fn position(text: &CStr) -> i32 {
+    // SAFETY: The borrowed C string remains terminated until the trace search completes.
     unsafe { host_trace_position(text.as_ptr()) }
 }
 fn ordered(events: &[&CStr]) {
@@ -70,20 +76,25 @@ fn failed(last: &CStr, forbidden: &CStr) {
 }
 fn failures() {
     start();
+    // SAFETY: The fixture owns the save outcome and sets it before attempting sleep.
     unsafe { SAVE_OK = false };
     failed(c"ensure_saved", c"esp_sleep_enable_ext0_wakeup");
     start();
+    // SAFETY: The wake error is injected before the synchronous GPIO setup.
     unsafe { host_wake_enable_error = -1 };
     failed(c"esp_sleep_enable_ext0_wakeup", c"game_storage_close");
     start();
+    // SAFETY: The simulated card has no worker changing the close result.
     unsafe { fake_storage.close_error = -1 };
     failed(c"game_storage_close", c"screen_message(OFF)");
     start();
+    // SAFETY: This scenario sets the panel response before drawing the shutdown message.
     unsafe { fake_screen_message_ok = false };
     failed(c"screen_message(OFF)", c"gpio_hold_en");
 }
 fn restart() {
     start();
+    // SAFETY: Only the test thread injects save failure into this power transition.
     unsafe {
         SAVE_OK = false;
         SAVED = BLE;
@@ -92,6 +103,7 @@ fn restart() {
         !power_restart(WIRED) && position(c"controller_save") < 0 && unsafe { fake_restarts } == 0
     );
     start();
+    // SAFETY: The card-close result is scripted before requesting a restart.
     unsafe {
         fake_storage.close_error = -1;
         SAVED = BLE;
@@ -99,6 +111,7 @@ fn restart() {
     assert!(!power_restart(WIRED) && controller_saved() == BLE && unsafe { fake_restarts } == 0);
     assert!(position(c"gpio_hold_en(17)") < 0);
     start();
+    // SAFETY: The test controls the saved transport and all subsequent simulated sleep calls.
     unsafe {
         SAVED = BLE;
     }

@@ -14,6 +14,7 @@ unsafe extern "C" {
     fn host_panel_reset();
 }
 pub fn reset() {
+    // SAFETY: No tasks run while this process resets its host and panel fixtures.
     unsafe {
         host_fakes_reset();
         host_panel_reset();
@@ -22,6 +23,7 @@ pub fn reset() {
     fake_storage_reset();
 }
 pub fn autorun() {
+    // SAFETY: The 10-byte terminated task name fits the distinct 16-byte host array.
     unsafe {
         ptr::copy_nonoverlapping(
             c"game_save".as_ptr(),
@@ -31,9 +33,11 @@ pub fn autorun() {
     }
 }
 pub fn load(name: &CStr) -> bool {
+    // SAFETY: GameEntry contains only a fixed array of C chars, for which zero is valid.
     let mut entry: GameEntry = unsafe { std::mem::zeroed() };
     let bytes = name.to_bytes_with_nul();
     assert!(bytes.len() <= size_of::<GameEntry>());
+    // SAFETY: The checked name includes its terminator and the local entry is live through load.
     unsafe {
         ptr::copy_nonoverlapping(bytes.as_ptr(), (&raw mut entry).cast(), bytes.len());
         inkboy_game_load(&entry)
@@ -43,6 +47,7 @@ pub fn start(name: &CStr, size: usize) {
     reset();
     autorun();
     assert!(game_session_start());
+    // SAFETY: Only the virtual scheduler thread configures these storage sizes before loading.
     unsafe {
         fake_storage.rom_size = size;
         fake_gb.save_size = 16;

@@ -31,6 +31,7 @@ pub(super) fn range() {
 }
 pub(super) fn fallback() {
     boot(Some(1));
+    // SAFETY: Set the start result on the fixture thread before booting the USB fake.
     unsafe { fake_usb_start_error = -1 };
     assert_eq!(controller_start(), 0);
     assert!(
@@ -56,6 +57,7 @@ pub(super) fn usb_to_ble() {
 pub(super) fn save_failure() {
     boot(None);
     assert_eq!(controller_start(), 0);
+    // SAFETY: Set the host storage error before the synchronous transport selection.
     unsafe { host_nvs_set_error = -1 };
     assert_eq!(controller_select(USB), -1);
     assert!(

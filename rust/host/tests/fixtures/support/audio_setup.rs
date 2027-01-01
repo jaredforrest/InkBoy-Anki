@@ -54,9 +54,11 @@ unsafe extern "C" {
     pub fn fake_audio_hw_reset();
 }
 fn has(s: &CStr) -> bool {
+    // SAFETY: The borrowed C string stays terminated for this synchronous trace lookup.
     unsafe { host_trace_has(s.as_ptr()) }
 }
 fn check_config(cfg: Config) {
+    // SAFETY: The host bus is idle while this scenario compares recorded pins and configuration.
     unsafe {
         assert_eq!({ fake_audio_bus.pins }, [cfg.i2c_port, cfg.sda, cfg.scl]);
         assert_eq!(
@@ -83,6 +85,7 @@ pub fn defaults() {
     assert_eq!(game_audio_init(31250), 0);
     check_config(BOARD);
     assert!(has(c"gpio_config(mask=440000000000,mode=2"));
+    // SAFETY: All trace keys are static C literals and the host log is local to the test.
     unsafe {
         let amp = host_trace_position(c"gpio_set_level(46,0)".as_ptr());
         let rail = host_trace_position(c"gpio_set_level(42,1)".as_ptr());
@@ -124,6 +127,7 @@ pub fn configured() {
         dma_frame_count: 256,
         volume_db: -3.,
     };
+    // SAFETY: cfg lives through configuration and the test owns the bus and audio state.
     unsafe {
         assert_eq!(game_audio_configure(&cfg), 0);
         assert_eq!(game_audio_init(31250), 0);
@@ -180,14 +184,11 @@ pub fn rejected() {
 }
 pub fn no_switches() {
     start();
-    let cfg = Config {
-        rail: -1,
-        amp: -1,
-        ..BOARD
-    };
+    let cfg = Config { rail: -1, amp: -1, ..BOARD };
     assert_eq!(unsafe { game_audio_configure(&cfg) }, 0);
     assert_eq!(game_audio_init(31250), 0);
     assert!(!has(c"gpio_config") && !has(c"gpio_set_level") && !has(c"gpio_hold_dis"));
+    // SAFETY: Playback callbacks finish before the fixed C log keys are queried.
     unsafe {
         assert_eq!(host_log_count(c"Audio rail enabled".as_ptr()), 0);
         assert_eq!(host_log_count(c"hardware ready".as_ptr()), 1);

@@ -54,6 +54,7 @@ fn shifted(image: &[u8; 9000], panel: &mut [u8; 5000]) {
         y: 0,
         ..inkboy_core::viewport::FILL
     };
+    // SAFETY: The input and output arrays are disjoint and satisfy the 9000 and 5000 byte frame bounds.
     unsafe {
         assert_eq!(
             game_view_convert_fast_view(image.as_ptr(), panel.as_mut_ptr(), view),

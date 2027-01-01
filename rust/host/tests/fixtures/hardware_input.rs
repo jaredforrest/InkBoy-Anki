@@ -50,6 +50,7 @@ fn gestures() {
     tap(18, NEXT);
     hold(0, PREVIOUS);
     hold(18, BACK);
+    // SAFETY: This scenario controls simulated pins and drives gameplay sampling synchronously.
     unsafe {
         input_set_gameplay(true);
         for (pin, event) in [(0, SELECT), (18, NEXT)] {
@@ -77,6 +78,7 @@ fn gestures() {
 }
 fn mapping(scenario: &[u8]) {
     let mut handle = 0;
+    // SAFETY: A static namespace and a writable handle slot are passed to this process's NVS fake.
     unsafe {
         assert_eq!(nvs_open(c"gamepad".as_ptr(), 1, &mut handle), 0);
         input_load_mapping(handle);
@@ -140,12 +142,14 @@ fn continuous() {
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: Reset virtual GPIO and storage before installing input callbacks.
     unsafe {
         host_fakes_reset();
         input_set_gameplay(false);
         input_clear_events();
         assert_eq!(input_start_hardware_watch(), 0);
     }
+    // SAFETY: The checked host argument vector contains a terminated scenario name.
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"gestures" => gestures(),
         b"console" => console(),

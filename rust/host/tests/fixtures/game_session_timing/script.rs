@@ -15,11 +15,14 @@ pub(super) struct Script {
     pub longest: i64,
     pub shortest: i64,
 }
+// SAFETY: All timing counters and flags admit zero as their initial value.
 static mut SCRIPT: Script = unsafe { std::mem::zeroed() };
 pub(super) fn read() -> Script {
+    // SAFETY: Copy the script on its sole virtual scheduler thread.
     unsafe { SCRIPT }
 }
 pub(super) fn reset(scenario: u32) {
+    // SAFETY: Replace the script before callbacks start, with no references into its previous state.
     unsafe {
         SCRIPT = Script {
             scenario,
@@ -28,6 +31,7 @@ pub(super) fn reset(scenario: u32) {
     }
 }
 pub(super) extern "C" fn boot() -> u32 {
+    // SAFETY: Boot events and the simulated clock advance on the same thread.
     unsafe {
         let t = host_clock_us - SCRIPT.origin;
         if SCRIPT.scenario == 1 && !SCRIPT.manual_seen && t >= 120000 {
@@ -44,9 +48,11 @@ pub(super) extern "C" fn boot() -> u32 {
     }
 }
 pub(super) extern "C" fn connected() -> bool {
+    // SAFETY: The connection callback samples this scenario's clock and origin synchronously.
     unsafe { !(SCRIPT.scenario == 3 && host_clock_us - SCRIPT.origin >= 300000) }
 }
 pub(super) extern "C" fn full(_: *const u8) {
+    // SAFETY: The panel callback exclusively updates the script epoch at each full redraw.
     unsafe {
         SCRIPT.manual = false;
         SCRIPT.epoch = host_clock_us;
@@ -58,11 +64,13 @@ pub(super) extern "C" fn full(_: *const u8) {
 }
 pub(super) unsafe extern "C" fn before(black: *const u8, white: *const u8) {
     for i in 1..5000 {
+        // SAFETY: Both panel planes have 5000 bytes and the loop excludes the upper bound.
         unsafe { assert_eq!(black.add(i).read() | white.add(i).read(), 0) }
     }
 }
 
 fn sample(now: i64) {
+    // SAFETY: Only the virtual video callback updates the sampling buckets.
     unsafe {
         let bucket = (now - SCRIPT.epoch) / PERIOD;
         assert!(bucket > SCRIPT.last_bucket);
@@ -83,6 +91,7 @@ fn sample(now: i64) {
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gb_video_convert_fast(_: *mut u8, _: *const u8, panel: *mut u8) -> u32 {
+    // SAFETY: The conversion ABI supplies a writable initialized panel byte for the test motion.
     unsafe {
         let now = host_clock_us;
         if !paused() && !SCRIPT.manual {
@@ -109,5 +118,6 @@ unsafe extern "C" fn gb_video_prepare_gray(
     packed: *const u8,
     panel: *mut u8,
 ) -> u32 {
+    // SAFETY: Forward the same live panel buffer to the one-byte conversion callback.
     unsafe { gb_video_convert_fast(video, packed, panel) }
 }

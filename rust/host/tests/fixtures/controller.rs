@@ -26,6 +26,7 @@ unsafe extern "C" {
 }
 fn boot(saved: Option<u8>) {
     // Each case runs synchronously with its own process-local fakes.
+    // SAFETY: The host owns its fake transports and resets them before the first selection.
     unsafe {
         host_fakes_reset();
         fake_usb_reset();
@@ -43,6 +44,7 @@ fn boot(saved: Option<u8>) {
     }
 }
 fn saved() -> u32 {
+    // SAFETY: Both NVS keys are static terminated strings and the emulated store is idle.
     unsafe { host_nvs_u8(SPACE, KEY).into() }
 }
 fn logged(line: &CStr) {
@@ -55,8 +57,10 @@ fn usb() {
 fn switch(to: u32, stop: &CStr, start: &CStr) {
     boot(Some((1 - to) as u8));
     assert_eq!(controller_start(), 0);
+    // SAFETY: Clear only this scenario's trace before the next synchronous selection.
     unsafe { host_trace_clear() };
     assert_eq!(controller_select(to), 0);
+    // SAFETY: Both borrowed C trace keys remain alive for the ordered lookup.
     let at = unsafe { host_trace_position(stop.as_ptr()) };
     assert!(at >= 0 && at < unsafe { host_trace_position(start.as_ptr()) });
     assert_eq!(unsafe { fake_ble_started }, to == BLE);
@@ -65,30 +69,36 @@ fn switch(to: u32, stop: &CStr, start: &CStr) {
 }
 fn retries() {
     usb();
+    // SAFETY: The scenario sets the USB timeout count before initiating the switch.
     unsafe { fake_usb_stop_timeouts = 2 };
     assert_eq!(controller_select(BLE), 0);
     assert!(unsafe { fake_usb_stops == 3 && fake_ble_started });
     usb();
+    // SAFETY: No USB worker mutates the injected retry budget during the test.
     unsafe { fake_usb_stop_timeouts = 5 };
     assert_eq!(controller_select(BLE), TIMEOUT);
     assert!(unsafe { fake_usb_stops == 3 && fake_ble_starts == 0 });
     assert!(controller_running() && controller_transport() == USB && saved() == USB);
     logged(c"PLAYER_CONTROLLER,transport,ble,result,ESP_ERR");
+    // SAFETY: Restore completion on the same thread that exhausted the retry budget.
     unsafe { fake_usb_stop_timeouts = 0 };
     assert!(controller_select(BLE) == 0 && unsafe { fake_ble_started });
 }
 fn start_failure() {
     boot(None);
     assert_eq!(controller_start(), 0);
+    // SAFETY: The USB start result is scripted before invoking the controller.
     unsafe { fake_usb_start_error = -1 };
     assert_eq!(controller_select(USB), -1);
     assert!(controller_running() && controller_transport() == BLE && saved() == BLE);
     assert!(unsafe { fake_ble_started && fake_ble_starts == 2 });
+    // SAFETY: Set the BLE failure on the only thread driving transport fallback.
     unsafe { fake_ble_start_error = -1 };
     assert_eq!(controller_select(USB), -1);
     assert!(
         !controller_running() && !controller_connected() && controller_raw() == 0 && saved() == BLE
     );
+    // SAFETY: Restore mock start results between synchronous controller operations.
     unsafe {
         fake_ble_start_error = 0;
         fake_usb_start_error = 0;
@@ -108,11 +118,14 @@ fn console() {
         42
     }
     boot(Some(1));
+    // SAFETY: The static sentinel has the logger ABI and this host process owns its logger.
     let original = unsafe { esp_log_set_vprintf(sentinel) };
     assert_eq!(controller_start(), 0);
+    // SAFETY: The same sentinel remains callable while capturing the installed callback.
     let during = unsafe { esp_log_set_vprintf(sentinel) };
     assert!(!fn_addr_eq(during, sentinel as Logger) && !fn_addr_eq(during, original));
     assert_eq!(unsafe { during(c"lost %d".as_ptr(), null_mut()) }, 0);
+    // SAFETY: Restore the live C callback returned by the fake logger exchange.
     unsafe {
         esp_log_set_vprintf(during);
     }
@@ -139,6 +152,7 @@ fn reports() {
     fake_usb_report(8);
     assert!(controller_connected() && controller_raw() == 8);
     assert!(controller_select(BLE) == 0 && controller_raw() == 0);
+    // SAFETY: This fixture supplies the raw button byte before polling the controller.
     unsafe { fake_ble_raw = 0x22 };
     assert!(controller_connected() && controller_raw() == 0x22);
 }
@@ -153,8 +167,10 @@ fn toggle() {
     assert!(controller_toggle_usb() == 0 && usb_gamepad_running() && controller_status() == 4);
     fake_usb_report(2);
     assert!(controller_raw() == 2 && saved() == before);
+    // SAFETY: Inject retries into the idle USB fake before requesting the toggle.
     unsafe { fake_usb_stop_timeouts = 3 };
     assert!(controller_toggle_usb() == TIMEOUT && usb_gamepad_running());
+    // SAFETY: The test thread clears retries before trying the toggle again.
     unsafe { fake_usb_stop_timeouts = 0 };
     assert!(controller_toggle_usb() == 0 && !usb_gamepad_running());
     assert!(controller_select(BLE) == 0 && unsafe { fake_ble_started });
@@ -163,6 +179,7 @@ fn toggle() {
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The host runner provides a terminated argument in the checked argv slot.
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"manual_toggle" => toggle(),
         b"boot_console" => startup::boot_console(),

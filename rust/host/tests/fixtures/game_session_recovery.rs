@@ -20,10 +20,12 @@ unsafe extern "C" {
 }
 #[unsafe(no_mangle)]
 extern "C" fn gray_settings_ui_load() {
+    // SAFETY: Reloads are counted synchronously by the sole fake display callback.
     unsafe { RELOADS += 1 }
 }
 extern "C" fn boot() -> u32 {
     // Pan for one second, then animate a small sprite until the third second.
+    // SAFETY: The boot callback reads the same virtual clock that established ORIGIN.
     unsafe {
         let t = host_clock_us - ORIGIN;
         let step = (t / 40000).min(25) as usize;
@@ -48,6 +50,7 @@ extern "C" fn boot() -> u32 {
     }
 }
 extern "C" fn full(_: *const u8) {
+    // SAFETY: The full-refresh callback runs inline on the simulated panel thread.
     unsafe {
         if host_panel.fulls == 1 {
             ORIGIN = host_clock_us
@@ -59,6 +62,7 @@ extern "C" fn no_memory(size: usize, _: u32) -> bool {
 }
 
 fn play(global: DisplayConfig, game: GameVideo, fail: bool) -> (u32, u32, Option<Recovery>) {
+    // SAFETY: No display worker runs concurrently while this test resets and services the panel.
     unsafe {
         assert!(screen_close());
         host_fakes_reset();
@@ -98,6 +102,7 @@ pub extern "C" fn main() -> i32 {
         dither_black_pulses: 8,
         dither_white_pulses: 8,
         graphics: 1,
+        // SAFETY: DisplayConfig and its nested recovery settings contain only integers and booleans.
         ..unsafe { std::mem::zeroed() }
     };
     let base = GameVideo::default();

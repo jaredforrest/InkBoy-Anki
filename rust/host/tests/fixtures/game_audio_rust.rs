@@ -17,6 +17,7 @@ unsafe extern "C" {
     static game_audio_es8311_playback_regs: [[u8; 2]; 6];
 }
 fn start() {
+    // SAFETY: Reset the isolated host before installing its simulated audio peripherals.
     unsafe {
         host_fakes_reset();
         fake_audio_hw_reset();
@@ -27,11 +28,13 @@ fn play() {
     game_audio_set_playing(true);
 }
 fn run_task() {
+    // SAFETY: The game_audio task was registered by init and runs on this virtual scheduler.
     unsafe {
         host_task_run(host_task_find(c"game_audio".as_ptr()));
     }
 }
 fn buses() -> (u32, u32) {
+    // SAFETY: The simulated bus has no worker updating the counters during this snapshot.
     unsafe { (fake_audio_bus_created, fake_audio_bus_deleted) }
 }
 fn bus_ownership() {
@@ -44,6 +47,7 @@ fn bus_ownership() {
     game_audio_shutdown();
     assert_eq!(buses(), (2, 2));
     start();
+    // SAFETY: This scenario installs the preexisting bus before calling audio setup.
     unsafe {
         fake_audio_bus_exists = true;
     }
@@ -69,6 +73,7 @@ fn output_ready() {
 }
 
 fn playback_regs() {
+    // SAFETY: The linked playback register table has static storage and six entries.
     let regs = unsafe { game_audio_es8311_playback_regs };
     assert_eq!(regs.len(), 6);
     assert_eq!(regs[0], [15, 132]);
@@ -97,6 +102,7 @@ fn submit() {
     let mut buf = [0i16; 525];
     buf[..3].copy_from_slice(&[1, 2, 3]);
     let samples = buf.as_ptr();
+    // SAFETY: The live array covers all non-null submissions and the null case exercises rejection.
     unsafe {
         game_audio_submit(samples, 100);
         assert!(fake_audio_queued == 0);
@@ -119,6 +125,7 @@ fn submit() {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: argc is two, so the process supplies a terminated argv[1].
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"defaults" => defaults(),
         b"configured" => configured(),

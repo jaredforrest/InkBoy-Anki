@@ -31,6 +31,7 @@ unsafe extern "C" {
 }
 fn open(transport: u8) -> u32 {
     let mut handle = 0;
+    // SAFETY: Reset this scenario's emulated storage before opening the mapping namespace.
     unsafe {
         host_fakes_reset();
         host_nvs_seed(SPACE, c"controller".as_ptr(), 1, &transport, 1);
@@ -44,6 +45,7 @@ fn open(transport: u8) -> u32 {
     handle
 }
 fn mapping(handle: u32, bytes: &[u8]) {
+    // SAFETY: The namespace keys are terminated and bytes spans the entire seed payload.
     unsafe {
         host_nvs_seed(SPACE, KEY, 3, bytes.as_ptr(), bytes.len());
         input_load_mapping(handle);
@@ -54,6 +56,7 @@ fn wiring(expected: [u8; 8]) {
         if controller_transport() == u32::from(USB) {
             fake_usb_report(mask)
         } else {
+            // SAFETY: The test thread sets the simulated BLE byte before checking mapped inputs.
             unsafe {
                 fake_ble_raw = mask;
             }
@@ -68,10 +71,12 @@ fn wiring(expected: [u8; 8]) {
 }
 fn published() {
     let handle = open(BLE);
+    // SAFETY: The host NVS handle remains open for the mapping read.
     unsafe {
         input_load_mapping(handle);
     }
     wiring(DEFAULT);
+    // SAFETY: The scenario alone updates the fake input source while checking the published mapping.
     unsafe {
         assert!(
             input_mapping_valid() && host_nvs_commits == 0 && host_nvs_find(SPACE, KEY).is_null()
@@ -83,6 +88,7 @@ fn usb() {
     let handle = open(USB);
     assert_eq!(controller_transport(), u32::from(USB));
     mapping(handle, &SAVED);
+    // SAFETY: No connection worker runs while this test samples disconnected inputs.
     unsafe {
         assert!(!input_connected() && input_buttons() == 0);
         wiring(REMAPPED);
@@ -99,6 +105,7 @@ extern "C" fn disconnected() -> bool {
 }
 fn wait() {
     let handle = open(BLE);
+    // SAFETY: The local handle remains valid through mapping reload and inspection.
     unsafe {
         input_load_mapping(handle);
         assert!(input_wait_controller() && fake_screen_messages == 0);
@@ -115,6 +122,7 @@ fn wait() {
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The runner supplies a terminated case name at the checked argument index.
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"default" => published(),
         b"saved" => {

@@ -12,6 +12,7 @@ unsafe extern "C" {
 }
 pub fn home(all: bool) {
     let items = [c"RESUME GAME", c"GAMES", c"SETTINGS", c"POWER OFF"].map(|s| s.as_ptr());
+    // SAFETY: The fixture owns the panel and the label count fits the four static C strings.
     unsafe {
         screen_draw_menu(
             screen_panel().cast(),

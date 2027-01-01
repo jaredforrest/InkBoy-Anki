@@ -6,6 +6,7 @@ static mut STOP_AT: i64 = i64::MAX;
 const LOW: i32 = 4;
 const HIGH: i32 = 5;
 extern "C" fn play() {
+    // SAFETY: The cursor stays below the initialized script length and advances before dispatch.
     unsafe {
         while NEXT_STEP < LENGTH && host_clock_us >= SCRIPT[NEXT_STEP].0 {
             let (_, pin, level) = SCRIPT[NEXT_STEP];
@@ -15,6 +16,7 @@ extern "C" fn play() {
     }
 }
 fn later(delay: i64, pin: i32, level: i32) {
+    // SAFETY: The array write checks capacity before publishing the next step to the delay hook.
     unsafe {
         SCRIPT[LENGTH] = (host_clock_us + delay, pin, level);
         LENGTH += 1;
@@ -23,12 +25,15 @@ fn later(delay: i64, pin: i32, level: i32) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_host_stop_sampling() -> bool {
+    // SAFETY: The single virtual clock owner also sets the sampling cutoff.
     unsafe { host_clock_us >= STOP_AT }
 }
 fn armed(pin: i32, kind: i32) -> bool {
+    // SAFETY: The mock GPIO query takes only the pin and trigger integers.
     unsafe { host_gpio_interrupt_armed(pin, kind) }
 }
 fn run_watch() -> u32 {
+    // SAFETY: The C task name is static and the returned handle is checked before running it.
     unsafe {
         let task = host_task_find(c"player_buttons".as_ptr());
         assert!(!task.is_null());
@@ -38,6 +43,7 @@ fn run_watch() -> u32 {
     }
 }
 pub(super) fn broken() {
+    // SAFETY: Inject broken interrupts before the only simulated watcher is started.
     unsafe {
         host_gpio_interrupts_broken = true;
         later(100000, 0, 0);
@@ -51,6 +57,7 @@ pub(super) fn broken() {
     }
 }
 pub(super) fn run(case: &[u8]) {
+    // SAFETY: The watcher runs inline so the interrupt count is stable on return.
     unsafe {
         assert!(run_watch() == 0 && host_gpio_isr_calls == 1);
         assert!(armed(0, LOW) && armed(18, LOW) && input_board_idle());
@@ -68,6 +75,7 @@ pub(super) fn run(case: &[u8]) {
 }
 
 fn check_irq_tap() {
+    // SAFETY: Only the fixture scheduler advances ISR counts between these snapshots.
     unsafe {
         let calls = host_gpio_isr_calls;
         later(100000, 0, 1);
@@ -88,6 +96,7 @@ fn check_irq_tap() {
 }
 
 fn check_irq_hold() {
+    // SAFETY: Drive the registered mock pin while the scenario owns its watcher and clock.
     unsafe {
         host_gpio_drive(18, 0);
         let polls = run_watch();
@@ -106,6 +115,7 @@ fn check_irq_hold() {
 }
 
 fn check_irq_chord() {
+    // SAFETY: Pin zero belongs to this scenario's host GPIO bank and callbacks run inline.
     unsafe {
         host_gpio_drive(0, 0);
         host_gpio_level[18] = 0; /* Second press while interrupts are off: polling sees it. */
@@ -126,6 +136,7 @@ fn check_irq_chord() {
 }
 
 fn check_irq_gameplay() {
+    // SAFETY: The single virtual scheduler changes sampling mode before delivering inputs.
     unsafe {
         input_set_gameplay(true);
         host_gpio_drive(0, 0);
@@ -139,6 +150,7 @@ fn check_irq_gameplay() {
 }
 
 fn check_irq_queue() {
+    // SAFETY: Only this scenario drives the simulated button and its interrupt callback.
     unsafe {
         host_gpio_drive(0, 0);
         later(100000, 0, 1);

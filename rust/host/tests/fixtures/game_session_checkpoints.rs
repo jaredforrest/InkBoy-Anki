@@ -13,6 +13,7 @@ unsafe extern "C" {
     static mut host_mutexes_held: u32;
 }
 fn checkpoint_failures() {
+    // SAFETY: This scenario observes card writes only after synchronous save completion.
     unsafe {
         assert!(game_session_ensure_saved() && card.state_writes == 0);
         gb.live_state[0] = 17;
@@ -36,6 +37,7 @@ fn checkpoint_failures() {
     }
 }
 fn load_failures() {
+    // SAFETY: The single test thread injects the live state before driving checkpoint operations.
     unsafe {
         gb.live_state[0] = 91;
         mark(true);
@@ -60,6 +62,7 @@ pub extern "C" fn main() -> i32 {
     checkpoint_failures();
     load_failures();
     mark(true);
+    // SAFETY: Dirty state and failure flags are changed between simulated scheduler steps.
     unsafe {
         gb.save_dirty = true;
         card.save_error = -1;
@@ -86,6 +89,7 @@ fn suspend_resume() {
     resume();
     assert!(!game_session_ready());
     assert!(session::load(c"test.gb"));
+    // SAFETY: The emulator and persisted snapshot belong to this isolated checkpoint test.
     unsafe {
         gb.live_state[0] = 42;
         mark(true);
