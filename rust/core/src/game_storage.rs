@@ -19,7 +19,7 @@ const ROM_DIR: &CStr = c"/sdcard/roms";
 fn rom_dir() -> *const c_char {
     #[cfg(not(target_arch = "xtensa"))]
     {
-        // The host regression harness owns a fresh directory per scenario.
+        // SAFETY: the host harness fixes HOST_TEST_DIR before launching the test process.
         let scratch = unsafe { libc::getenv(c"HOST_TEST_DIR".as_ptr()) };
         if !scratch.is_null() {
             return scratch;
@@ -111,9 +111,10 @@ fn state_error(status: c_int) -> c_int {
         _ => FAIL,
     }
 }
-fn paths(entry: *const GameEntry) -> Option<(PathBuffer, PathBuffer)> {
+fn paths(entry: &GameEntry) -> Option<(PathBuffer, PathBuffer)> {
     let mut rom = [0; PATH];
     let mut save = [0; PATH];
+    // SAFETY: the catalog bounds name reads to GameEntry and writes two distinct GAME_PATH_BYTES arrays.
     if unsafe {
         inkboy_storage_mounted()
             && game_catalog_paths(rom_dir(), entry, rom.as_mut_ptr(), save.as_mut_ptr())
@@ -135,17 +136,21 @@ fn append<const N: usize>(source: &[c_char], suffix: &[u8]) -> Option<[c_char; N
     }
     Some(output)
 }
-fn state_path(entry: *const GameEntry) -> Option<PathBuffer> {
+fn state_path(entry: &GameEntry) -> Option<PathBuffer> {
     append(&paths(entry)?.0, b".state")
 }
 /// # Safety
 /// entry points to a valid GameEntry and path has PATH writable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_storage_video_path(entry: *const c_void, path: *mut c_char) -> bool {
-    let Some(pathname) = paths(entry.cast()).and_then(|(rom, _)| append::<PATH>(&rom, b".video"))
+    // SAFETY: a non-null entry is an initialized catalog record, borrowed only to construct paths.
+    let Some(pathname) = unsafe { entry.cast::<GameEntry>().as_ref() }
+        .and_then(paths)
+        .and_then(|(rom, _)| append::<PATH>(&rom, b".video"))
     else {
         return false;
     };
+    // SAFETY: pathname is a fresh PATH-byte array independent of the caller’s output.
     unsafe {
         ptr::copy_nonoverlapping(pathname.as_ptr(), path, PATH);
     }
@@ -160,10 +165,12 @@ pub unsafe extern "C" fn game_storage_list(
     count: *mut usize,
     truncated: *mut bool,
 ) -> c_int {
+    // SAFETY: the storage task performs the idempotent mount before starting the directory scan.
     let error = unsafe { game_storage_mount() };
     if error != OK {
         return error;
     }
+    // SAFETY: the scanner writes at most capacity records and uses separate count and truncation outputs.
     if unsafe { game_catalog_scan(rom_dir(), entries, capacity, count, truncated) } {
         OK
     } else {
