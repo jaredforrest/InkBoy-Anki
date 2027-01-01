@@ -9,7 +9,9 @@ use std::{
 };
 
 unsafe extern "C" fn collect(context: *mut c_void, data: *const c_void, length: usize) -> bool {
+    // SAFETY: scan returns the exclusive records vector passed by this test to each synchronous callback.
     let records = unsafe { &mut *context.cast::<Vec<Vec<u8>>>() };
+    // SAFETY: The scanner supplies length readable bytes and the callback copies them before returning.
     records.push(unsafe { slice::from_raw_parts(data.cast::<u8>(), length) }.to_vec());
     true
 }

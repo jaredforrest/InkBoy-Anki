@@ -3,18 +3,18 @@ use super::*;
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Entry {
-    name: [c_char; 256],
+    name: [u8; 256],
 }
 impl Entry {
     fn new(name: &[u8]) -> Self {
         let mut entry = Self { name: [0; 256] };
         for (dst, src) in entry.name.iter_mut().zip(name) {
-            *dst = *src as c_char;
+            *dst = *src;
         }
         entry
     }
     fn name(&self) -> &[u8] {
-        unsafe { CStr::from_ptr(self.name.as_ptr()) }.to_bytes()
+        CStr::from_bytes_until_nul(&self.name).unwrap().to_bytes()
     }
 }
 
@@ -41,6 +41,7 @@ fn sample_card(work: &Path) -> CString {
 type Paths = unsafe extern "C" fn(*const c_char, *const Entry, *mut c_char, *mut c_char) -> bool;
 
 fn check_paths(paths: Paths, card: &CStr, entries: &[Entry]) {
+    // SAFETY: The fixture retains the loaded function, live card and entries, and separate 288-byte outputs.
     unsafe {
         let mut saves = Vec::new();
         let mut rom = [0; 288];
@@ -63,6 +64,7 @@ fn check_paths(paths: Paths, card: &CStr, entries: &[Entry]) {
 fn reject_invalid_paths(paths: Paths) {
     let mut rom = [0; 288];
     let mut save = [0; 288];
+    // SAFETY: Invalid names remain in bounded entries and the caller retains both path output buffers.
     unsafe {
         for name in [
             b"../bad.gb".as_slice(),
@@ -93,6 +95,7 @@ fn reject_invalid_paths(paths: Paths) {
 fn game_catalog() {
     let work = tempfile::tempdir().unwrap();
     let lib = compile(work.path(), &["game_catalog.c"]);
+    // SAFETY: The function types mirror the catalog ABI and scan receives the actual entry array capacity.
     unsafe {
         let scan =
             lib.get::<unsafe extern "C" fn(

@@ -1,9 +1,9 @@
 //! Generate IBF1 or four-shade IBF2 bitmap fonts consumed by the firmware.
 use anyhow::{Context, Result, ensure};
 use clap::Args;
-use freetype::{Library, RenderMode, face::LoadFlag, ffi};
+use freetype::{Library, RenderMode, face::LoadFlag};
 use rusqlite::{Connection, OpenFlags};
-use std::{collections::BTreeSet, fs, path::PathBuf, ptr, slice};
+use std::{collections::BTreeSet, fs, path::PathBuf};
 
 const SIZES: [u32; 12] = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64];
 
@@ -21,32 +21,8 @@ pub struct BuildFonts {
     license: Option<PathBuf>,
 }
 
-fn variation(library: &Library, face: &mut freetype::Face, size: u32) -> Result<()> {
-    let raw = face.raw_mut() as *mut _;
-    let mut variation = ptr::null_mut();
-    if unsafe { ffi::FT_Get_MM_Var(raw, &mut variation) } != 0 {
-        return Ok(());
-    }
-    let axes = unsafe { slice::from_raw_parts((*variation).axis, (*variation).num_axis as usize) };
-    let coordinates: Vec<_> = axes
-        .iter()
-        .map(|axis| {
-            if axis.tag == u32::from_be_bytes(*b"wght") as ffi::FT_ULong {
-                ((if size >= 16 { 550 } else { 600 }) * 65536).clamp(axis.minimum, axis.maximum)
-            } else {
-                axis.def
-            }
-        })
-        .collect();
-    let error = unsafe {
-        ffi::FT_Set_Var_Design_Coordinates(raw, coordinates.len() as _, coordinates.as_ptr())
-    };
-    unsafe {
-        ffi::FT_Done_MM_Var(library.raw(), variation);
-    }
-    ensure!(error == 0, "failed to set font variation");
-    Ok(())
-}
+mod variation;
+use variation::variation;
 
 impl BuildFonts {
     pub fn run(&self) -> Result<()> {

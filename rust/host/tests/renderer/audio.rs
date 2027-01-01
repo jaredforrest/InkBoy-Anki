@@ -7,22 +7,23 @@ fn cache_name(key: &str) -> String {
 }
 fn media(card: &str, ordinal: u32, source: Option<u32>) -> Option<String> {
     let card = CString::new(card).unwrap();
-    let mut out = [0 as c_char; 21];
+    let mut out = [0u8; 21];
+    // SAFETY: The card CString outlives the call and the writable output capacity is passed exactly.
     let ok = unsafe {
         if let Some(source) = source {
             inkboy_media_name_with_source(
                 card.as_ptr(),
                 ordinal,
                 source,
-                out.as_mut_ptr(),
+                out.as_mut_ptr().cast(),
                 out.len(),
             )
         } else {
-            inkboy_media_name(card.as_ptr(), ordinal, out.as_mut_ptr(), out.len())
+            inkboy_media_name(card.as_ptr(), ordinal, out.as_mut_ptr().cast(), out.len())
         }
     };
     ok.then(|| {
-        unsafe { CStr::from_ptr(out.as_ptr()) }
+        CStr::from_bytes_until_nul(&out).unwrap()
             .to_str()
             .unwrap()
             .to_owned()

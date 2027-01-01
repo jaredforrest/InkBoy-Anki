@@ -3,7 +3,7 @@ use inkboy_core::{
     media::{inkboy_media_name, inkboy_media_name_with_source},
 };
 use std::{
-    ffi::{CStr, CString, c_char},
+    ffi::{CStr, CString},
     os::unix::ffi::OsStrExt,
 };
 
@@ -28,6 +28,7 @@ impl Render {
     fn page(&mut self, fields: &str, metadata: Option<&str>, answer: bool, page: u32) -> bool {
         let fields = CString::new(fields).unwrap();
         let metadata = metadata.map(|m| CString::new(m).unwrap());
+        // SAFETY: All C strings survive the call. Counters and the 5000-byte framebuffer are disjoint outputs.
         unsafe {
             inkboy_render_card_with_media(
                 self.font.as_ptr(),
@@ -116,6 +117,7 @@ fn card_layouts_and_long_examples() {
 }
 fn supported(fields: &str) -> bool {
     let fields = CString::new(fields).unwrap();
+    // SAFETY: Both the literal deck and owned fields remain NUL-terminated through the support check.
     unsafe { inkboy_card_supported(c"Custom deck".as_ptr(), fields.as_ptr()) }
 }
 #[test]

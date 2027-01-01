@@ -16,6 +16,7 @@ struct StateFile<'a> {
 
 impl StateFile<'_> {
     fn read_current(&mut self) -> c_int {
+        // SAFETY: The fixture pins the encoded path, library and writable destination through the call.
         unsafe {
             (self.read)(
                 self.p.as_ptr(),
@@ -27,6 +28,7 @@ impl StateFile<'_> {
         }
     }
     fn round_trip(&mut self) {
+        // SAFETY: The state ABI reads the supplied slice for the declared length while its path remains live.
         unsafe {
             assert_eq!(self.read_current(), 1);
             assert_eq!(
@@ -97,6 +99,7 @@ impl StateFile<'_> {
         assert_eq!(self.read_current(), 3);
     }
     fn recover_backup(&mut self, work: &Path, original: &[u8]) {
+        // SAFETY: The fixture keeps the loaded functions and state buffers live across backup recovery calls.
         unsafe {
             let backup = work.join("game.gb.state.bak");
             fs::write(&backup, &original).unwrap();
@@ -147,6 +150,7 @@ impl StateFile<'_> {
 fn state_file() {
     let work = tempfile::tempdir().unwrap();
     let lib = compile(work.path(), &["state_file.c", "save_file.c"]);
+    // SAFETY: These signatures match the fixture exports. The library outlives all borrowed function pointers.
     unsafe {
         let crc = lib
             .get::<unsafe extern "C" fn(*const c_void, usize) -> u32>(b"state_file_crc32")

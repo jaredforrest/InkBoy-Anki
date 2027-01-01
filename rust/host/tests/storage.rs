@@ -36,6 +36,7 @@ fn compile(work: &Path, sources: &[&str]) -> Library {
         );
     }
     run(command.arg("-o").arg(&output)).unwrap();
+    // SAFETY: This library was built in a private temporary directory from the checked-in fixture sources.
     unsafe { Library::new(output).unwrap() }
 }
 fn cpath(path: &Path) -> CString {
@@ -50,6 +51,7 @@ mod states;
 fn rom_file() {
     let work = tempfile::tempdir().unwrap();
     let lib = compile(work.path(), &["rom_file.c"]);
+    // SAFETY: The signature matches rom_file_read and the loaded library outlives all calls.
     let reader = unsafe {
         lib.get::<unsafe extern "C" fn(*const c_char, *mut u8, usize) -> c_int>(b"rom_file_read")
             .unwrap()
@@ -83,7 +85,8 @@ fn rom_file() {
         }
     }
     fs::remove_file(&path).unwrap();
-    let buffer = unsafe { guarded.as_mut_ptr().add(1) };
+    let buffer = guarded[1..].as_mut_ptr();
+    // SAFETY: The buffer holds a full ROM. Null and zero cases exercise documented rejection paths.
     unsafe {
         assert_eq!(reader(cpath_value.as_ptr(), buffer, rom.len()), 1);
         assert!(!path.exists());
