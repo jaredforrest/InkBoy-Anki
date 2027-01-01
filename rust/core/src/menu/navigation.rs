@@ -67,7 +67,8 @@ pub(super) unsafe fn choose(
         return -2;
     };
     let indices = visible.indices();
-    if indices.is_empty() {
+    // The value renderer always reads both rows, including after filtering.
+    if indices.is_empty() || (!value.is_null() && indices.len() != 2) {
         return -1;
     }
     let mut display = unsafe { Display::new(title, subtitle, value, &visible) };

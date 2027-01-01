@@ -99,6 +99,18 @@ pub(super) fn hardware() {
     assert!(unsafe { screen_close() });
 }
 pub(super) fn confirmations() {
+    start(7);
+    // SAFETY: all three labels are static C strings. This isolated fixture
+    // is the only writer of the synchronous renderer's draw counter.
+    unsafe {
+        let before = VALUE_DRAWS;
+        assert!(!menu_confirm(
+            c"CONFIRM".as_ptr(),
+            c"HIDDEN ACTION".as_ptr(),
+            c"\x1bOVERWRITE".as_ptr(),
+        ));
+        assert_eq!({ VALUE_DRAWS }, before);
+    }
     for (case, expected) in [(7, false), (8, false), (9, true)] {
         start(case);
         assert_eq!(
