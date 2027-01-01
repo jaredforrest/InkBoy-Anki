@@ -3,7 +3,6 @@ use core::{
     ffi::{c_char, c_int},
     ptr,
 };
-
 const SLOTS: usize = 3;
 unsafe extern "C" {
     fn game_session_name() -> *const c_char;
@@ -33,6 +32,7 @@ fn label(dst: &mut [u8], prefix: &[u8], slot: usize, suffix: &[u8]) {
 
 fn use_slot(index: usize, loading: bool, state: Result<bool, c_int>) -> Option<bool> {
     let Ok(occupied) = state else {
+        // SAFETY: All error strings are terminated literals retained throughout the notice.
         unsafe {
             menu_notice(
                 c"SLOT ERROR".as_ptr(),
@@ -43,6 +43,7 @@ fn use_slot(index: usize, loading: bool, state: Result<bool, c_int>) -> Option<b
         return Some(false);
     };
     if loading && !occupied {
+        // SAFETY: The empty-slot notice borrows static text for the synchronous menu call.
         unsafe {
             menu_notice(
                 c"EMPTY SLOT".as_ptr(),
@@ -53,6 +54,7 @@ fn use_slot(index: usize, loading: bool, state: Result<bool, c_int>) -> Option<b
         return None;
     }
     if loading {
+        // SAFETY: The load confirmation uses static labels before any session state changes.
         if !unsafe {
             menu_confirm(
                 c"LOAD STATE".as_ptr(),
@@ -62,9 +64,15 @@ fn use_slot(index: usize, loading: bool, state: Result<bool, c_int>) -> Option<b
         } {
             return None;
         }
+        // SAFETY: The menu checked index against SLOTS before converting to a one-based slot.
         return Some(unsafe { game_session_load_slot(index as u32 + 1) });
     }
+    save_slot(index, occupied)
+}
+
+fn save_slot(index: usize, occupied: bool) -> Option<bool> {
     if occupied
+        // SAFETY: The menu retains all overwrite confirmation strings until the user responds.
         && !unsafe {
             menu_confirm(
                 c"OVERWRITE SLOT".as_ptr(),
@@ -75,9 +83,11 @@ fn use_slot(index: usize, loading: bool, state: Result<bool, c_int>) -> Option<b
     {
         return None;
     }
+    // SAFETY: The active game owns storage and index was checked against the slot count.
     if unsafe { game_session_save_slot(index as u32 + 1) } {
         let mut title = [0u8; 16];
         label(&mut title, b"SLOT ", index + 1, b"");
+        // SAFETY: The short slot label leaves a zero terminator in title until the notice returns.
         unsafe {
             menu_notice(
                 c"GAME SAVED".as_ptr(),
@@ -97,6 +107,7 @@ pub extern "C" fn inkboy_save_ui_choose_slot(loading: bool) -> bool {
     let mut slots = [Ok(false); SLOTS];
     for i in 0..SLOTS {
         let mut occupied = false;
+        // SAFETY: Each slot number is in range and occupied holds one writable result.
         let error = unsafe { game_session_slot_exists(i as u32 + 1, &mut occupied) };
         slots[i] = if error == 0 { Ok(occupied) } else { Err(error) };
         let suffix: &[u8] = match slots[i] {
@@ -119,6 +130,7 @@ pub extern "C" fn inkboy_save_ui_choose_slot(loading: bool) -> bool {
     items[SLOTS] = c"\x1bBACK".as_ptr();
     let mut selected = 0;
     loop {
+        // SAFETY: The labels and selected slot remain live and the item count includes the back entry.
         let choice = unsafe {
             menu_choose(
                 if loading {
@@ -157,6 +169,7 @@ pub extern "C" fn save_ui_open_game() -> bool {
     ];
     let mut selected = 0;
     loop {
+        // SAFETY: The item array is retained through selection and the game owns the title string.
         let choice = unsafe {
             menu_choose(
                 c"GAME".as_ptr(),
@@ -169,6 +182,7 @@ pub extern "C" fn save_ui_open_game() -> bool {
         };
         match choice {
             i if i < 0 || i == 4 => return false,
+            // SAFETY: The game menu owns the paused session until saving finishes.
             0 => return unsafe { game_session_ensure_saved() },
             1 => {
                 inkboy_save_ui_choose_slot(false);
@@ -178,6 +192,7 @@ pub extern "C" fn save_ui_open_game() -> bool {
                     return true;
                 }
             }
+            // SAFETY: The video menu borrows the paused display synchronously.
             3 => unsafe { video_ui_open_game() },
             _ => (),
         }

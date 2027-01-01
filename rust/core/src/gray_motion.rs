@@ -29,6 +29,7 @@ fn draw_lane(packed: &mut [u8; PACKED_BYTES], x: usize, top: usize, shade: u8, t
 /// Packed points to a writable complete emulator frame.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_motion_render(packed: *mut [u8; PACKED_BYTES], x: u32) {
+    // SAFETY: The caller retains a full exclusive packed frame or supplies null, which as_mut rejects.
     if let Some(packed) = unsafe { packed.as_mut() } {
         render(packed, x, orientation_rotated());
     }

@@ -17,6 +17,7 @@ crate::target_abi::layout!(DriveCounters, DRIVE_COUNTERS_T_SIZE, DRIVE_COUNTERS_
 /// c is writable and clean points to a distinct 5000-byte frame.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn drive_counters_seed(c: *mut DriveCounters, clean: *const u8) {
+    // SAFETY: The caller provides a complete clean frame and writable independent counter storage.
     unsafe {
         ptr::copy_nonoverlapping(clean, ptr::addr_of_mut!((*c).target).cast(), WORDS * 4);
         ptr::write_bytes(ptr::addr_of_mut!((*c).count), 0, 1);
@@ -35,9 +36,11 @@ pub unsafe extern "C" fn drive_counters_prepare(
     black: *mut u8,
     white: *mut u8,
 ) -> u32 {
+    // SAFETY: The caller retains exclusive access to initialized counters through mask preparation.
     let c = unsafe { &mut *c };
     let mut pending = 0;
     for i in 0..WORDS {
+        // SAFETY: WORDS bounds four-byte reads within the target frame and alignment is not assumed.
         let next = unsafe { target.cast::<u32>().add(i).read_unaligned() };
         let changed = next ^ c.target[i];
         let mut active = 0;
@@ -59,6 +62,7 @@ pub unsafe extern "C" fn drive_counters_prepare(
             active |= value;
         }
         c.target[i] = next;
+        // SAFETY: The distinct output masks each hold WORDS unaligned words and i is below that bound.
         unsafe {
             black.cast::<u32>().add(i).write_unaligned(active & !next);
             white.cast::<u32>().add(i).write_unaligned(active & next);
@@ -76,10 +80,13 @@ pub unsafe extern "C" fn drive_counters_complete(
     black: *const u8,
     white: *const u8,
 ) {
+    // SAFETY: The display owner provides exclusive initialized counters separate from both delivered masks.
     let c = unsafe { &mut *c };
     let mut pending = 0;
     for i in 0..WORDS {
+        // SAFETY: The black mask supplies four readable bytes for each of WORDS entries.
         let b = unsafe { black.cast::<u32>().add(i).read_unaligned() };
+        // SAFETY: The white mask has the same frame size and permits unaligned reads.
         let w = unsafe { white.cast::<u32>().add(i).read_unaligned() };
         let active = c.count.iter().fold(0, |active, plane| active | plane[i]);
         let mut borrow = active & ((b & !c.target[i]) | (w & c.target[i]));

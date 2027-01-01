@@ -33,7 +33,9 @@ pub extern "C" fn orientation_rotated() -> bool {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn orientation_rotate_packed(dst: *mut u8, src: *const u8) {
     for i in 0..PACKED_BYTES {
+        // SAFETY: The reversed index stays inside the full source frame for every i below PACKED_BYTES.
         let byte = unsafe { *src.add(PACKED_BYTES - 1 - i) };
+        // SAFETY: The separate output frame has PACKED_BYTES writable slots and the table covers every byte.
         unsafe { dst.add(i).write(REVERSED[usize::from(byte)]) };
     }
 }
@@ -59,6 +61,7 @@ crate::target_abi::layout!(LatestFrame, LATEST_FRAME_T_SIZE, LATEST_FRAME_T_ALIG
 // so creating an exclusive reference to the complete shared struct would be
 // invalid while the other task has a view of its current buffer.
 unsafe fn pixels(frame: *mut LatestFrame, index: u32) -> *mut u8 {
+    // SAFETY: Only indices zero through two circulate among the three initialized frame slots.
     unsafe {
         ptr::addr_of_mut!((*frame).pixels)
             .cast::<u8>()
@@ -67,9 +70,10 @@ unsafe fn pixels(frame: *mut LatestFrame, index: u32) -> *mut u8 {
 }
 
 /// # Safety
-/// Frame and source must be valid. Both tasks must be stopped or excluded.
+/// Frame and source must be valid and disjoint. Both tasks must be stopped or excluded.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn latest_frame_seed(frame: *mut LatestFrame, source: *const u8) {
+    // SAFETY: Both tasks are excluded and the source is separate from the three writable destinations.
     unsafe {
         for index in 0..3 {
             ptr::copy_nonoverlapping(source, pixels(frame, index), PACKED_BYTES);
@@ -81,9 +85,10 @@ pub unsafe extern "C" fn latest_frame_seed(frame: *mut LatestFrame, source: *con
 }
 
 /// # Safety
-/// Only the producer may call this function. Source must hold one frame.
+/// Only the producer may call this function. Source must hold one frame disjoint from back.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn latest_frame_publish(frame: *mut LatestFrame, source: *const u8) {
+    // SAFETY: The producer exclusively owns back until its release swap acquires the former middle slot.
     unsafe {
         let back = ptr::addr_of_mut!((*frame).back);
         let index = back.read();
@@ -98,6 +103,7 @@ pub unsafe extern "C" fn latest_frame_publish(frame: *mut LatestFrame, source: *
 /// readable until the next acquire or seed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn latest_frame_acquire(frame: *mut LatestFrame) -> *const u8 {
+    // SAFETY: Only the consumer changes front. The acquire swap makes the published pixels visible.
     unsafe {
         let front = ptr::addr_of_mut!((*frame).front);
         let middle = &*ptr::addr_of!((*frame).middle);
@@ -109,8 +115,9 @@ pub unsafe extern "C" fn latest_frame_acquire(frame: *mut LatestFrame) -> *const
 }
 
 /// # Safety
-/// Only the consumer may call this function; destination must be writable.
+/// Only the consumer may call this. The writable destination frame must be separate from the shared slots.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn latest_frame_copy(frame: *mut LatestFrame, destination: *mut u8) {
+    // SAFETY: The consumer retains the acquired slot through this copy into a separate full-size output.
     unsafe { ptr::copy_nonoverlapping(latest_frame_acquire(frame), destination, PACKED_BYTES) };
 }

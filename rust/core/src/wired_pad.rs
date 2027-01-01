@@ -41,6 +41,7 @@ fn configure() -> i32 {
     }
     if error == 0 {
         let mut pressed = 0;
+        // SAFETY: The device is configured and pressed is a local writable byte for the initial read.
         error = unsafe { wired_pad_read(&mut pressed) };
     }
     error
@@ -76,6 +77,7 @@ pub unsafe extern "C" fn wired_pad_read(pressed: *mut u8) -> i32 {
     let mut ports = [0; 2];
     let error = bus::read(0x12, &mut ports);
     if error == 0 {
+        // SAFETY: The caller supplies a writable byte for the decoded report after a successful transfer.
         unsafe {
             pressed.write(wired_pad_decode(ports[0], ports[1]));
         }

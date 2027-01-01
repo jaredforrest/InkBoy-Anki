@@ -78,6 +78,7 @@ pub unsafe extern "C" fn game_view_convert_fast_view(
     panel: *mut u8,
     view: View,
 ) -> u32 {
+    // SAFETY: The caller supplies a scaled image and an independent panel for this dither conversion.
     unsafe { convert_ffi(image, panel, view, Mode::Dither) }
 }
 
@@ -85,6 +86,7 @@ pub unsafe extern "C" fn game_view_convert_fast_view(
 /// image is a scaled frame and panel is a distinct writable 5000-byte frame.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_view_convert_fast(image: *const u8, panel: *mut u8) -> u32 {
+    // SAFETY: FILL uses the same source and destination capacities required by the caller contract.
     unsafe { game_view_convert_fast_view(image, panel, FILL) }
 }
 
@@ -96,6 +98,7 @@ pub unsafe extern "C" fn game_view_prepare_gray_view(
     panel: *mut u8,
     view: View,
 ) -> u32 {
+    // SAFETY: The grayscale converter borrows the scaled input separately from the complete writable panel.
     unsafe { convert_ffi(image, panel, view, Mode::Gray) }
 }
 
@@ -103,5 +106,6 @@ pub unsafe extern "C" fn game_view_prepare_gray_view(
 /// image is a scaled frame and panel is a distinct writable 5000-byte frame.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_view_prepare_gray(image: *const u8, panel: *mut u8) -> u32 {
+    // SAFETY: The fixed fill rectangle lies inside the caller-provided panel and uses the scaled input.
     unsafe { game_view_prepare_gray_view(image, panel, FILL) }
 }

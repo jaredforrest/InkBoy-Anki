@@ -13,6 +13,7 @@ const _: () = assert!(size_of::<PlayerFps>() == 16);
 /// The caller owns writable storage for one counter, possibly uninitialized.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn player_fps_reset(counter: *mut PlayerFps, now: i64) {
+    // SAFETY: The caller supplies aligned writable storage and write initializes it without reading old bytes.
     unsafe {
         counter.write(PlayerFps {
             window_start: now,

@@ -58,15 +58,18 @@ pub(super) fn start() -> i32 {
     };
     let sda = WIRED_PAD_SDA as i32;
     let scl = WIRED_PAD_SCL as i32;
+    // SAFETY: The complete interrupt descriptor lives through the SDK configuration call.
     let mut error = unsafe { gpio_config(&irq) };
     for pin in [sda, scl] {
         if error == 0 {
+            // SAFETY: Both bus pins are scalar board assignments configured for I2C.
             error = unsafe { gpio_sleep_sel_dis(pin) };
         }
     }
     if error == 0 && BUS.load(SeqCst).is_null() {
         let cfg = Bus::with_pullups(I2C_NUM_1 as i32, sda, scl);
         let mut bus = null_mut();
+        // SAFETY: The bus descriptor remains live until creation returns the handle through bus.
         error = unsafe { i2c_new_master_bus(&cfg, &mut bus) };
         if error == 0 {
             BUS.store(bus, SeqCst);
@@ -77,6 +80,7 @@ pub(super) fn start() -> i32 {
 pub(super) fn attach(address: u8) -> i32 {
     let config = Device::seven_bit(address, 400000);
     let mut device = null_mut();
+    // SAFETY: The retained bus owns this device and device is an exclusive output slot.
     let error = unsafe { i2c_master_bus_add_device(BUS.load(SeqCst), &config, &mut device) };
     if error == 0 {
         DEVICE.store(device, SeqCst);
@@ -86,15 +90,18 @@ pub(super) fn attach(address: u8) -> i32 {
 pub(super) fn detach() {
     let device = DEVICE.swap(null_mut(), SeqCst);
     if !device.is_null() {
+        // SAFETY: The owner removed the device from its slot before unregistering it.
         unsafe {
             i2c_master_bus_rm_device(device);
         }
     }
 }
 pub(super) fn write(data: &[u8]) -> i32 {
+    // SAFETY: The synchronous transfer borrows exactly the initialized bytes in data.
     unsafe { i2c_master_transmit(DEVICE.load(SeqCst), data.as_ptr(), data.len(), 20) }
 }
 pub(super) fn read(reg: u8, data: &mut [u8]) -> i32 {
+    // SAFETY: The register byte and exclusive response slice outlive the blocking transaction.
     unsafe {
         i2c_master_transmit_receive(
             DEVICE.load(SeqCst),
@@ -107,6 +114,7 @@ pub(super) fn read(reg: u8, data: &mut [u8]) -> i32 {
     }
 }
 pub(super) fn log(error: i32, address: u8) {
+    // SAFETY: The address is widened for hexadecimal output and the error branch uses a static SDK name.
     unsafe {
         if error == 0 {
             player_log!(false, c"PLAYER_WIRED,address,0x%02x", u32::from(address));
