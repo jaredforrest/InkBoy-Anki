@@ -7,14 +7,14 @@ use crate::gray_plan::{
 };
 
 fn empty(plan: *mut Plan) -> Job {
-    // Job contains only raw pointers, integers and flags. Unused inputs are null.
     Job {
         plan,
-        ..unsafe { core::mem::zeroed() }
+        ..Job::default()
     }
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gray_plan_parallel_seed(plan: *mut Plan, binary: *const u8) {
+    // SAFETY: Join restores exclusive access to the plan before seeding from the caller’s binary frame.
     unsafe {
         gray_plan_parallel_complete_join();
         gray_plan_seed(plan, binary);
@@ -27,6 +27,7 @@ unsafe extern "C" fn gray_plan_parallel_target(
     binary: *const u8,
     game: *const u8,
 ) {
+    // SAFETY: The display owner supplies a writable plan and live frame inputs for this synchronous dispatch.
     unsafe {
         if CONTEXT.is_null() {
             return gray_plan_target(plan, binary, game);
@@ -46,6 +47,7 @@ unsafe extern "C" fn gray_plan_parallel_masks(
     black: *mut u8,
     white: *mut u8,
 ) -> u32 {
+    // SAFETY: Mask-only jobs read the plan and write separate caller-provided black and white buffers.
     unsafe {
         if CONTEXT.is_null() {
             return gray_plan_masks(plan, black, white);
@@ -68,6 +70,7 @@ unsafe extern "C" fn gray_plan_parallel_prepare(
     black: *mut u8,
     white: *mut u8,
 ) -> u32 {
+    // SAFETY: The caller retains the plan, inputs and disjoint mask outputs until both halves return.
     unsafe {
         if CONTEXT.is_null() {
             return gray_plan_prepare(plan, binary, game, black, white);
@@ -96,6 +99,7 @@ unsafe extern "C" fn gray_plan_parallel_prepare_pair(
     fw: *mut u8,
     hold_mask: u32,
 ) -> u32 {
+    // SAFETY: The display owner retains both output pairs and the input frames across synchronous preparation.
     unsafe {
         if CONTEXT.is_null() {
             return gray_plan_prepare_pair(plan, binary, game, black, white, fb, fw, hold_mask);
@@ -137,6 +141,7 @@ unsafe extern "C" fn gray_plan_parallel_complete(
     black: *const u8,
     white: *const u8,
 ) {
+    // SAFETY: The two masks remain readable and the plan writable through synchronous completion.
     unsafe {
         if CONTEXT.is_null() {
             return gray_plan_complete(plan, black, white);
@@ -158,6 +163,7 @@ unsafe extern "C" fn gray_plan_parallel_complete_pair(
     fb: *const u8,
     fw: *const u8,
 ) {
+    // SAFETY: The caller supplies both mask pairs for the duration of this exclusive plan update.
     unsafe {
         if CONTEXT.is_null() {
             return gray_plan_complete_pair(plan, black, white, fb, fw);
@@ -173,6 +179,7 @@ unsafe extern "C" fn gray_plan_parallel_complete_begin(
     fb: *const u8,
     fw: *const u8,
 ) -> bool {
+    // SAFETY: The display owner retains plan and masks until join. Prior workers finish before job replacement.
     unsafe {
         let ctx = CONTEXT;
         if ctx.is_null() || !platform::can_complete(ctx, CONFIG) {

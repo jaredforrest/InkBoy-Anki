@@ -12,7 +12,6 @@ mod platform;
 #[cfg(not(target_arch = "xtensa"))]
 #[path = "scheduler/host.rs"]
 mod platform;
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Config {
@@ -43,11 +42,10 @@ struct Worker {
     result: ResultRow,
     state: platform::State,
 }
-
 static mut CONTEXT: *mut Context = ptr::null_mut();
 static mut CONFIG: Config = DEFAULT;
-
 unsafe fn run(worker: *mut Worker) {
+    // SAFETY: The pinned worker owns its 100 rows and result. Job and policy stay fixed through join.
     unsafe {
         let ctx = (*worker).context;
         let begin = (*worker).begin;
@@ -60,9 +58,9 @@ unsafe fn run(worker: *mut Worker) {
         );
     }
 }
-
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gray_plan_parallel_configure(config: *const Config) -> bool {
+    // SAFETY: The sole display owner passes null or a readable configuration before scheduler startup.
     unsafe {
         if !CONTEXT.is_null() {
             return false;
@@ -71,9 +69,9 @@ unsafe extern "C" fn gray_plan_parallel_configure(config: *const Config) -> bool
     }
     true
 }
-
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gray_plan_parallel_init() -> bool {
+    // SAFETY: Only the display owner initializes the context. Publication follows successful worker startup.
     unsafe {
         if !CONTEXT.is_null() {
             return true;
@@ -94,9 +92,9 @@ unsafe extern "C" fn gray_plan_parallel_init() -> bool {
     }
     true
 }
-
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gray_plan_parallel_deinit() {
+    // SAFETY: The display owner joins pending work before removing and freeing the one published context.
     unsafe {
         gray_plan_parallel_complete_join();
         let ctx = CONTEXT;
@@ -106,22 +104,22 @@ unsafe extern "C" fn gray_plan_parallel_deinit() {
         }
     }
 }
-
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gray_plan_parallel_active() -> bool {
+    // SAFETY: Only the display task reads and replaces the global scheduler pointer.
     platform::ACTIVE && unsafe { !CONTEXT.is_null() }
 }
-
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gray_plan_parallel_acceleration_bytes() -> usize {
+    // SAFETY: The owning task checks the pointer without borrowing live worker state.
     if unsafe { CONTEXT.is_null() } {
         0
     } else {
         size_of::<Context>()
     }
 }
-
 unsafe fn policy(ctx: *mut Context, plan: *const Plan) {
+    // SAFETY: Dispatch joined prior readers. The current job supplies a live plan for this policy refresh.
     unsafe {
         let cached = &(*ctx).policy;
         if !(*ctx).valid
@@ -134,8 +132,8 @@ unsafe fn policy(ctx: *mut Context, plan: *const Plan) {
         }
     }
 }
-
 unsafe fn apply(ctx: *mut Context) -> u32 {
+    // SAFETY: Both workers finished. The display owner can merge their results into the still-live plan.
     unsafe {
         let job = &(*ctx).job;
         let (a, b) = (&(*ctx).first.result, &(*ctx).second.result);
@@ -162,8 +160,8 @@ unsafe fn apply(ctx: *mut Context) -> u32 {
         a.active_count + b.active_count
     }
 }
-
 unsafe fn dispatch(job: Job) -> u32 {
+    // SAFETY: The caller checked CONTEXT. Each worker owns distinct rows until the synchronous join.
     unsafe {
         gray_plan_parallel_complete_join();
         let ctx = CONTEXT;
@@ -177,9 +175,9 @@ unsafe fn dispatch(job: Job) -> u32 {
         apply(ctx)
     }
 }
-
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gray_plan_parallel_complete_join() {
+    // SAFETY: Only the owner clears pending, after both workers relinquish the borrowed job buffers.
     unsafe {
         let ctx = CONTEXT;
         if ctx.is_null() || !(*ctx).pending {

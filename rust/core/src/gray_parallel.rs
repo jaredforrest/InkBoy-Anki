@@ -49,6 +49,7 @@ crate::target_abi::layout!(ResultRow, PARALLEL_RESULT_T_SIZE, PARALLEL_RESULT_T_
     active_count => PARALLEL_RESULT_T_active_count,
 );
 #[repr(C)]
+#[derive(Default)]
 pub struct Job {
     plan: *mut Plan,
     binary: *const u8,
@@ -87,6 +88,7 @@ crate::target_abi::layout!(Job, PARALLEL_JOB_T_SIZE, PARALLEL_JOB_T_ALIGN,
 /// policy is writable, plan is initialized with valid tuning and geometry, and no worker is using policy.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inkboy_gray_parallel_build(policy: *mut Policy, plan: *const Plan) {
+    // SAFETY: The caller retains an initialized plan while its scalar tuning fields are copied.
     let (config, adaptive, configured) = unsafe {
         (
             (*plan).config,
@@ -115,6 +117,7 @@ pub unsafe extern "C" fn inkboy_gray_parallel_build(policy: *mut Policy, plan: *
             value.budget[1][level][shade] = if base == 0 { 0 } else { value.scaled[0][base] };
         }
     }
+    // SAFETY: The caller reserves the entire policy destination until this initialization finishes.
     unsafe {
         policy.write(value);
     }
@@ -131,22 +134,27 @@ pub unsafe extern "C" fn inkboy_gray_parallel_run(
     end: u32,
     result: *mut ResultRow,
 ) {
+    // SAFETY: The job descriptor is initialized and immutable for the full worker invocation.
     let job = unsafe { &*job };
     let mut out = ResultRow::default();
     let (begin, end) = (begin as usize, end as usize);
     if job.do_target {
+        // SAFETY: Target jobs provide an initialized policy and reserve the assigned rows exclusively.
         unsafe {
             target_range(&*policy, job, begin, end, &mut out);
         }
     }
     if job.do_masks {
+        // SAFETY: The worker owns its mask rows and the caller retains the plan for reading.
         out.active_count = unsafe { mask_range(job, begin, end) };
     }
     if job.do_complete {
+        // SAFETY: Completion has exclusive access to the specified plan rows and live input masks.
         unsafe {
             complete_range(job, begin, end, &mut out);
         }
     }
+    // SAFETY: Each worker has a separate writable result slot.
     unsafe {
         result.write(out);
     }
