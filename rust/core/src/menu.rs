@@ -69,8 +69,16 @@ mod display;
 mod navigation;
 use navigation::choose;
 
+struct Heading<'a> {
+    title: &'a CStr,
+    subtitle: &'a CStr,
+}
+
 /// # Safety
-/// Title/subtitle and all item pointers must be valid C strings; selected must be writable.
+/// The menu task supplies title and subtitle as C strings and a count-element
+/// array of nullable C strings, all stable for the duration of the call.
+/// selected is initialized and exclusively writable. A non-null direction
+/// points to a separate writable int. No inputs alias the panel buffer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn menu_choose(
     title: *const c_char,
@@ -83,10 +91,17 @@ pub unsafe extern "C" fn menu_choose(
     if title.is_null() || subtitle.is_null() || items.is_null() || selected.is_null() {
         return -2;
     }
+    if count as usize > isize::MAX as usize / mem::size_of::<*const c_char>() {
+        return -2;
+    }
+    // SAFETY: count now fits a slice, the caller owns all labels for
+    // this modal interaction, and selected is a separate exclusive output.
     unsafe {
         choose(
-            title,
-            subtitle,
+            Heading {
+                title: CStr::from_ptr(title),
+                subtitle: CStr::from_ptr(subtitle),
+            },
             slice::from_raw_parts(items, count as usize),
             &mut *selected,
             direction,
@@ -103,6 +118,8 @@ pub unsafe extern "C" fn menu_notice(
     line1: *const c_char,
     line2: *const c_char,
 ) {
+    // SAFETY: the menu task owns the panel and input queue. screen_message
+    // draws the three borrowed strings and static footer synchronously.
     unsafe {
         if !screen_message(title, line1, line2, c"".as_ptr()) {
             return;
@@ -133,10 +150,14 @@ pub unsafe extern "C" fn menu_confirm(
 ) -> bool {
     let items = [c"KEEP CURRENT".as_ptr(), action];
     let mut selected = 0;
+    // SAFETY: both labels and the question remain live until the modal
+    // choice returns. selected is local and no direction output is used.
     unsafe {
         choose(
-            title,
-            c"".as_ptr(),
+            Heading {
+                title: CStr::from_ptr(title),
+                subtitle: c"",
+            },
             &items,
             &mut selected,
             ptr::null_mut(),
