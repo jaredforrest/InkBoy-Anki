@@ -55,6 +55,7 @@ fn mark_sync() {
     }
 }
 fn message(first: &CStr, second: &CStr) -> bool {
+    // SAFETY: the foreground reviewer lends two lines alongside static title and footer until drawing returns.
     unsafe {
         screen_message(
             c"ANKI".as_ptr(),
@@ -64,20 +65,33 @@ fn message(first: &CStr, second: &CStr) -> bool {
         )
     }
 }
+struct WifiSession;
+impl Drop for WifiSession {
+    fn drop(&mut self) {
+        // SAFETY: created only after successful start. The foreground reviewer
+        // owns the station until its synchronous clock and HTTP requests return.
+        unsafe { anki_wifi_stop() };
+    }
+}
+
 pub(super) fn inkboy_anki_sync_now(config: &LocalConfig, manual: bool) -> bool {
     if !message(c"CONNECTING WIFI", c"DIRECT ANKIWEB SYNC") {
         return false;
     }
+    if !config.ssid.contains(&0) || !config.password.contains(&0) || !config.key.contains(&0) {
+        return false;
+    }
+    // SAFETY: credentials have in-bounds terminators and remain borrowed until station teardown.
     if !unsafe { anki_wifi_start(config.ssid.as_ptr(), config.password.as_ptr()) } {
         if manual {
             notice(c"OFFLINE", c"LOCAL REVIEWS SAFE", c"SYNC LATER");
         }
         return false;
     }
+    let wifi = WifiSession;
+    // SAFETY: the clock request runs after the station acquired connectivity and before teardown.
     if !unsafe { inkboy_anki_sync_clock() } {
-        unsafe {
-            anki_wifi_stop();
-        }
+        drop(wifi);
         if manual {
             notice(
                 c"TIME SYNC FAILED",
@@ -88,16 +102,13 @@ pub(super) fn inkboy_anki_sync_now(config: &LocalConfig, manual: bool) -> bool {
         return false;
     }
     if !message(c"SYNCING COLLECTION", c"PLEASE WAIT") {
-        unsafe {
-            anki_wifi_stop();
-        }
+        drop(wifi);
         return false;
     }
     let mut uploaded = 0;
+    // SAFETY: the checked key remains live and uploaded is an independent initialized u32.
     let ok = unsafe { inkboy_anki_refresh(config.key.as_ptr(), &mut uploaded) };
-    unsafe {
-        anki_wifi_stop();
-    }
+    drop(wifi);
     if ok {
         mark_sync();
     }
@@ -111,10 +122,12 @@ pub(super) fn inkboy_anki_sync_now(config: &LocalConfig, manual: bool) -> bool {
     ok
 }
 pub(super) unsafe fn inkboy_anki_setup(config: *mut LocalConfig) -> bool {
+    // SAFETY: the reviewer enters from the foreground menu with exclusive SD setup responsibilities.
     if unsafe { game_storage_mount() } != 0 {
         notice(c"ANKI SD ERROR", c"CHECK SD CARD", c"THEN TRY AGAIN");
         return false;
     }
+    // SAFETY: CONFIG is a static terminated path and F_OK is the target existence flag.
     if unsafe { access(CONFIG.as_ptr(), crate::target_abi::posix::F_OK) } != 0 {
         notice(
             c"ANKI SETUP REQUIRED",
@@ -123,6 +136,7 @@ pub(super) unsafe fn inkboy_anki_setup(config: *mut LocalConfig) -> bool {
         );
         return false;
     }
+    // SAFETY: setup received one writable aligned slot disjoint from the static path.
     if !unsafe { crate::local_config::inkboy_anki_read_config(CONFIG.as_ptr(), config) } {
         notice(
             c"ANKI CONFIG ERROR",
@@ -131,13 +145,17 @@ pub(super) unsafe fn inkboy_anki_setup(config: *mut LocalConfig) -> bool {
         );
         return false;
     }
+    // SAFETY: a successful config read initialized all four fields in the borrowed output.
     let config = unsafe { &*config };
+    // SAFETY: the parser terminated the timezone. This task owns the display until finish.
     unsafe {
         inkboy_anki_prepare_hardware(config);
     }
+    // SAFETY: both paths are static and distinct. No deck or review database has opened yet.
     let snapshot_ready = unsafe {
         crate::sync_client::anki_sync_recover_snapshot(SNAPSHOT.as_ptr(), BACKUP.as_ptr())
     };
+    // SAFETY: the configured platform clock returns a scalar without borrowing config.
     let now = unsafe { inkboy_anki_current_millis() } / 1000;
     let last = last_sync();
     if !snapshot_ready || last <= 0 || now < last || now - last >= 86400 {
@@ -146,6 +164,7 @@ pub(super) unsafe fn inkboy_anki_setup(config: *mut LocalConfig) -> bool {
     true
 }
 pub(super) fn inkboy_anki_finish(config: &mut LocalConfig) {
+    // SAFETY: the journal path is static. Review sessions are closed before the final existence check.
     if !screen_failed() && unsafe { access(JOURNAL.as_ptr(), crate::target_abi::posix::F_OK) } == 0
     {
         inkboy_anki_sync_now(config, false);

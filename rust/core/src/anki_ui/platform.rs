@@ -26,8 +26,10 @@ unsafe extern "C" {
     fn cJSON_InitHooks(hooks: *mut Hooks);
 }
 unsafe extern "C" fn allocate(size: usize) -> *mut c_void {
+    // SAFETY: cJSON requests a byte count. ESP-IDF returns byte-addressable PSRAM or null.
     let external = unsafe { heap_caps_malloc(size, (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) as u32) };
     if external.is_null() {
+        // SAFETY: the fallback requests the same byte count and uses the same free hook.
         unsafe { malloc(size) }
     } else {
         external
@@ -36,7 +38,9 @@ unsafe extern "C" fn allocate(size: usize) -> *mut c_void {
 static mut PRIOR: MaybeUninit<DisplayConfig> = MaybeUninit::uninit();
 #[unsafe(no_mangle)]
 unsafe extern "C" fn inkboy_anki_prepare_hardware(cfg: *const LocalConfig) {
-    // The reviewer owns the display for the duration of the menu.
+    // SAFETY: the setup parser terminated timezone. setenv copies it before
+    // tzset. The foreground task installs hooks before any review and
+    // saves a complete display snapshot before changing the active mode.
     unsafe {
         setenv(c"TZ".as_ptr(), (*cfg).timezone.as_ptr(), 1);
         tzset();
@@ -49,13 +53,14 @@ unsafe extern "C" fn inkboy_anki_prepare_hardware(cfg: *const LocalConfig) {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_anki_restore_hardware() {
-    // Only called after prepare_hardware, on the same task.
+    // SAFETY: prepare initialized PRIOR on this same task. The setter copies its display snapshot.
     unsafe {
         display_config_set((&raw const PRIOR).cast());
     }
 }
 pub(crate) fn session() -> [u8; 33] {
     let mut words = [0u32; 4];
+    // SAFETY: words is exclusive and size_of_val gives the full extent in bytes.
     unsafe {
         esp_fill_random(words.as_mut_ptr().cast(), size_of_val(&words));
     }
@@ -71,7 +76,9 @@ pub(crate) fn session() -> [u8; 33] {
 unsafe extern "C" fn inkboy_anki_refresh(key: *const c_char, uploaded: *mut u32) -> bool {
     let session = session();
     let mut context = Context::direct();
-    // All pointers are scoped to the synchronous transaction.
+    // SAFETY: the session buffer has 32 hex digits plus NUL. The helper
+    // borrows the checked key and initialized upload count, and owns its
+    // transport until refresh returns. The %d/%u arguments are i32/u32.
     unsafe {
         let mut client = Client {
             transport: anki_esp_transport(&mut context),
@@ -98,6 +105,8 @@ unsafe extern "C" fn inkboy_anki_refresh(key: *const c_char, uploaded: *mut u32)
 }
 
 pub(crate) unsafe fn install_json_allocator() {
+    // SAFETY: the hook installer copies these function pointers before parsing.
+    // ESP-IDF free accepts both heap_caps_malloc and ordinary malloc allocations.
     unsafe {
         cJSON_InitHooks(&mut Hooks {
             allocate,
