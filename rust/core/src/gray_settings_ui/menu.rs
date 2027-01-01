@@ -31,6 +31,7 @@ pub(super) fn choose(
     selected: &mut u32,
     direction: &mut c_int,
 ) -> c_int {
+    // SAFETY: The callers retain terminated labels for each item and pass distinct selection outputs.
     unsafe {
         menu_choose(
             title.as_ptr(),

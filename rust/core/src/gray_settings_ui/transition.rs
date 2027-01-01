@@ -32,17 +32,9 @@ unsafe extern "C" {
     fn input_wait_release();
     fn input_clear_events();
 }
-fn motion(elapsed: i64) -> (u32, u32) {
-    if elapsed < 1_000_000 {
-        return (0, 0);
-    }
-    let phase = (elapsed - 1_000_000) % 6_000_000;
-    if phase >= TRAVEL {
-        (2, 148)
-    } else {
-        (1, (phase * 148 / TRAVEL) as u32)
-    }
-}
+mod motion;
+use motion::motion;
+
 struct Sweep {
     panel: *mut u8,
     packed: *mut u8,
@@ -58,6 +50,7 @@ impl Sweep {
     fn render(&mut self, state: u32, x: u32, force: bool) -> bool {
         let labels = force || self.labels != (state, self.paused);
         self.labels = (state, self.paused);
+        // SAFETY: The sweep owns distinct panel, packed and video buffers while gameplay is paused.
         unsafe {
             if labels {
                 screen_draw_gray_motion_labels(self.panel, state, self.paused);
@@ -70,6 +63,7 @@ impl Sweep {
         self.elapsed = 0;
         self.next = 0;
         self.render(0, 0, true);
+        // SAFETY: The packed image is retained until the display source is detached at sweep exit.
         unsafe {
             fast_display_set_gray_game(self.packed);
             if screen_clean() != 0 {
@@ -78,6 +72,7 @@ impl Sweep {
             }
             self.last = esp_timer_get_time();
         }
+        // SAFETY: The display owner samples its scalar update counter after cleaning.
         let updates = unsafe { screen_updates() };
         log!(c"PLAYER_GRAY_TEST_CLEAN,updates,%u", updates);
         true
@@ -98,20 +93,25 @@ impl Sweep {
             let start = if self.next == 0 { now } else { self.next };
             self.next = start + ((now - start) / 33334 + 1) * 33334;
         }
+        // SAFETY: The owner can present the retained image while the sweep is active.
         unsafe { (!changed && screen_pending() == 0) || screen_present(changed) }
     }
     fn run(&mut self) -> Option<u32> {
         while !screen_failed() {
+            // SAFETY: The owner checks the open screen lifetime before requesting another frame.
             if unsafe { screen_lifetime_reached() } {
                 return Some(1);
             }
+            // SAFETY: The display task may yield until its next scheduled slot.
             unsafe { screen_wait_slot(self.next) };
             let now = esp_timer_get_time();
             if !self.paused {
                 self.elapsed += now - self.last;
             }
             self.last = now;
+            // SAFETY: The menu task consumes hardware events synchronously after clearing stale input.
             let event = unsafe { input_hardware_event() };
+            // SAFETY: The active input service returns the current button mask by value.
             let raw = unsafe { input_buttons() };
             let pressed = raw & !self.held;
             self.held = raw;
@@ -139,11 +139,15 @@ impl Sweep {
 }
 #[unsafe(no_mangle)]
 extern "C" fn gray_settings_ui_transition_test() {
+    // SAFETY: The paused game yields the three static display workspaces for the duration of the sweep.
     let (panel, packed, video) = unsafe { (screen_panel(), screen_packed_image(), screen_video()) };
+    // SAFETY: The menu owns the prior display session and closes it before switching sources.
     if !unsafe { screen_close() } {
         return;
     }
+    // SAFETY: The RTOS accepts null to select the current task for priority lookup.
     let priority = unsafe { uxTaskPriorityGet(ptr::null_mut()) };
+    // SAFETY: The packed workspace survives the sweep. Null changes the calling task priority only.
     unsafe {
         screen_set_gray_source(packed);
         vTaskPrioritySet(ptr::null_mut(), 20);
@@ -154,6 +158,7 @@ extern "C" fn gray_settings_ui_transition_test() {
         panel,
         packed,
         video,
+        // SAFETY: The initialized input service returns a scalar snapshot after release handling.
         held: unsafe { input_buttons() },
         paused: false,
         labels: (0, false),
@@ -161,8 +166,10 @@ extern "C" fn gray_settings_ui_transition_test() {
         next: 0,
         last: 0,
     };
+    // SAFETY: The screen video workspace includes the packed frame and one extra state byte.
     unsafe { video.write_bytes(0, PACKED_BYTES + 1) };
     sweep.render(0, 0, true);
+    // SAFETY: The first frame is fully rendered and retained before the initial presentation.
     let ok = unsafe { screen_present(true) };
     sweep.last = esp_timer_get_time();
     let tuning = gray_profile_current().tuning;
@@ -174,6 +181,7 @@ extern "C" fn gray_settings_ui_transition_test() {
         tuning.scan_policy as u32
     );
     let result = if ok { sweep.run() } else { None };
+    // SAFETY: The caller unbinds both image pointers and restores its saved priority before returning.
     unsafe {
         fast_display_set_gray_game(ptr::null());
         screen_set_gray_source(ptr::null());
@@ -188,13 +196,4 @@ extern "C" fn gray_settings_ui_transition_test() {
         result.unwrap_or(0),
         error as u32
     );
-}
-#[test]
-fn sweep_boundaries() {
-    assert_eq!(motion(999_999), (0, 0));
-    assert_eq!(motion(1_000_000), (1, 0));
-    assert_eq!(motion(3_500_000), (1, 74));
-    assert_eq!(motion(5_999_999), (1, 147));
-    assert_eq!(motion(6_000_000), (2, 148));
-    assert_eq!(motion(7_000_000), (1, 0));
 }

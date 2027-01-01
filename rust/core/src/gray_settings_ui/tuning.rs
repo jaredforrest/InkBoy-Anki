@@ -99,6 +99,7 @@ pub extern "C" fn gray_settings_ui_open() {
                     strength_save(u32::from(value));
                 }
             }
+            // SAFETY: The menu task owns the display until the selected test finishes.
             4 => unsafe { gray_settings_ui_transition_test() },
             0 | 1 => dose_settings(choice == 0),
             _ => edit_tuning(config, immediate, choice, direction),

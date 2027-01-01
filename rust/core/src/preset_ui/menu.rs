@@ -8,14 +8,15 @@ use super::actions::{load, restore, save_new, save_over};
 fn subtitle(mode: u32, status: &Label) -> Label {
     let mut subtitle = Label::new();
     if status.used == 0 {
-        let mut label = [0; 23];
+        let mut label = [0u8; 23];
+        // SAFETY: The driver receives the exact writable capacity of the local label.
         unsafe {
-            display_preset_active_label(mode, label.as_mut_ptr(), label.len());
+            display_preset_active_label(mode, label.as_mut_ptr().cast(), label.len());
         }
         let _ = write!(
             subtitle,
             "ACTIVE: {}",
-            unsafe { CStr::from_ptr(label.as_ptr()) }
+            CStr::from_bytes_until_nul(&label).unwrap_or(c"")
                 .to_str()
                 .unwrap_or("")
         );
@@ -23,7 +24,7 @@ fn subtitle(mode: u32, status: &Label) -> Label {
         let _ = write!(
             subtitle,
             "{}",
-            unsafe { CStr::from_ptr(status.ptr()) }
+            status.as_c_str()
                 .to_str()
                 .unwrap_or("")
         );
@@ -58,6 +59,7 @@ pub extern "C" fn preset_ui_open() {
         items[count] = c"\x1bBACK".as_ptr();
         actions[count] = 4;
         count += 1;
+        // SAFETY: The option labels remain live and the selection output is exclusive until the menu returns.
         let choice = unsafe {
             menu_choose(
                 c"PRESET".as_ptr(),

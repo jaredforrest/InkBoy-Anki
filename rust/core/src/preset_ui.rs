@@ -47,6 +47,9 @@ impl Label {
     fn ptr(&self) -> *const c_char {
         self.bytes.as_ptr().cast()
     }
+    fn as_c_str(&self) -> &CStr {
+        CStr::from_bytes_until_nul(&self.bytes).unwrap_or(c"")
+    }
     fn reset(&mut self) {
         self.bytes[0] = 0;
         self.used = 0;
@@ -62,28 +65,35 @@ impl Write for Label {
     }
 }
 fn name(p: &Preset) -> &str {
+    // SAFETY: The name lives inside the preset and a terminator is required within that field.
+    if !p.name.contains(&0) { return ""; }
     unsafe { CStr::from_ptr(p.name.as_ptr()) }
         .to_str()
         .unwrap_or("")
 }
 fn notice(title: &CStr, line1: &CStr, line2: &CStr) {
+    // SAFETY: The three borrowed C strings remain live until the notice returns.
     unsafe {
         menu_notice(title.as_ptr(), line1.as_ptr(), line2.as_ptr());
     }
 }
 fn confirm(title: &CStr, question: &CStr, action: &CStr) -> bool {
+    // SAFETY: The confirmation runs synchronously with retained title, question and action strings.
     unsafe { menu_confirm(title.as_ptr(), question.as_ptr(), action.as_ptr()) }
 }
 /// # Safety
 /// Preset must reference a valid initialized preset.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn preset_ui_activate(preset: *const Preset, modified: bool) -> c_int {
+    // SAFETY: The ABI caller supplies an initialized preset or null for rejection.
     let Some(preset) = (unsafe { preset.as_ref() }) else {
         return 0x102;
     };
     if preset.mode == 1 {
+        // SAFETY: The gray activation path borrows this checked preset for the synchronous settings update.
         return unsafe { gray_settings_ui_activate(preset, modified) };
     }
+    // SAFETY: The computed settings and name remain in the borrowed preset until persistence finishes.
     let status = unsafe { display_preset_set_active(preset, modified) };
     if status != 0 {
         return status;
@@ -91,6 +101,7 @@ pub unsafe extern "C" fn preset_ui_activate(preset: *const Preset, modified: boo
     let mut config = display_config_get();
     config.dither_black_pulses = preset.black_pulses;
     config.dither_white_pulses = preset.white_pulses;
+    // SAFETY: The validated config remains live as the driver copies its values.
     unsafe {
         display_config_set(&config);
     }
@@ -131,6 +142,7 @@ fn report(status: u32, file: Option<&CStr>, saving: bool) {
     }
 }
 fn activate(preset: &Preset, modified: bool) -> bool {
+    // SAFETY: The referenced preset is initialized and retained across synchronous activation.
     if unsafe { preset_ui_activate(preset, modified) } != 0 {
         notice(
             c"PRESET ERROR",
@@ -140,6 +152,7 @@ fn activate(preset: &Preset, modified: bool) -> bool {
         return false;
     }
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: Activation validated the terminated name and the unsigned arguments match the target log format.
     unsafe {
         esp_log_write(
             3,
@@ -151,6 +164,7 @@ fn activate(preset: &Preset, modified: bool) -> bool {
         );
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: The host format reads a validated name between two unsigned values.
     unsafe {
         host_log(
             b'I' as c_char,

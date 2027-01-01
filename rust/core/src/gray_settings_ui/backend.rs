@@ -28,10 +28,12 @@ fn apply(mut profile: Profile) -> bool {
         profile.strength = 0;
         profile.adaptive.weak_wl = 0;
     }
+    // SAFETY: The validated profile remains live through the adaptive settings copy.
     if unsafe { fast_display_set_gray_adaptive(&profile.adaptive) } != 0 {
         return false;
     }
     let holds = u16::from_le_bytes([profile.holds_lo, profile.holds_hi]);
+    // SAFETY: The menu owns display updates. Tuning lives through the call and other fields pass by value.
     unsafe {
         fast_display_set_gray_config(&profile.tuning);
         fast_display_set_gray_strength(u32::from(profile.strength));
@@ -56,6 +58,7 @@ fn apply(mut profile: Profile) -> bool {
 /// Preset must point to an initialized preset.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_settings_ui_activate(preset: *const Preset, modified: bool) -> c_int {
+    // SAFETY: The ABI caller supplies null or a live initialized preset for synchronous activation.
     let Some(preset) = (unsafe { preset.as_ref() }) else {
         return 0x102;
     };
@@ -66,24 +69,21 @@ pub unsafe extern "C" fn gray_settings_ui_activate(preset: *const Preset, modifi
     let previous = gray_profile_current();
     let changed = profile.adaptive != previous.adaptive;
     let status = if changed {
+        // SAFETY: The validated adaptive fields are retained until reservation completes.
         unsafe { fast_display_reserve_gray_adaptive(&profile.adaptive) }
     } else {
         0
     };
+    let status = if status == 0 {
+        // SAFETY: The validated preset stays borrowed until the synchronous write finishes.
+        unsafe { display_preset_set_active(preset, modified) }
+    } else {
+        status
+    };
     if status != 0 {
         if changed {
-            unsafe {
-                fast_display_set_gray_adaptive(&previous.adaptive);
-            }
-        }
-        return status;
-    }
-    let status = unsafe { display_preset_set_active(preset, modified) };
-    if status != 0 {
-        if changed {
-            unsafe {
-                fast_display_set_gray_adaptive(&previous.adaptive);
-            }
+            // SAFETY: The previous profile outlives rollback on either reservation or storage failure.
+            unsafe { fast_display_set_gray_adaptive(&previous.adaptive) };
         }
         return status;
     }
@@ -94,6 +94,7 @@ fn commit(profile: Profile) -> bool {
         return false;
     };
     next.gray = to_bytes(profile);
+    // SAFETY: The local preset contains the serialized profile and survives the entire write.
     (unsafe { display_preset_set_active(&next, true) }) == 0
 }
 pub(super) fn strength_save(value: u32) -> bool {
@@ -106,6 +107,7 @@ pub(super) fn strength_save(value: u32) -> bool {
         error(c"COULD NOT SAVE STRENGTH", c"CURRENT VALUE STILL ACTIVE");
         return false;
     }
+    // SAFETY: Only a permitted strength reaches the setter after persistence and voltage checks.
     unsafe {
         PROFILE.with(|current| *current = profile);
         fast_display_set_gray_strength(value);
@@ -120,6 +122,7 @@ pub(super) fn immediate_save(enabled: bool) -> bool {
         error(c"COULD NOT SAVE HOLD TIMING", c"CURRENT VALUE STILL ACTIVE");
         return false;
     }
+    // SAFETY: The persisted timing flag is normalized to zero or one before the scalar setter.
     unsafe {
         PROFILE.with(|current| *current = profile);
         fast_display_set_gray_immediate(u32::from(enabled));
@@ -137,6 +140,7 @@ pub(super) fn holds_save(value: u16) -> bool {
         error(c"COULD NOT SAVE PAIR HOLDS", c"CURRENT VALUES STILL ACTIVE");
         return false;
     }
+    // SAFETY: The mask retains mandatory holds and is widened losslessly for the display.
     unsafe {
         PROFILE.with(|current| *current = profile);
         fast_display_set_gray_holds(u32::from(value));
@@ -154,6 +158,7 @@ pub(super) fn settings_save(next: GrayConfig) -> bool {
         error(c"COULD NOT SAVE SETTINGS", c"CURRENT SETTINGS KEPT");
         return false;
     }
+    // SAFETY: The validated tuning copy lives until the driver finishes its synchronous update.
     unsafe {
         PROFILE.with(|current| *current = profile);
         fast_display_set_gray_config(&next);
@@ -176,6 +181,7 @@ pub(super) fn adaptive_save(next: Adaptive) -> bool {
         return false;
     };
     preset.gray = to_bytes(profile);
+    // SAFETY: The caller retains the updated local preset until activation returns.
     let status = unsafe { gray_settings_ui_activate(&preset, true) };
     if status != 0 {
         error(c"COULD NOT APPLY HISTORY", c"CURRENT SETTINGS KEPT");

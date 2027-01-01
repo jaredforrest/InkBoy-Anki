@@ -174,6 +174,7 @@ fn voltage_locked() -> bool {
     }
 }
 fn notice(title: &CStr, line1: &CStr, line2: &CStr) {
+    // SAFETY: The settings task retains all notice text for the blocking menu call.
     unsafe {
         menu_notice(title.as_ptr(), line1.as_ptr(), line2.as_ptr());
     }

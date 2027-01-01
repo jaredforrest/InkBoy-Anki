@@ -73,6 +73,7 @@ pub extern "C" fn gray_adaptive_route_settings(route: u32) {
             return;
         }
         if choice == 2 {
+            // SAFETY: The settings menu retains exclusive display ownership throughout this transition test.
             unsafe {
                 gray_settings_ui_transition_test();
             }
@@ -147,6 +148,7 @@ pub extern "C" fn gray_adaptive_settings() {
             continue;
         }
         if choice == 8 {
+            // SAFETY: The paused application yields its screen buffers to this synchronous sweep.
             unsafe {
                 gray_settings_ui_transition_test();
             }
