@@ -1,6 +1,6 @@
 //! Canonical JSON for the versioned per-mode display presets.
 use crate::{
-    display_preset::{Preset, display_preset_name_valid, display_preset_valid},
+    display_preset::{Preset, valid_name, valid},
     gray_profile::valid as gray_valid,
     review_record::{
         Json, RawJson, cJSON_GetArraySize, cJSON_GetNumberValue, cJSON_GetStringValue,
@@ -85,17 +85,20 @@ pub unsafe extern "C" fn preset_json_decode(
     if json.is_null() || preset.is_null() || mode >= 2 {
         return MALFORMED;
     }
+    // SAFETY: The caller retains length readable payload bytes plus a terminator. Length is capped at 8192.
     let input = unsafe { slice::from_raw_parts(json.cast::<u8>(), length) };
     if input.contains(&0) || !nesting(input) {
         return MALFORMED;
     }
     let Some(root) =
+        // SAFETY: The length includes the caller-provided terminator. The parse-end output is optional.
         Json::new(unsafe { cJSON_ParseWithLengthOpts(json, length + 1, ptr::null_mut(), 1) })
     else {
         return MALFORMED;
     };
     match decode(&root, mode) {
         Ok(value) => {
+            // SAFETY: The caller reserves a full writable preset and decoding produced an initialized value.
             unsafe {
                 preset.write(value);
             }

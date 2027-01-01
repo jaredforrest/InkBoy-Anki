@@ -73,7 +73,7 @@ fn name_bytes(name: &[c_char; 21]) -> Option<&[u8]> {
     // SAFETY: The terminator search bounds end within the array and c_char has byte size and alignment.
     Some(unsafe { slice::from_raw_parts(name.as_ptr().cast(), end) })
 }
-fn valid_name(name: &[u8]) -> bool {
+pub(crate) fn valid_name(name: &[u8]) -> bool {
     !name.is_empty()
         && name.len() <= 20
         && name.first() != Some(&b' ')
@@ -85,7 +85,7 @@ fn valid_name(name: &[u8]) -> bool {
 fn is_default(name: &[u8]) -> bool {
     name.eq_ignore_ascii_case(b"Default")
 }
-fn valid(p: &Preset) -> bool {
+pub(crate) fn valid(p: &Preset) -> bool {
     name_bytes(&p.name).is_some_and(valid_name)
         && match p.mode {
             0 => pulses(p.black_pulses) && pulses(p.white_pulses),

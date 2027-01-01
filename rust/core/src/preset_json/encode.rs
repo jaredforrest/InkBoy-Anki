@@ -1,6 +1,6 @@
 use super::{
     CStr, HISTORY, MODES, Preset, ROUTES, SCAN, SHADES, STRENGTH, WEAK, Write,
-    display_preset_valid, fmt, ptr, slice,
+    valid, fmt, ptr, slice,
 };
 
 struct Writer<'a> {
@@ -90,11 +90,12 @@ fn put_gray(writer: &mut Writer<'_>, g: &[u8; 38]) -> fmt::Result {
     write!(writer, "    }}\n  }}")
 }
 fn encode(preset: &Preset, buf: &mut [u8]) -> Option<usize> {
-    if !unsafe { display_preset_valid(preset) } {
+    if !valid(preset) {
         return None;
     }
     let mut writer = Writer { buf, used: 0 };
-    let name = unsafe { CStr::from_ptr(preset.name.as_ptr()) };
+    let bytes = preset.name.map(|byte| byte as u8);
+    let name = CStr::from_bytes_until_nul(&bytes).ok()?;
     write!(writer,"{{\n  \"format\": \"inkboy-preset-v1\",\n  \"mode\": \"{}\",\n  \"name\": \"{}\",\n  \
         \"settings\": ",text(MODES[preset.mode as usize]),text(name)).ok()?;
     if preset.mode == 0 {
@@ -111,7 +112,8 @@ fn encode(preset: &Preset, buf: &mut [u8]) -> Option<usize> {
     Some(writer.used)
 }
 /// # Safety
-/// Preset initialized, JSON writable for size bytes; length may be null.
+/// Preset is initialized and separate from the writable JSON buffer of size bytes.
+/// A non-null length must point to a separate writable usize.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn preset_json_encode(
     preset: *const Preset,
@@ -119,19 +121,23 @@ pub unsafe extern "C" fn preset_json_encode(
     size: usize,
     length: *mut usize,
 ) -> bool {
+    // SAFETY: The caller keeps an initialized preset alive or supplies null for rejection.
     let Some(preset) = (unsafe { preset.as_ref() }) else {
         return false;
     };
     if json.is_null() || size == 0 {
         return false;
     }
+    // SAFETY: The output capacity is writable and separate from the preset being serialized.
     unsafe {
         ptr::write_bytes(json, 0, size);
     }
+    // SAFETY: The exclusive output region has now been initialized for all size bytes.
     let Some(n) = encode(preset, unsafe { slice::from_raw_parts_mut(json, size) }) else {
         return false;
     };
     if !length.is_null() {
+        // SAFETY: A non-null length slot is writable for one usize after the output borrow ends.
         unsafe {
             length.write(n);
         }
