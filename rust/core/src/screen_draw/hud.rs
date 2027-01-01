@@ -6,12 +6,9 @@ use super::{
 /// Frame must be writable for 5000 bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn screen_draw_hud(output: *mut Frame, border: u32) {
-    unsafe {
-        core::ptr::write_bytes(output, 0, 1);
-    }
-    let frame = unsafe { frame(output) };
     let black = border == 0;
-    frame.fill(if black { 0 } else { 255 });
+    // SAFETY: HUD drawing owns the full writable frame and initializes it with the border color.
+    let frame = unsafe { super::clear_frame(output, if black { 0 } else { 255 }) };
     if border != 0 && border != 2 {
         return;
     }
@@ -45,6 +42,7 @@ pub unsafe extern "C" fn screen_draw_hud(output: *mut Frame, border: u32) {
 /// Frame must be readable and writable for 5000 bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn screen_draw_fps(output: *mut Frame, tenths: u32, border: u32) {
+    // SAFETY: The frame is initialized and exclusively held while the FPS strip is updated.
     let frame = unsafe { frame(output) };
     let tenths = tenths.min(999);
     let mut label = Label::new();
@@ -75,11 +73,8 @@ pub unsafe extern "C" fn screen_draw_gray_motion_labels(
     state: u32,
     paused: bool,
 ) {
-    unsafe {
-        core::ptr::write_bytes(output, 0, 1);
-    }
-    let frame = unsafe { frame(output) };
-    frame.fill(255);
+    // SAFETY: The display owner provides the complete writable output frame for this draw.
+    let frame = unsafe { super::clear_frame(output, 255) };
     let mut label = Label::new();
     let _ = write!(
         label,

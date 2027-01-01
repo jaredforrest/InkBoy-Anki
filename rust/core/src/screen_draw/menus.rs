@@ -13,12 +13,10 @@ pub unsafe extern "C" fn screen_draw_message(
     line2: *const c_char,
     footer: *const c_char,
 ) {
-    unsafe {
-        core::ptr::write_bytes(output, 0, 1);
-    }
-    let frame = unsafe { frame(output) };
-    frame.fill(255);
+    // SAFETY: The display owner provides the complete writable output frame for this draw.
+    let frame = unsafe { super::clear_frame(output, 255) };
     let (title, line1, line2, footer) =
+        // SAFETY: The caller retains the message strings separately from the output image.
         unsafe { (bytes(title), bytes(line1), bytes(line2), bytes(footer)) };
     if cfg!(feature = "gdem") {
         player_text(frame, 35, title, 32, if title.len() <= 16 { 2 } else { 1 });
@@ -43,15 +41,14 @@ pub unsafe extern "C" fn screen_draw_menu(
     count: u32,
     selected: u32,
 ) {
-    unsafe {
-        core::ptr::write_bytes(output, 0, 1);
-    }
-    let frame = unsafe { frame(output) };
-    frame.fill(255);
+    // SAFETY: The display owner provides the complete writable output frame for this draw.
+    let frame = unsafe { super::clear_frame(output, 255) };
     if count == 0 || selected >= count {
         return;
     }
+    // SAFETY: The caller supplies count readable label pointers disjoint from the writable output.
     let items = unsafe { slice::from_raw_parts(items, count as usize) };
+    // SAFETY: The menu retains each terminated label throughout the width calculation.
     let scale = if items.iter().any(|&text| unsafe { bytes(text) }.len() > 16) {
         1
     } else {
@@ -81,6 +78,7 @@ pub unsafe extern "C" fn screen_draw_menu(
         player_text(
             frame,
             y + offset,
+            // SAFETY: The visible count is bounded by the remaining items and each label outlives drawing.
             unsafe { bytes(items[first + row]) },
             limit,
             scale,
@@ -99,14 +97,13 @@ pub unsafe extern "C" fn screen_draw_value_menu(
     items: *const *const c_char,
     selected: u32,
 ) {
-    unsafe {
-        core::ptr::write_bytes(output, 0, 1);
-    }
-    let frame = unsafe { frame(output) };
-    frame.fill(255);
+    // SAFETY: The display owner provides the complete writable output frame for this draw.
+    let frame = unsafe { super::clear_frame(output, 255) };
+    // SAFETY: The value is a caller-owned string retained across this draw.
     player_text(frame, 65, unsafe { bytes(value) }, 32, 1);
     for row in 0..2 {
         let y = 105 + row * 30;
+        // SAFETY: The value menu always receives two terminated labels and row is zero or one.
         player_text(frame, y, unsafe { bytes(*items.add(row)) }, 30, 1);
         if row == selected as usize {
             invert_row(frame, y - 6, y + 14);
@@ -124,15 +121,17 @@ pub unsafe extern "C" fn screen_draw_anki_footer(
     pages: u32,
     replay_audio: bool,
 ) {
+    // SAFETY: The caller retains an initialized exclusive image for the footer overlay.
     let frame = unsafe { frame(output) };
     let offset = if orientation_rotated() { 0 } else { 176 * 25 };
     frame[offset..offset + 24 * 25].fill(255);
     for x in 8..192 {
         black(frame, x, 178);
     }
-    if !answer || page + 1 < pages {
+    let page_number = page.saturating_add(1);
+    if !answer || page_number < pages {
         let mut count = Label::new();
-        let _ = write!(count, "{}/{}", page + 1, pages);
+        let _ = write!(count, "{}/{}", page_number, pages);
         if !answer {
             text_at(frame, 8, 186, b"BOOT SHOW", 1);
         } else if replay_audio {

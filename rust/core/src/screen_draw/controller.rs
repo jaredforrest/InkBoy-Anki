@@ -66,6 +66,7 @@ fn draw_controller(frame: &mut Frame, left: usize, offset: usize, connected: boo
 /// Frame is readable and writable for 5000 bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn screen_draw_controller_status(output: *mut Frame, status: u32) {
+    // SAFETY: The caller retains an initialized exclusive panel frame for the controller overlay.
     let frame = unsafe { frame(output) };
     let labels: [&[u8]; 8] = [
         b"BLE OFF",

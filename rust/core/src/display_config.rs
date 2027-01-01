@@ -123,6 +123,7 @@ pub extern "C" fn display_config_get() -> DisplayConfig {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_config_set(config: *const DisplayConfig) {
     if !config.is_null() {
+        // SAFETY: The non-null configuration is aligned and readable for the caller-owned copy.
         let config = unsafe { config.read() };
         SETTINGS.with(|s| s.current = config);
     }
@@ -136,6 +137,7 @@ pub extern "C" fn display_config_game_video() -> GameVideo {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_config_set_game_video(video: *const GameVideo) {
     if !video.is_null() {
+        // SAFETY: The caller supplies a complete live game video record and no pointer is retained.
         let video = unsafe { video.read() };
         SETTINGS.with(|s| s.game = video);
     }

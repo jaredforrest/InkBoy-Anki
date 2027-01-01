@@ -40,6 +40,7 @@ pub extern "C" fn display_config_profile(graphics: u32) -> *const Recovery {
 /// Config must point to an initialized value and remain valid while the result is used.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_config_recovery(config: *const DisplayConfig) -> *const Recovery {
+    // SAFETY: The input is null or a live display configuration borrowed during profile selection.
     let Some(config) = (unsafe { config.as_ref() }) else {
         return ptr::null();
     };
