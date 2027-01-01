@@ -1,10 +1,6 @@
 //! USB-only GDEM game and calibration probe. No card or controller required.
 use super::sdk;
-use core::{
-    ffi::{c_char, c_void},
-    mem::MaybeUninit,
-    ptr,
-};
+use core::{ffi::{c_char, c_void}, mem::MaybeUninit, ptr};
 use inkboy_core::{
     fast_display::{
         fast_display_finish, fast_display_full, fast_display_gray_last_scans, fast_display_pending,
@@ -39,6 +35,7 @@ static mut LATEST: MaybeUninit<LatestFrame> = MaybeUninit::uninit();
 const SECOND: u32 = sdk::CONFIG_FREERTOS_HZ as u32;
 
 fn say(text: &str) {
+    // SAFETY: The synchronous serial write borrows exactly the bytes of text through its timeout.
     unsafe {
         usb_serial_jtag_write_bytes(text.as_ptr(), text.len(), SECOND);
     }
@@ -56,6 +53,7 @@ fn report(args: core::fmt::Arguments<'_>) {
 }
 fn read(seconds: u32) -> Option<u8> {
     let mut byte = 0;
+    // SAFETY: The driver receives one writable byte and only a complete read is returned.
     (unsafe { usb_serial_jtag_read_bytes(&mut byte, 1, seconds * SECOND) } == 1).then_some(byte)
 }
 fn line(buffer: &mut [u8], timeout: u32) -> Option<&[u8]> {
@@ -83,6 +81,7 @@ extern "C" fn emulate(_: *mut c_void) {
     let mut n = 0u32;
     loop {
         n = n.wrapping_add(1);
+        // SAFETY: Only this emulator task advances frames after initialization. Null deletion selects itself.
         unsafe {
             if !gb_emulator_frame(false) {
                 say("\r\nEMULATOR FAILED\r\n");
@@ -113,6 +112,7 @@ impl Probe {
             b'l' => self.duration = 120_000_000,
             b'1'..=b'5' => {
                 let code = super::darkness::VCOM[usize::from(cmd - b'1')];
+                // SAFETY: The probe owner applies a bounded panel code between display runs.
                 if unsafe { ssd1681_gdem0189t61_vcom(code) } {
                     self.vcom = cmd - b'0';
                 }
@@ -136,6 +136,7 @@ impl Probe {
         };
         let motion = matches!(cmd, b't' | b'u' | b'v' | b'f');
         if !motion && !self.started {
+            // SAFETY: The pinned emulator entry ignores its null argument and needs no returned handle.
             self.started = unsafe {
                 xTaskCreatePinnedToCore(
                     emulate,
@@ -159,6 +160,7 @@ impl Probe {
 
 #[unsafe(no_mangle)]
 extern "C" fn app_main() {
+    // SAFETY: The unique probe entry owns startup. The linker bounds the ROM and frame seeding precedes playback.
     unsafe {
         if ws154_power_latch_on(sdk::WS154_BATTERY_LATCH as i32) != 0 {
             return;

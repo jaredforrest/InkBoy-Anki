@@ -5,6 +5,7 @@ use super::{
 };
 fn white_columns(d: &Display, deadline: i64, mut config: Config) -> Status {
     for step in 0..10 {
+        // SAFETY: The exclusive calibration pass fills PIXELS before submitting this step.
         unsafe {
             patterns::whites(&mut *(&raw mut PIXELS), step);
         }
@@ -16,6 +17,7 @@ fn white_columns(d: &Display, deadline: i64, mut config: Config) -> Status {
             }
         }
         if step != 1 {
+            // SAFETY: The display reads the local configuration synchronously.
             check(unsafe { fast_display_set_gray_config(&config) })?;
         }
         let stage = match step {
@@ -39,6 +41,7 @@ pub(in super::super) fn whites(blank: bool) {
     let config = profile.configure(true);
     let mut d = reset(255, blank);
     if !blank {
+        // SAFETY: The owner retains separate video, calibration and panel buffers during conversion.
         unsafe {
             gb_video_prepare_gray(screen_video(), pixels(), d.panel);
         }
@@ -52,6 +55,7 @@ pub(in super::super) fn whites(blank: bool) {
         }
     });
     let off = d.close();
+    // SAFETY: A null game pointer detaches the calibration image after the last white stage.
     unsafe {
         fast_display_set_gray_game(ptr::null());
     }

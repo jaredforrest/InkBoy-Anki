@@ -39,6 +39,7 @@ unsafe extern "C" {
     ) -> i32;
 }
 fn now() -> u32 {
+    // SAFETY: The ESP timer getter takes no arguments and returns microseconds by value.
     (unsafe { esp_timer_get_time() } / 1000) as u32
 }
 fn live(end: &AtomicU32) -> bool {
@@ -63,6 +64,7 @@ extern "C" fn diagnostics_controller() -> i32 {
 fn usb_state() {
     let mut handle = 0;
     let mut saved = 0;
+    // SAFETY: The console owns the handle output and only reads a byte after a successful open.
     unsafe {
         if nvs_open(c"gamepad".as_ptr(), 0, &mut handle) == 0 {
             nvs_get_u8(handle, c"controller".as_ptr(), &mut saved);
@@ -85,6 +87,7 @@ fn command(line: &[u8]) {
     let Ok(text) = core::str::from_utf8(line) else {
         return;
     };
+    // SAFETY: The precision argument limits the string read to the retained command slice.
     unsafe {
         esp_log_write(
             3,
@@ -117,7 +120,9 @@ fn command(line: &[u8]) {
 extern "C" fn console(_arg: *mut c_void) {
     let mut line = [0; 95];
     let mut len = 0;
+    // SAFETY: The USB driver reads the two buffer sizes synchronously during installation.
     let error = unsafe { usb_serial_jtag_driver_install(&Buffers { tx: 256, rx: 256 }) };
+    // SAFETY: The static diagnostic format and its arguments remain valid through logging.
     unsafe {
         esp_log_write(
             3,
@@ -129,7 +134,9 @@ extern "C" fn console(_arg: *mut c_void) {
     let ticks = (sdk::CONFIG_FREERTOS_HZ / 100) as u32;
     loop {
         let mut ch = 0;
+        // SAFETY: The driver is given one writable byte for this bounded console read.
         if unsafe { usb_serial_jtag_read_bytes(&mut ch, 1, ticks) } <= 0 {
+            // SAFETY: The console task can yield after a timeout without holding a critical section.
             unsafe {
                 vTaskDelay(ticks);
             }
@@ -148,6 +155,7 @@ extern "C" fn console(_arg: *mut c_void) {
 }
 #[unsafe(no_mangle)]
 extern "C" fn diagnostics_start() {
+    // SAFETY: The static console entry ignores its null argument and the task handle output is optional.
     unsafe {
         xTaskCreatePinnedToCore(
             console,

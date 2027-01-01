@@ -13,6 +13,7 @@ fn pixels() -> *mut u8 {
 
 fn reset(fill: u8, blank: bool) -> Display {
     let d = Display::new();
+    // SAFETY: The calibration owner supplies a 5000-byte panel and a separate PACKED_BYTES scratch image.
     unsafe {
         d.panel.write_bytes(fill, 5000);
         pixels().write_bytes(255, PACKED_BYTES);
@@ -22,6 +23,7 @@ fn reset(fill: u8, blank: bool) -> Display {
 }
 
 fn settle(d: &Display, stage: core::fmt::Arguments<'_>, deadline: i64) -> Status {
+    // SAFETY: Video, packed pixels and panel are distinct buffers retained by the calibration pass.
     unsafe {
         gb_video_prepare_gray(screen_video(), pixels(), d.panel);
     }
@@ -46,6 +48,7 @@ fn settle(d: &Display, stage: core::fmt::Arguments<'_>, deadline: i64) -> Status
 
 fn paint(phase: usize, columns: Option<usize>) {
     // The display task owns PIXELS. The planner borrows it only during updates.
+    // SAFETY: Only the calibration task draws this grid into the static pixel workspace.
     unsafe {
         patterns::grid(&mut *(&raw mut PIXELS), phase, columns);
     }
@@ -86,6 +89,7 @@ fn columns(d: &Display, deadline: i64, mut tuning: Config, args: &Calibration) -
             let col = idx + 1;
             let doses = args.shifted(offset);
             apply(&mut tuning, doses);
+            // SAFETY: The display copies the current tuning before this iteration exits.
             check(unsafe { fast_display_set_gray_config(&tuning) })?;
             paint(phase, Some(if args.span == 0 { 6 } else { col }));
             let [bd, bl, wd, wl, dl, ld] = doses;
@@ -138,6 +142,7 @@ fn run(args: Calibration, is_match: bool, vcom: u8) {
     // Preserve the settled grayscale result without another full refresh.
     let off = d.close();
     let defaults = Profile::inherited();
+    // SAFETY: The calibration owner detaches the image and keeps defaults live through configuration.
     unsafe {
         fast_display_set_gray_game(ptr::null());
         if is_match {

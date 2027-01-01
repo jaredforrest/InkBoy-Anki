@@ -14,6 +14,7 @@ unsafe extern "C" {
 fn apply(level: u32) {
     let code = VCOM[level as usize];
     LEVEL.store(level, Relaxed);
+    // SAFETY: The bounded lookup supplies the panel code and the log retains its static format string.
     unsafe {
         ssd1681_gdem0189t61_vcom(code);
         esp_log_write(
@@ -28,6 +29,7 @@ fn apply(level: u32) {
 #[unsafe(no_mangle)]
 extern "C" fn gdem_darkness_load(settings: u32) {
     let mut value = 0;
+    // SAFETY: The settings owner provides a live NVS handle and one writable output byte.
     let ok = unsafe { nvs_get_u8(settings, c"darkness".as_ptr(), &mut value) } == 0;
     apply(if ok && usize::from(value) < VCOM.len() {
         value.into()
@@ -59,6 +61,7 @@ extern "C" fn gdem_darkness_save(level: u32) -> bool {
     if level == old {
         return true;
     }
+    // SAFETY: The static key survives persistence and the checked levels fit in u8.
     if unsafe { settings_ui_save(c"darkness".as_ptr(), level as u8, old as u8) } != 0 {
         return false;
     }

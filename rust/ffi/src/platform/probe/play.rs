@@ -44,6 +44,7 @@ fn finish(d: &Display, motion: u8, mut next: i64) -> Status {
             d.update()?;
         }
     } else if motion != b'f' {
+        // SAFETY: The current display and backing panel stay live while pending work finishes.
         check(unsafe { fast_display_finish(d.handle, d.panel) })?;
     }
     Ok(())
@@ -51,6 +52,7 @@ fn finish(d: &Display, motion: u8, mut next: i64) -> Status {
 
 impl Probe {
     fn convert(&self, mode: u32, d: &Display, elapsed: i64, motion: u8) -> u32 {
+        // SAFETY: The probe owns the packed draw buffer and reads emulator frames via the frame handoff.
         unsafe {
             let packed = screen_packed_image();
             if motion != 0 {
@@ -79,6 +81,7 @@ impl Probe {
         motion: u8,
         freeze: Option<settings::Freeze>,
     ) -> Status {
+        // SAFETY: The display pass exclusively owns the panel while drawing overlay labels.
         unsafe {
             if motion == 0 {
                 screen_draw_hud(d.panel, 1);
@@ -115,6 +118,7 @@ impl Probe {
             if motion != 0 && motion != b'f' {
                 let (label, _) = patterns::motion(elapsed, false);
                 if label != state {
+                    // SAFETY: The live panel belongs to this motion pass and the label is passed by value.
                     unsafe {
                         screen_draw_gray_motion_labels(d.panel, label, false);
                     }
