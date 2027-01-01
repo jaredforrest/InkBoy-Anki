@@ -28,6 +28,7 @@ pub(super) extern "C" fn release(_: *mut c_void) {
     if let Some(mut previous) = PREVIOUS.try_lock()
         && previous.is_none()
     {
+        // SAFETY: The static discard hook matches the SDK log ABI and the guard preserves the displaced callback.
         *previous = Some(unsafe { esp_log_set_vprintf(discard) });
     }
 }
@@ -35,6 +36,7 @@ pub(super) extern "C" fn restore(_: *mut c_void) {
     if let Some(mut previous) = PREVIOUS.try_lock()
         && let Some(logger) = previous.take()
     {
+        // SAFETY: Restore exactly the function pointer returned by the SDK during console release.
         unsafe {
             esp_log_set_vprintf(logger);
         }

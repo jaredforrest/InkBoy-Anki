@@ -28,6 +28,7 @@ unsafe extern "C" {
     fn esp_err_to_name(error: i32) -> *const c_char;
 }
 extern "C" fn plugged(_: *mut c_void) {
+    // SAFETY: The plug ISR invokes the ISR-specific notifier without borrowing callback data.
     unsafe { input_notify_from_isr() }
 }
 extern "C" fn report(mask: u8, _: *mut c_void) {
@@ -37,6 +38,7 @@ extern "C" fn disconnected(_: *mut c_void) {
     inkboy_controller_usb_disconnected()
 }
 pub(super) fn watch(on: bool) {
+    // SAFETY: The static callback ignores its null context and is removed when the watch is disabled.
     unsafe { usb_detect_watch(on, on.then_some(plugged), null_mut()) }
 }
 pub(super) fn usb_start() -> i32 {
@@ -47,11 +49,13 @@ pub(super) fn usb_start() -> i32 {
         restore: console::restore,
         context: null_mut(),
     };
+    // SAFETY: The host copies the descriptor during startup. All callback functions have static lifetime.
     unsafe { usb_gamepad_start(&config) }
 }
 pub(super) fn load(handle: u32) -> u8 {
     SETTINGS.store(handle, SeqCst);
     let mut value = 0;
+    // SAFETY: The read gets a terminated key and one writable byte for the controller choice.
     if unsafe { nvs_get_u8(handle, c"controller".as_ptr(), &mut value) } == 0 {
         value
     } else {
@@ -60,14 +64,17 @@ pub(super) fn load(handle: u32) -> u8 {
 }
 pub(super) fn save(value: u8) -> i32 {
     let handle = SETTINGS.load(SeqCst);
+    // SAFETY: The owner retains the settings handle and the key is a static C string.
     let error = unsafe { nvs_set_u8(handle, c"controller".as_ptr(), value) };
     if error == 0 {
+        // SAFETY: The same handle accepted the preceding write and is still owned by settings.
         unsafe { nvs_commit(handle) }
     } else {
         error
     }
 }
 pub(super) fn log(transport: u32, error: i32, warning: bool) {
+    // SAFETY: Both string arguments refer to static terminated transport and SDK error names.
     unsafe {
         player_log!(
             warning,
@@ -78,6 +85,7 @@ pub(super) fn log(transport: u32, error: i32, warning: bool) {
     }
 }
 pub(super) fn access(serial: bool, error: i32) {
+    // SAFETY: The serial flag is widened to unsigned and the error name is terminated.
     unsafe {
         player_log!(
             false,
@@ -89,6 +97,7 @@ pub(super) fn access(serial: bool, error: i32) {
 }
 pub(super) fn park(error: i32, after_probe: bool) {
     let ignore = super::IGNORE_DP.load(super::SeqCst);
+    // SAFETY: The format receives a static error name followed by two unsigned flags.
     unsafe {
         player_log!(
             false,
@@ -108,6 +117,7 @@ pub(super) fn diagnostic() -> i32 {
         unsafe extern "C" {
             fn diagnostics_controller() -> i32;
         }
+        // SAFETY: The diagnostic build provides a no-argument getter returning a scalar input override.
         unsafe { diagnostics_controller() }
     }
     #[cfg(not(all(target_arch = "xtensa", feature = "diagnostics")))]

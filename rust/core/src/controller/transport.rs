@@ -8,11 +8,14 @@ use super::{
 fn start_transport(transport: Transport) -> i32 {
     if transport == Transport::Ble {
         BLUETOOTH.store(true, SeqCst);
+        // SAFETY: The transport owner starts BLE before publishing the running state.
         return unsafe { ble_gamepad_start() };
     }
     if transport == Transport::Wired {
+        // SAFETY: The application task owns wired setup and tests the result before notifying input.
         let error = unsafe { wired_pad_start() };
         if error == 0 {
+            // SAFETY: Wired initialization succeeded before this input wake notification.
             unsafe {
                 input_watch_wake();
             }
@@ -31,6 +34,7 @@ fn start_transport(transport: Transport) -> i32 {
 }
 pub(super) fn stop_transport(transport: Transport) -> i32 {
     if transport == Transport::Ble {
+        // SAFETY: The owner is stopping the selected BLE driver on the application task.
         return unsafe { ble_gamepad_stop() };
     }
     if transport == Transport::Wired {
@@ -41,6 +45,7 @@ pub(super) fn stop_transport(transport: Transport) -> i32 {
         if error != TIMEOUT {
             break;
         }
+        // SAFETY: The application task owns USB teardown and retains the callback definitions.
         error = unsafe { usb_gamepad_stop() };
     }
     if error == 0 {
@@ -174,6 +179,7 @@ pub extern "C" fn controller_toggle_usb() -> i32 {
         CONSOLE.store(false, SeqCst);
         let error = start_transport(Transport::Usb);
         if error != 0 {
+            // SAFETY: The console owner samples host state by value after the transition.
             CONSOLE.store(!unsafe { usb_gamepad_running() }, SeqCst);
         }
         error

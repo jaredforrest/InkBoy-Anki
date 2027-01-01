@@ -100,8 +100,11 @@ pub extern "C" fn controller_connected() -> bool {
         return false;
     }
     match active {
+        // SAFETY: The running wired driver exposes its active flag by value.
         Transport::Wired => unsafe { wired_pad_active() },
+        // SAFETY: The USB running predicate needs no handle and does not read the report buffer.
         Transport::Usb => (unsafe { usb_gamepad_running() }) && USB_SEEN.load(SeqCst),
+        // SAFETY: The selected BLE transport publishes connection status independently of report data.
         Transport::Ble => unsafe { ble_gamepad_connected() },
     }
 }
@@ -119,16 +122,20 @@ pub extern "C" fn controller_raw() -> u8 {
         return 0;
     }
     match active() {
+        // SAFETY: The connected wired driver returns its current mask by value.
         Transport::Wired => unsafe { wired_pad_mask() },
         Transport::Usb => USB_MASK.load(SeqCst),
+        // SAFETY: The BLE getter copies the latest mask without lending its report storage.
         Transport::Ble => unsafe { ble_gamepad_raw() },
     }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_reports() -> u32 {
     match active() {
+        // SAFETY: The wired report counter is a scalar snapshot and requires no caller buffer.
         Transport::Wired => unsafe { wired_pad_reports() },
         Transport::Usb => USB_REPORTS.load(SeqCst),
+        // SAFETY: The BLE driver returns a scalar count even when no report has arrived.
         Transport::Ble => unsafe { ble_gamepad_reports() },
     }
 }
