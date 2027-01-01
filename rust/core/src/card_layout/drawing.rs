@@ -25,10 +25,10 @@ pub(super) fn plain(
     (x, y): (i32, i32),
     right: bool,
 ) -> bool {
-    let Some(mut scratch) = Scratch::new(1) else {
+    let Some(mut scratch) = Scratch::<1>::new() else {
         return false;
     };
-    let text = scratch.one();
+    let [text] = scratch.buffers();
     if !text.clean(raw) || !font.open(10) {
         return false;
     }

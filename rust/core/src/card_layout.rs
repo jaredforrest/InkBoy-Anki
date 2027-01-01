@@ -5,7 +5,7 @@ use crate::{
     font::{BODY_BYTES, Font, Surface as Frame},
 };
 use core::{
-    ffi::{CStr, c_char, c_void},
+    ffi::{CStr, c_char},
     fmt::{self, Write},
     ptr,
 };
@@ -53,28 +53,8 @@ fn value(text: &Text) -> &[u32] {
     &text.text[..text.len]
 }
 
-unsafe extern "C" {
-    fn calloc(count: usize, size: usize) -> *mut c_void;
-    fn free(memory: *mut c_void);
-}
-struct Scratch(*mut Text);
-impl Scratch {
-    fn new(count: usize) -> Option<Self> {
-        let raw: *mut Text = unsafe { calloc(count, core::mem::size_of::<Text>()) }.cast();
-        if raw.is_null() { None } else { Some(Self(raw)) }
-    }
-    fn one(&mut self) -> &mut Text {
-        unsafe { &mut *self.0 }
-    }
-    fn four(&mut self) -> &mut [Text; 4] {
-        unsafe { &mut *self.0.cast() }
-    }
-}
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        unsafe { free(self.0.cast()) };
-    }
-}
+mod scratch;
+use scratch::Scratch;
 
 fn raw_field(fields: &[u8], ordinal: u32) -> Option<&[u8]> {
     fields.split(|&b| b == 31).nth(ordinal as usize)
@@ -152,10 +132,10 @@ pub unsafe fn render_card_shaded(
         return false;
     };
     let mut font = Font::new(directory);
-    let Some(mut scratch) = Scratch::new(4) else {
+    let Some(mut scratch) = Scratch::<4>::new() else {
         return false;
     };
-    let text = scratch.four();
+    let text = scratch.buffers();
     // The caller may supply an uninitialized frame. Initialize before borrowing.
     unsafe {
         ptr::write_bytes(frame, 0, 1);
