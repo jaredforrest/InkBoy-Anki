@@ -7,7 +7,9 @@ use super::{
     epd_present_service_deadline, epd_present_set_gray_source, epd_present_set_gray_view,
     epd_present_take, epd_present_updates, epd_present_wait_slot, ptr,
 };
+mod card;
 use crate::frame::PACKED_BYTES;
+use card::{CardOrientation, SHADE_BYTES};
 use core::sync::atomic::{AtomicBool, Ordering};
 #[repr(align(4))]
 struct Panel([u8; 5000]);
@@ -28,7 +30,7 @@ static mut VIDEO: Video = Video {
     target_arch = "xtensa",
     unsafe(link_section = ".ext_ram.bss.inkboy_shades")
 )]
-static mut SHADES: [u8; 8800] = [0; 8800];
+static mut SHADES: [u8; SHADE_BYTES] = [0; SHADE_BYTES];
 static FAILED: AtomicBool = AtomicBool::new(false);
 static mut DISPLAY: Presenter = Presenter {
     config: Config {
@@ -104,15 +106,9 @@ extern "C" fn screen_card_buffer() -> *mut u8 {
     }
 }
 #[unsafe(no_mangle)]
-extern "C" fn screen_use_card_shades(enabled: bool, rotated: bool) {
-    let body = View {
-        x: 0,
-        y: if rotated { 24 } else { 0 },
-        width: 200,
-        height: 176,
-    };
+extern "C" fn screen_use_card_shades(enabled: bool, orientation: CardOrientation) {
     let (src, view) = if enabled {
-        ((&raw const SHADES).cast(), body)
+        ((&raw const SHADES).cast(), orientation.body())
     } else {
         (ptr::null(), CLASSIC)
     };
