@@ -33,15 +33,18 @@ static PAUSED: AtomicBool = AtomicBool::new(true);
 static PUBLISH: AtomicBool = AtomicBool::new(false);
 static EMULATED: AtomicU32 = AtomicU32::new(0);
 static DEADLINE: Critical<i64> = Critical::new(0);
+// SAFETY: LatestFrame contains only byte arrays and unsigned integers, seeded before publication.
 static mut COMPLETED: LatestFrame = unsafe { core::mem::zeroed() };
+// SAFETY: GameEntry contains only a byte array, zero representing an empty terminated name.
 static mut CURRENT: GameEntry = unsafe { core::mem::zeroed() };
 static mut ROM: *mut u8 = ptr::null_mut();
 static mut SIZE: usize = 0;
 static mut CRC: u32 = 0;
-static mut READY: bool = false;
-static mut DIRTY: bool = false;
+static READY: AtomicBool = AtomicBool::new(false);
+static DIRTY: AtomicBool = AtomicBool::new(false);
 // Keep the 16 KiB menu catalog outside scarce internal RAM.
 #[cfg_attr(target_arch = "xtensa", unsafe(link_section = ".ext_ram.bss"))]
+// SAFETY: All 64 entries have the same all-zero empty name representation as CURRENT.
 static mut GAMES: [GameEntry; 64] = unsafe { core::mem::zeroed() };
 static CORE: Mutex = Mutex::empty();
 static TASK_LOCK: Mutex = Mutex::empty();
@@ -108,24 +111,16 @@ pub use selection::{
 
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_ready() -> bool {
-    unsafe { READY }
+    READY.load(SeqCst)
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_name() -> *const c_char {
     (&raw const CURRENT).cast()
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn game_session_set_video(video: *const GameVideo) -> i32 {
-    let error = unsafe { game_video_save((&raw const CURRENT).cast(), video) };
-    if error == 0 {
-        unsafe { display_config_set_game_video(video) }
-    }
-    error
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn game_session_wake() {
     if TASK_LOCK.ready() {
+        // SAFETY: TASK_LOCK excludes worker retirement until the notification is dispatched.
         TASK_LOCK.with(|| unsafe {
             if !TASK.is_null() {
                 notify(TASK)
@@ -141,11 +136,13 @@ fn pause(value: bool) {
 fn pause_core() {
     DEADLINE.with(|d| *d = 0);
     pause(true);
+    // SAFETY: Pausing on the application task stops playback before retiring published frames.
     unsafe { game_audio_set_playing(false) };
     CORE.with(|| PUBLISH.store(false, SeqCst));
 }
 
 fn start_completed_frames() {
+    // SAFETY: CORE excludes frame production while seeding from the active emulator pixels.
     CORE.with(|| unsafe {
         latest_frame_seed(&raw mut COMPLETED, gb_emulator_pixels());
         PUBLISH.store(true, SeqCst);
@@ -153,6 +150,7 @@ fn start_completed_frames() {
 }
 
 fn snapshot() {
+    // SAFETY: The display task owns the packed destination, disjoint from the acquired or locked frame.
     unsafe {
         let packed = screen_packed_image();
         let copy = |frame| {
@@ -175,6 +173,7 @@ pub extern "C" fn game_session_start() -> bool {
     if TASK_LOCK.init()
         && CORE.init()
         && saves::start()
+        // SAFETY: Startup supplies a static name and dedicated handle slot before enabling session play.
         && unsafe {
             xTaskCreatePinnedToCore(
                 emulator::run,

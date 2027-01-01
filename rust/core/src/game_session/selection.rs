@@ -17,6 +17,7 @@ static mut SUSPENDED: *mut u8 = ptr::null_mut();
 static mut SUSPENDED_SIZE: usize = 0;
 
 unsafe fn release() {
+    // SAFETY: The application owns the suspension allocation or null and clears it on release.
     unsafe {
         heap_caps_free(SUSPENDED.cast());
         SUSPENDED = ptr::null_mut();
@@ -31,6 +32,7 @@ pub extern "C" fn game_session_suspend_for_anki() -> bool {
     if !game_session_ensure_saved() {
         return false;
     }
+    // SAFETY: CORE excludes emulation while copying into newly allocated state-sized storage.
     let ok = CORE.with(|| unsafe {
         SUSPENDED_SIZE = gb_emulator_state_size();
         SUSPENDED = heap_caps_malloc(SUSPENDED_SIZE, PSRAM).cast();
@@ -41,6 +43,7 @@ pub extern "C" fn game_session_suspend_for_anki() -> bool {
         copied
     });
     if !ok {
+        // SAFETY: Release the failed allocation before displaying the static terminated error strings.
         unsafe {
             release();
             menu_notice(
@@ -54,6 +57,7 @@ pub extern "C" fn game_session_suspend_for_anki() -> bool {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_resume_after_anki() {
+    // SAFETY: The paused session retains ROM and the copied state until restoration under CORE.
     unsafe {
         if SUSPENDED.is_null() {
             return;
@@ -63,7 +67,7 @@ pub extern "C" fn game_session_resume_after_anki() {
         });
         release();
         if !ok {
-            READY = false;
+            READY.store(false, SeqCst);
             menu_notice(
                 c"RESUME ERROR".as_ptr(),
                 c"SAVED CHECKPOINT KEPT".as_ptr(),
@@ -84,6 +88,7 @@ unsafe extern "C" fn inkboy_game_install(
     have_save: bool,
     loaded: usize,
 ) -> bool {
+    // SAFETY: The loader transfers disjoint buffers and a live entry after draining the previous writer.
     unsafe {
         let ok = CORE.with(|| {
             let init = gb_emulator_init(rom, size);
@@ -108,8 +113,8 @@ unsafe extern "C" fn inkboy_game_install(
         saves::BATTERY = capacity;
         saves::configure(snapshot, capacity);
         CURRENT = entry.read();
-        READY = ok;
-        DIRTY = false;
+        READY.store(ok, SeqCst);
+        DIRTY.store(false, SeqCst);
         let mut video = GameVideo::default();
         game_video_load(entry.cast(), &mut video);
         display_config_set_game_video(&video);
@@ -127,12 +132,11 @@ unsafe extern "C" fn inkboy_game_install(
 }
 
 extern "C" fn cancel() {
-    unsafe {
-        READY = false;
-        DIRTY = false
-    }
+    READY.store(false, SeqCst);
+    DIRTY.store(false, SeqCst)
 }
 pub(super) extern "C" fn choose() -> bool {
+    // SAFETY: The loaded session is stable while probing state and slots with local output flags.
     unsafe {
         let mut resume = false;
         let mut slots = false;
@@ -153,6 +157,7 @@ pub(super) extern "C" fn choose() -> bool {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_select() -> bool {
+    // SAFETY: The app exclusively owns all 64 menu entries and the callbacks consume selections synchronously.
     unsafe {
         inkboy_select_game(
             (&raw mut GAMES).cast(),

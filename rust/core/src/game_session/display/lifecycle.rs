@@ -12,6 +12,7 @@ fn exit_reason() -> u32 {
     if let Some(reason) = super::super::benchmark::reason() {
         return reason;
     }
+    // SAFETY: The player task consumes input events and checks the controller outside interrupt context.
     unsafe {
         if input_hardware_event() != 0 {
             1
@@ -25,6 +26,7 @@ fn exit_reason() -> u32 {
 
 impl Display {
     fn begin(&mut self) -> i32 {
+        // SAFETY: The screen lends its panel and video buffers for play and creation writes to an empty handle.
         unsafe {
             let mut error = ssd1681_create(ptr::null(), &mut self.d);
             if error == 0 {
@@ -49,7 +51,7 @@ impl Display {
                 self.activations += 1
             }
             player_fps_reset(&mut self.fps, esp_timer_get_time());
-            DIRTY = true;
+            DIRTY.store(true, core::sync::atomic::Ordering::SeqCst);
             game_audio_set_playing(error == 0);
             input_set_gameplay(true);
             pause(false);
@@ -57,6 +59,7 @@ impl Display {
         }
     }
     fn end(&mut self, mut error: i32, reason: u32) {
+        // SAFETY: The display owns recovery and the driver until successful transfer clears its handle.
         unsafe {
             input_set_gameplay(false);
             pause_core();
@@ -93,10 +96,12 @@ impl Display {
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_play() -> u32 {
     display_config_set_playing(true);
+    // SAFETY: Playing mode reserves all three screen buffers until display.end hands them back.
+    let (panel, packed, video) = unsafe { (screen_panel(), screen_packed_image(), screen_video()) };
     let mut display = Display {
-        panel: unsafe { screen_panel() },
-        packed: unsafe { screen_packed_image() },
-        video: unsafe { screen_video() },
+        panel,
+        packed,
+        video,
         config: display_config_get(),
         d: ptr::null_mut(),
         recovery: ptr::null_mut(),
@@ -108,7 +113,9 @@ pub extern "C" fn game_session_play() -> u32 {
         analog: false,
         fps: PlayerFps::default(),
     };
+    // SAFETY: The null FreeRTOS handle denotes this running task.
     let priority = unsafe { uxTaskPriorityGet(ptr::null_mut()) };
+    // SAFETY: The current player task uses the configured gameplay priority within the platform range.
     unsafe { vTaskPrioritySet(ptr::null_mut(), 20) }
     start_completed_frames();
     let mut reason = 1;
@@ -122,6 +129,7 @@ pub extern "C" fn game_session_play() -> u32 {
         error = display.update();
     }
     display.end(error, reason);
+    // SAFETY: Restore the same task's saved priority after the display handoff.
     unsafe { vTaskPrioritySet(ptr::null_mut(), priority) }
     reason
 }

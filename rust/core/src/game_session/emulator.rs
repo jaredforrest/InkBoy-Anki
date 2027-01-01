@@ -34,10 +34,12 @@ fn buttons() -> u8 {
     if let Some(value) = benchmark::buttons() {
         return value;
     }
+    // SAFETY: The running emulator polls a copied bitmask from the initialized input mapping.
     unsafe { input_buttons() }
 }
 
 fn frame(render: bool, audio: &mut [i16; 524], reported: &mut bool) -> Option<bool> {
+    // SAFETY: CORE protects emulator state, audio capacity is explicit and only seeded frames are published.
     let (ok, count, d) = CORE.with(|| unsafe {
         if PAUSED.load(SeqCst) {
             return None;
@@ -64,10 +66,12 @@ fn frame(render: bool, audio: &mut [i16; 524], reported: &mut bool) -> Option<bo
             u32::from(d.argument),
             u32::from(d.pc)
         );
+        // SAFETY: The task reports the failed frame through the screen failure flag.
         unsafe { screen_fail() }
         return Some(false);
     }
     if count != 0 {
+        // SAFETY: The emulator returned a sample count bounded by the live audio array passed above.
         unsafe { game_audio_submit(audio.as_ptr(), count) }
     }
     if !*reported && (d.reads != 0 || d.writes != 0) {
@@ -115,6 +119,7 @@ impl Clock {
         self.log_frames += 1;
         let remaining = self.epoch + elapsed(self.frames) - esp_timer_get_time();
         // Always yield at least one tick for the watchdog and idle task.
+        // SAFETY: Only the emulator task delays itself, with a minimum wait of one tick.
         unsafe { vTaskDelay(((remaining + 999) / 1000).max(1) as u32) }
         let now = esp_timer_get_time();
         if now - self.last_log >= 5_000_000 {
@@ -158,40 +163,18 @@ pub(super) extern "C" fn run(_: Handle) {
         c"Emulator stopped, core error %d",
         gb_emulator_error()
     );
+    // SAFETY: TASK_LOCK excludes wake notifications while the exiting worker removes its handle.
     TASK_LOCK.with(|| unsafe {
         if TASK == xTaskGetCurrentTaskHandle() {
             TASK = ptr::null_mut()
         }
     });
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: The worker has released its locks and null asks FreeRTOS to retire this task.
     unsafe {
         vTaskDelete(ptr::null_mut())
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn frame_clock_preserves_fractional_ticks_across_long_sessions() {
-        for frames in [0, 1, 30, 60, 60 * 60 * 24, u32::MAX] {
-            let exact = i128::from(frames) * 70224 * 1_000_000 / 4194304;
-            assert_eq!(i128::from(elapsed(frames)), exact);
-        }
-    }
-
-    #[test]
-    fn skip_only_when_the_next_frame_can_serve_the_same_sample() {
-        DEADLINE.with(|d| *d = 0);
-        assert!(render_needed(0, 0, 0, 1));
-        DEADLINE.with(|d| *d = IMAGE_PERIOD);
-        assert!(render_needed(0, 0, 0, 0));
-        assert!(render_needed(0, 1, IMAGE_PERIOD, 1));
-        assert!(!render_needed(0, 0, 0, 2_000));
-        assert!(render_needed(0, 0, 0, 16_000));
-        // This frame would already miss the sample, so target the following slot.
-        assert!(!render_needed(0, 1, 33_000, 2_000));
-        DEADLINE.with(|d| *d = 0);
-    }
-}
+mod tests;

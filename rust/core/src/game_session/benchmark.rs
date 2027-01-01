@@ -30,6 +30,7 @@ unsafe extern "C" fn game_session_physical_benchmark(
     size: usize,
     duration: u32,
 ) -> bool {
+    // SAFETY: The benchmark borrows size ROM bytes, duplicates them in PSRAM and tears down after playback.
     unsafe {
         if !screen_close() {
             return false;
@@ -51,18 +52,18 @@ unsafe extern "C" fn game_session_physical_benchmark(
         UNTIL.with(|d| *d = 0);
         ROM = rom;
         SIZE = size;
-        READY = true;
-        DIRTY = false;
+        READY.store(true, SeqCst);
+        DIRTY.store(false, SeqCst);
         let parked = game_session_suspend_for_anki();
         game_session_resume_after_anki();
-        let ok = parked && READY;
+        let ok = parked && READY.load(SeqCst);
         log!(b'I', c"GAME_SUSPEND_RESTORE %d", i32::from(ok));
-        READY = false;
+        READY.store(false, SeqCst);
         ROM = ptr::null_mut();
         SIZE = 0;
         gb_emulator_shutdown();
         heap_caps_free(rom.cast());
-        DIRTY = false;
+        DIRTY.store(false, SeqCst);
         ok && reason == 1 && !screen_failed()
     }
 }

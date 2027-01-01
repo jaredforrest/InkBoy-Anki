@@ -51,14 +51,17 @@ impl Mutex {
     }
     pub(super) fn init(&self) -> bool {
         #[cfg(target_arch = "xtensa")]
+        // SAFETY: Queue type one creates a FreeRTOS mutex, checked for failure before use.
         let lock = unsafe { xQueueCreateMutex(1) };
         #[cfg(not(target_arch = "xtensa"))]
+        // SAFETY: The fake scheduler returns a mutex handle or null, checked by initialization.
         let lock = unsafe { xSemaphoreCreateMutex() };
         self.0.store(lock, SeqCst);
         !lock.is_null()
     }
     pub(super) fn with<R>(&self, f: impl FnOnce() -> R) -> R {
         let lock = self.0.load(SeqCst);
+        // SAFETY: Session mutexes live for the boot and only the acquiring task returns the empty queue item.
         unsafe {
             #[cfg(target_arch = "xtensa")]
             while xQueueSemaphoreTake(lock, u32::MAX) != 1 {}
@@ -74,6 +77,7 @@ impl Mutex {
     }
 }
 pub(super) fn notify(task: Handle) {
+    // SAFETY: Callers retain a live worker and increment notification slot zero without requesting prior data.
     unsafe {
         #[cfg(target_arch = "xtensa")]
         xTaskGenericNotify(task, 0, 0, 2, ptr::null_mut());
@@ -83,6 +87,7 @@ pub(super) fn notify(task: Handle) {
 }
 // Host tasks run synchronously until blocked. Poll instead of jumping across Rust frames.
 pub(super) fn wait() -> bool {
+    // SAFETY: Each worker consumes only its own notification, polling in the synchronous host scheduler.
     unsafe {
         #[cfg(target_arch = "xtensa")]
         {

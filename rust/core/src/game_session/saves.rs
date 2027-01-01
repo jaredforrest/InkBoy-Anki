@@ -17,6 +17,7 @@ static mut REQUESTED: bool = false;
 static mut RESULT: i32 = 0;
 
 pub(super) fn claim() -> Option<u32> {
+    // SAFETY: LOCK serializes claiming the requested sequence with issue and complete.
     LOCK.with(|| unsafe {
         if REQUESTED {
             REQUESTED = false;
@@ -27,6 +28,7 @@ pub(super) fn claim() -> Option<u32> {
     })
 }
 pub(super) fn process() -> i32 {
+    // SAFETY: The writer owns BUFFER until drained, checks capacity and holds CORE for the snapshot.
     unsafe {
         if BATTERY != 0 {
             if BUFFER.is_null() || CAPACITY != BATTERY {
@@ -68,6 +70,7 @@ pub(super) fn process() -> i32 {
     }
 }
 pub(super) fn complete(sequence: u32, result: i32) {
+    // SAFETY: LOCK publishes the result and completion sequence together to waiting callers.
     LOCK.with(|| unsafe {
         RESULT = result;
         COMPLETED = sequence;
@@ -86,6 +89,7 @@ extern "C" fn run(_: Handle) {
 }
 pub(super) fn start() -> bool {
     LOCK.init()
+        // SAFETY: Startup creates one worker with static name, ignored argument and dedicated handle slot.
         && unsafe {
             xTaskCreatePinnedToCore(
                 run,
@@ -99,6 +103,7 @@ pub(super) fn start() -> bool {
         } == 1
 }
 pub(super) unsafe fn configure(buffer: *mut u8, size: usize) {
+    // SAFETY: The previous buffer is owned and idle, and the caller transfers the new allocation.
     unsafe {
         if !BUFFER.is_null() {
             heap_caps_free(BUFFER.cast())
@@ -109,13 +114,16 @@ pub(super) unsafe fn configure(buffer: *mut u8, size: usize) {
     }
 }
 pub(super) fn finished(sequence: u32) -> Option<bool> {
+    // SAFETY: LOCK ensures the result corresponds to the observed completion sequence.
     LOCK.with(|| unsafe { ((COMPLETED.wrapping_sub(sequence) as i32) >= 0).then_some(RESULT == 0) })
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_save_idle() -> bool {
+    // SAFETY: The writer and requester update both counters under LOCK.
     !LOCK.ready() || LOCK.with(|| unsafe { COMPLETED == ISSUED })
 }
 pub(super) fn issue() -> u32 {
+    // SAFETY: LOCK serializes sequence allocation and publication of the request.
     LOCK.with(|| unsafe {
         ISSUED = ISSUED.wrapping_add(1);
         REQUESTED = true;
@@ -123,11 +131,16 @@ pub(super) fn issue() -> u32 {
     })
 }
 pub(super) fn request(block: bool) -> bool {
-    if !LOCK.ready() || unsafe { WORKER.is_null() } {
+    if !LOCK.ready() {
+        return false;
+    }
+    // SAFETY: The application starts the permanent save worker before issuing any requests.
+    let worker = unsafe { WORKER };
+    if worker.is_null() {
         return false;
     }
     let sequence = issue();
-    notify(unsafe { WORKER });
+    notify(worker);
     if !block {
         return true;
     }
@@ -135,6 +148,7 @@ pub(super) fn request(block: bool) -> bool {
         if let Some(success) = finished(sequence) {
             return success;
         }
+        // SAFETY: The requester yields in task context after releasing the result lock.
         unsafe { vTaskDelay(1) }
     }
 }

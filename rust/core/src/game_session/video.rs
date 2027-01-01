@@ -1,3 +1,4 @@
+use super::{CURRENT, GameVideo, display_config_set_game_video, game_video_save};
 use super::{
     DisplayConfig, IMAGE_PERIOD, c_char, display_config_get, display_config_recovery,
     gb_video_convert_fast, gb_video_prepare_gray, gray_settings_ui_load, ptr, screen_packed_image,
@@ -17,6 +18,7 @@ use crate::{
 
 pub(super) fn convert(video: *mut u8, packed: *const u8, panel: *mut u8) -> u32 {
     let config = display_config_get();
+    // SAFETY: The player retains distinct packed, video and panel buffers across conversion and refresh.
     unsafe {
         match (config.border == 3, config.mode == 1) {
             (true, true) => {
@@ -42,6 +44,7 @@ pub(super) fn convert(video: *mut u8, packed: *const u8, panel: *mut u8) -> u32 
 }
 
 pub(super) fn start(config: &DisplayConfig) -> *mut GrayRecovery {
+    // SAFETY: The display owns the packed image and keeps config live while recovery copies its tuning.
     unsafe {
         let Some(tuning) = display_config_recovery(config).as_ref() else {
             return ptr::null_mut();
@@ -69,8 +72,10 @@ pub(super) fn start(config: &DisplayConfig) -> *mut GrayRecovery {
     }
 }
 pub(super) fn recover(recovery: *mut GrayRecovery, packed: *mut u8) {
+    // SAFETY: Active recovery and the packed image remain owned by this display throughout the frame.
     if !recovery.is_null() && unsafe { gray_recovery_frame(recovery, packed) } {
         #[cfg(not(target_arch = "xtensa"))]
+        // SAFETY: The single-threaded simulator counts recovery launches between fixture observations.
         unsafe {
             super::fixtures::LAUNCHES += 1;
         }
@@ -78,6 +83,7 @@ pub(super) fn recover(recovery: *mut GrayRecovery, packed: *mut u8) {
 }
 pub(super) fn stop(recovery: *mut GrayRecovery) {
     if !recovery.is_null() {
+        // SAFETY: The owner destroys its recovery once after the last frame, including null on failed setup.
         unsafe {
             gray_recovery_destroy(recovery);
             gray_settings_ui_load();
@@ -92,4 +98,17 @@ pub(super) fn next_image(deadline: i64, now: i64) -> i64 {
         return deadline;
     }
     deadline + ((now - deadline) / IMAGE_PERIOD + 1) * IMAGE_PERIOD
+}
+
+/// # Safety
+/// video must remain initialized through persistence and application of the settings.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn game_session_set_video(video: *const GameVideo) -> i32 {
+    // SAFETY: The caller lends a complete video configuration while the application owns CURRENT.
+    let error = unsafe { game_video_save((&raw const CURRENT).cast(), video) };
+    if error == 0 {
+        // SAFETY: The accepted configuration is still live and the setter copies it synchronously.
+        unsafe { display_config_set_game_video(video) }
+    }
+    error
 }

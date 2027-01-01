@@ -72,6 +72,7 @@ impl Display {
         rows
     }
     fn queue(&mut self, now: i64) {
+        // SAFETY: The application only replaces the cartridge and battery size outside the display loop.
         if unsafe { saves::BATTERY } != 0 && now - self.last_save >= 60_000_000 {
             if !saves::request(false) {
                 log!(b'W', c"SAVE_QUEUE_FAILED");
@@ -87,6 +88,7 @@ impl Display {
         let rows = self.sample(now);
         let fps = self.config.show_fps && player_fps_poll(&mut self.fps, esp_timer_get_time());
         if fps {
+            // SAFETY: The display owns a full writable panel through the synchronous overlay draw.
             unsafe { screen_draw_fps(self.panel.cast(), self.fps.tenths, self.config.border) }
         }
         if rows != 0 || fps {
@@ -94,7 +96,9 @@ impl Display {
         }
         let mut pending = fast_display_pending(self.d);
         if rows != 0 || fps || pending != 0 {
+            // SAFETY: The active display handle and panel are retained until end completes handoff.
             let error = unsafe { fast_display_update(self.d, self.panel) };
+            // SAFETY: The display task reads the activation count immediately after its update.
             let attempts = unsafe { screen_partial_activations() };
             self.activations += attempts;
             self.custom += attempts;
