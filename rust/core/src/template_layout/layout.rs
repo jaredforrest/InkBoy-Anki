@@ -1,6 +1,6 @@
 use super::{
     SQLITE_OK, SQLITE_ROW, Statement, c_int, c_void, find, format, normal_model, ordinal,
-    sqlite3_bind_int, sqlite3_bind_int64, trim,
+    sqlite3_bind_int, trim,
 };
 
 struct Output<'a> {
@@ -147,19 +147,33 @@ pub(super) unsafe fn resolve(
     infer: bool,
     output: &mut [u8],
 ) -> Option<()> {
-    let stmt = unsafe {
-        Statement::prepare(db, c"select t.config,n.config from templates t join notetypes n on n.id=t.ntid \
-            where t.ntid=? and t.ord=?")
-    }?;
-    if unsafe { sqlite3_bind_int64(stmt.0, 1, model) } != SQLITE_OK
-        || unsafe { sqlite3_bind_int(stmt.0, 2, template as c_int) } != SQLITE_OK
+    // SAFETY: the caller keeps the connection open until all metadata has
+    // been copied. The first bind parameter is the integer model id.
+    let mut stmt = unsafe {
+        Statement::prepare(
+            db,
+            c"select t.config,n.config from templates t join notetypes n on n.id=t.ntid \
+            where t.ntid=? and t.ord=?",
+            Some(model),
+        )
+    }
+    .ok()?;
+    // SAFETY: this query has a second parameter for the template ordinal.
+    if unsafe { sqlite3_bind_int(stmt.0, 2, template as c_int) } != SQLITE_OK
         || stmt.step() != SQLITE_ROW
-        || !normal_model(stmt.blob(1)?)
     {
         return None;
     }
-    let blob = stmt.blob(0)?;
+    // SAFETY: column one holds the note type config. Finish decoding it before borrowing the template.
+    let model_config = unsafe { stmt.blob(1) };
+    if model_config.is_empty() || !normal_model(model_config) {
+        return None;
+    }
+    // SAFETY: the same row starts with the template config. Keep the
+    // statement stationary while the front and back reference its bytes.
+    let blob = unsafe { stmt.blob(0) };
     let front = format(blob, 1)?;
+    // SAFETY: ordinal uses a separate statement on the same live connection and does not retain name.
     let field = |name: &[u8]| unsafe { ordinal(db, model, name) };
     if explicit(front, &mut Output::new(output), field).is_some() {
         return Some(());
