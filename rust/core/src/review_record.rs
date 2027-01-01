@@ -45,7 +45,7 @@ unsafe extern "C" {
 }
 
 mod json;
-pub(crate) use json::{Json, Printed, get, integer, item, number};
+pub(crate) use json::{Json, Printed, get, integer, item, number, numeric_value};
 
 fn number_array(values: &[f64]) -> Option<Json> {
     let array = Json::array()?;

@@ -4,7 +4,9 @@ use super::{
 };
 
 fn other_fields(f: &Field) -> Option<Json> {
+    // SAFETY: field 255 is a length-delimited payload bounded by the live SQLite blob.
     let other = Json::new(unsafe { cJSON_ParseWithLength(f.bytes.cast(), f.length) })?;
+    // SAFETY: the parsed tree is owned by other until returned or dropped.
     if unsafe { cJSON_IsObject(other.0) } == 0 {
         return None;
     }
@@ -95,6 +97,7 @@ fn options(obj: &Json, f: &Field) -> Option<()> {
         )?,
         10 => {
             let mut value = 0.;
+            // SAFETY: the live field belongs to this callback and the decoder checks fixed32 before writing value.
             if !unsafe { proto_float(f, &mut value) } {
                 return None;
             }
@@ -111,9 +114,11 @@ pub(super) fn normal(obj: &Json, blob: &[u8]) -> Option<()> {
     let mut r = reader(blob);
     let mut normal = field();
     let mut next = field();
+    // SAFETY: reader points into blob, which remains borrowed throughout decoding.
     if unsafe { r.next(&mut normal) } != 1
         || normal.field != 1
         || normal.wire != 2
+        // SAFETY: the first decode left the cursor in bounds. Use separate storage to test for trailing data.
         || unsafe { r.next(&mut next) } != 0
     {
         return None;
@@ -150,6 +155,7 @@ fn initialize_normal(obj: &Json) -> Option<()> {
         c"newLimitToday",
         c"desiredRetention",
     ] {
+        // SAFETY: each constructor produces a fresh null node for one independent deck key.
         replace(obj, key, Json::new(unsafe { cJSON_CreateNull() })?)?;
     }
     Some(())

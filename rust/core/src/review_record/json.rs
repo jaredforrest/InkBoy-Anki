@@ -82,7 +82,7 @@ impl Drop for Printed {
         }
     }
 }
-pub(super) fn numeric_value(raw: RawJson) -> Option<f64> {
+pub(crate) fn numeric_value(raw: RawJson) -> Option<f64> {
     // SAFETY: Type tests accept null for a missing field or an item in the current JSON tree.
     if unsafe { cJSON_IsNumber(raw) } == 0 {
         return None;

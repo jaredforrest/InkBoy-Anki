@@ -3,8 +3,7 @@ use crate::{
     deck_config::{Statement, field, fields, reader},
     protobuf::{Field, proto_float},
     review_record::{
-        Json, RawJson, cJSON_CreateString, cJSON_GetArrayItem, cJSON_GetNumberValue,
-        cJSON_IsNumber, cJSON_IsObject,
+        Json, RawJson, cJSON_CreateString, cJSON_IsObject, item, numeric_value as value,
     },
 };
 use core::{
@@ -32,6 +31,7 @@ fn replace(obj: &Json, key: &CStr, item: Json) -> Option<()> {
     if obj.get(key).is_null() {
         return obj.add(key, item);
     }
+    // SAFETY: the key is terminated. Successful replacement transfers this fresh node to the parent.
     if unsafe { cJSON_ReplaceItemInObjectCaseSensitive(obj.0, key.as_ptr(), item.0) } == 0 {
         return None;
     }
@@ -45,23 +45,12 @@ fn boolean(obj: &Json, key: &CStr, value: bool) -> Option<()> {
     replace(
         obj,
         key,
+        // SAFETY: the constructor receives the boolean as a C int and returns an independent node.
         Json::new(unsafe { cJSON_CreateBool(c_int::from(value)) })?,
     )
 }
-fn string(obj: &Json, key: &CStr, bytes: &[u8]) -> Option<()> {
-    let buffer = unsafe { malloc(bytes.len() + 1) }.cast::<u8>();
-    if buffer.is_null() {
-        return None;
-    }
-    let value = unsafe {
-        ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
-        buffer.add(bytes.len()).write(0);
-        let value = Json::new(cJSON_CreateString(buffer.cast()));
-        free(buffer.cast());
-        value
-    }?;
-    replace(obj, key, value)
-}
+mod strings;
+use strings::{deck_name, string};
 fn count(obj: &Json, key: &CStr, day: u32, value: i32) -> Option<()> {
     let array = Json::array()?;
     array.push(Json::number(day as f64)?)?;
@@ -69,9 +58,11 @@ fn count(obj: &Json, key: &CStr, day: u32, value: i32) -> Option<()> {
     replace(obj, key, array)
 }
 fn bytes(field: &Field) -> &[u8] {
+    // SAFETY: callers select wire type two within the bounded protobuf callback and consume it there.
     unsafe { slice::from_raw_parts(field.bytes, field.length) }
 }
 unsafe fn deck(db: *mut c_void, deck_id: i64) -> Option<Json> {
+    // SAFETY: the open snapshot outlives the deck query and its copied id binding.
     let mut stmt = unsafe {
         Statement::prepare(
             db,
@@ -87,39 +78,19 @@ unsafe fn deck(db: *mut c_void, deck_id: i64) -> Option<Json> {
     let json = common(unsafe { stmt.blob(3) })?;
     // SAFETY: kind is the fifth projected column. normal consumes it before the name lookup.
     normal(&json, unsafe { stmt.blob(4) })?;
+    // SAFETY: the current row starts with the deck name. Earlier blob borrows have ended.
     let name = unsafe { sqlite3_column_text(stmt.0, 0) };
     if name.is_null() {
         return None;
     }
+    // SAFETY: the non-null name stays terminated and valid until the next step or conversion.
     let bytes = unsafe { CStr::from_ptr(name) }.to_bytes();
-    let human = unsafe { malloc(bytes.len().checked_mul(2)?.checked_add(1)?) }.cast::<u8>();
-    if human.is_null() {
-        return None;
-    }
-    let mut used = 0;
-    for &b in bytes {
-        unsafe {
-            if b == 31 {
-                human.add(used).write(b':');
-                used += 1;
-                human.add(used).write(b':');
-            } else {
-                human.add(used).write(b);
-            }
-        }
-        used += 1;
-    }
-    unsafe {
-        human.add(used).write(0);
-    }
-    let item = Json::new(unsafe { cJSON_CreateString(human.cast()) });
-    unsafe {
-        free(human.cast());
-    }
-    replace(&json, c"name", item?)?;
+    deck_name(&json, bytes)?;
     number(&json, c"id", deck_id as f64)?;
+    // SAFETY: column one contains modification seconds in this same SQLITE_ROW.
     number(&json, c"mod", unsafe { sqlite3_column_int64(stmt.0, 1) }
         as f64)?;
+    // SAFETY: the third column is the sync number and the statement has not advanced.
     number(&json, c"usn", unsafe { sqlite3_column_int(stmt.0, 2) }
         as f64)?;
     Some(json)
@@ -131,10 +102,8 @@ pub unsafe extern "C" fn anki_deck_wire(db: *mut c_void, deck_id: i64) -> RawJso
     if db.is_null() {
         return ptr::null_mut();
     }
+    // SAFETY: the caller lends the database until all deck data has been copied into JSON.
     unsafe { deck(db, deck_id) }.map_or(ptr::null_mut(), Json::into_raw)
-}
-fn value(raw: RawJson) -> Option<f64> {
-    (unsafe { cJSON_IsNumber(raw) } != 0).then(|| unsafe { cJSON_GetNumberValue(raw) })
 }
 #[derive(Clone, Copy)]
 pub(crate) struct ReviewDelta {
@@ -145,7 +114,7 @@ pub(crate) struct ReviewDelta {
     pub(crate) mtime: i64,
 }
 fn add_review(deck: &Json, change: ReviewDelta) -> Option<()> {
-    let date = value(unsafe { cJSON_GetArrayItem(deck.get(c"timeToday"), 0) })?;
+    let date = value(item(deck.get(c"timeToday"), 0))?;
     if date > change.day as f64 {
         return Some(());
     }
@@ -156,8 +125,8 @@ fn add_review(deck: &Json, change: ReviewDelta) -> Option<()> {
         (c"timeToday", change.milliseconds),
     ] {
         let entry = deck.get(key);
-        let date = value(unsafe { cJSON_GetArrayItem(entry, 0) })?;
-        let old = value(unsafe { cJSON_GetArrayItem(entry, 1) })?;
+        let date = value(item(entry, 0))?;
+        let old = value(item(entry, 1))?;
         let amount = if date == change.day as f64 { old } else { 0. } + delta as f64;
         if amount < i32::MIN as f64 || amount > i32::MAX as f64 {
             return None;
