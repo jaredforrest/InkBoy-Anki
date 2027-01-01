@@ -10,9 +10,11 @@ use crate::{
 use core::{ptr, slice};
 
 mod budget;
+mod completion;
 mod pulses;
 mod targeting;
-use pulses::{complete_range, mask_range};
+use completion::complete_range;
+use pulses::mask_range;
 use targeting::target_range;
 
 #[repr(C)]

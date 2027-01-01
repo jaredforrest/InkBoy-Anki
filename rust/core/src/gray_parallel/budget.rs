@@ -95,19 +95,15 @@ pub(super) unsafe fn retarget_group(
     mut targets: u8,
     group: PixelGroup,
 ) {
-    let PixelGroup {
-        pixel,
-        history,
-        first_bit,
-        active,
-        weak,
-    } = group;
+    let PixelGroup { pixel, history, first_bit, active, weak } = group;
+    // SAFETY: The row owner supplies distinct live active and weak mask bytes for this four-pixel group.
     let (before_active, before_weak) = unsafe { (*active, *weak) };
     let (mut active_bits, mut weak_bits) = (before_active, before_weak);
     let mut delta = 0;
     for k in 0..4 {
         let target = usize::from(targets & 3);
         targets >>= 2;
+        // SAFETY: Each PixelGroup starts at four initialized consecutive pixels and k is below four.
         let packed = unsafe { *pixel.add(k) };
         if target == usize::from((packed >> 12) & 3) {
             continue;
@@ -116,6 +112,7 @@ pub(super) unsafe fn retarget_group(
         let pending = packed & 0xf00 != 0;
         let mut budget = usize::from(policy.budget[usize::from(pending)][level][target]);
         if !history.is_null() {
+            // SAFETY: A non-null history plane has one exclusive entry per pixel of this group.
             let h = unsafe { &mut *history.add(k) };
             if usize::from(h.origin) == target && matches!(target, 1 | 2) {
                 budget = route_budget(policy, result, history_mode, packed, h);
@@ -127,6 +124,7 @@ pub(super) unsafe fn retarget_group(
                 white_steps: 0,
             };
         }
+        // SAFETY: This worker owns the same in-bounds pixel it just read and no borrow of it survives.
         unsafe {
             pixel
                 .add(k)
@@ -138,6 +136,7 @@ pub(super) unsafe fn retarget_group(
         set_flag(&mut active_bits, bit, budget != 0);
         delta += i32::from(budget != 0) - i32::from(pending);
     }
+    // SAFETY: The worker exclusively owns both mask bytes while processing their two nibbles.
     unsafe {
         if weak_bits != before_weak {
             weak.write(weak_bits);
