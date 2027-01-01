@@ -39,7 +39,7 @@ impl Font {
             if !self.draw_glyph(frame, x, y, entry) {
                 return false;
             }
-            x += advance(entry) as i32;
+            x = x.saturating_add(advance(entry) as i32);
         }
         true
     }
@@ -71,8 +71,8 @@ impl Font {
                     0
                 };
                 if ink != 0 {
-                    let px = x + i32::from(entry[12] as i8) + col as i32;
-                    let py = y + i32::from(entry[13] as i8) + row as i32;
+                    let px = x.saturating_add(i32::from(entry[12] as i8) + col as i32);
+                    let py = y.saturating_add(i32::from(entry[13] as i8) + row as i32);
                     if (0..200).contains(&px) && (0..176).contains(&py) {
                         frame.ink(px as usize, py as usize, ink);
                     }

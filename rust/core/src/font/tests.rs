@@ -54,6 +54,18 @@ fn ibf2_max_width_clipping_overlap_and_truncation() {
         mono: &mut binary,
         shades: Some(&mut gray),
     };
+    // Large origins remain outside the panel even after advances or a glyph row offset.
+    assert!(font.draw(&mut surface, i32::MAX, 0, &[65, 65]));
+    assert!(font.draw(&mut surface, 0, i32::MAX, &[65]));
+    assert!(surface.mono.iter().all(|&byte| byte == 255));
+    assert!(
+        surface
+            .shades
+            .as_ref()
+            .unwrap()
+            .iter()
+            .all(|&byte| byte == 0)
+    );
     surface.ink(1, 175, 3);
     assert!(font.draw(&mut surface, 0, 175, &[65]));
     assert_eq!(binary[175 * 25], 0x8c);
