@@ -4,6 +4,7 @@ use super::{
 };
 
 unsafe extern "C" fn close_file(file: *mut File) -> c_int {
+    // SAFETY: SQLite calls xClose once on a File initialized by a successful open.
     if unsafe { close((*file).fd) } == 0 {
         OK
     } else {
@@ -20,13 +21,16 @@ unsafe extern "C" fn read_file(
     if position as i64 != offset {
         return IOERR | (22 << 8);
     }
+    // SAFETY: SQLite retains the opened file throughout this read callback.
     let fd = unsafe { (*file).fd };
+    // SAFETY: The position fits the platform offset type and the open snapshot descriptor is seekable.
     if offset < 0 || amount < 0 || unsafe { lseek(fd, position, SEEK_SET) } != position {
         return IOERR | (22 << 8);
     }
     let mut remaining = amount as usize;
     let mut cursor = buffer.cast::<u8>();
     while remaining != 0 {
+        // SAFETY: The SQLite output still has remaining writable bytes at the current cursor.
         let bytes = unsafe { read(fd, cursor.cast(), remaining) };
         if bytes < 0 && crate::journal::errno() == EINTR {
             continue;
@@ -35,12 +39,14 @@ unsafe extern "C" fn read_file(
             return IOERR | (1 << 8);
         }
         if bytes == 0 {
+            // SAFETY: The unread suffix belongs to SQLite's output buffer and must be zeroed on short reads.
             unsafe {
                 ptr::write_bytes(cursor, 0, remaining);
             }
             return IOERR | (2 << 8);
         }
         remaining -= bytes as usize;
+        // SAFETY: A positive read advances by at most remaining, possibly reaching one past the buffer.
         cursor = unsafe { cursor.add(bytes as usize) };
     }
     OK
@@ -56,15 +62,20 @@ unsafe extern "C" fn sync_file(_: *mut File, _: c_int) -> c_int {
 }
 unsafe extern "C" fn file_size(file: *mut File, size: *mut i64) -> c_int {
     // All reads seek explicitly, but restore the offset to retain the stat-like contract.
+    // SAFETY: SQLite calls xFileSize on an initialized snapshot with a live descriptor.
     let fd = unsafe { (*file).fd };
+    // SAFETY: SEEK_CUR with zero displacement reads the open descriptor's current position.
     let previous = unsafe { lseek(fd, 0, SEEK_CUR) };
     if previous < 0 {
         return IOERR | (7 << 8);
     }
+    // SAFETY: The snapshot remains open and no other reader shares its position during this callback.
     let end = unsafe { lseek(fd, 0, SEEK_END) };
+    // SAFETY: The previous successful position query supplies an offset on the same descriptor.
     if unsafe { lseek(fd, previous, SEEK_SET) } != previous || end < 0 {
         return IOERR | (7 << 8);
     }
+    // SAFETY: SQLite lends one writable 64-bit result slot to xFileSize.
     unsafe {
         size.write(end as i64);
     }
@@ -77,6 +88,7 @@ unsafe extern "C" fn unlock_file(_: *mut File, _: c_int) -> c_int {
     OK
 }
 unsafe extern "C" fn reserved_lock(_: *mut File, result: *mut c_int) -> c_int {
+    // SAFETY: SQLite provides writable integer storage for the reserved lock query.
     unsafe {
         result.write(0);
     }

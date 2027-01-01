@@ -51,14 +51,17 @@ pub(crate) fn errno() -> c_int {
         fn __error() -> *const c_int;
     }
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: Newlib exposes the current task's live errno slot for an immediate value copy.
     unsafe {
         *__errno()
     }
     #[cfg(target_os = "linux")]
+    // SAFETY: Linux libc returns the current thread's errno pointer and it does not escape.
     unsafe {
         *__errno_location()
     }
     #[cfg(target_os = "macos")]
+    // SAFETY: Darwin libc returns the calling thread's errno address, read before another C call.
     unsafe {
         *__error()
     }
@@ -68,7 +71,9 @@ struct File(*mut c_void);
 
 impl File {
     fn read(&self, bytes: &mut [u8]) -> Result<usize, State> {
+        // SAFETY: The open stream writes at most the exclusive slice length in single-byte elements.
         let n = unsafe { fread(bytes.as_mut_ptr().cast(), 1, bytes.len(), self.0) };
+        // SAFETY: The owned stream stays open while checking the preceding read.
         if unsafe { ferror(self.0) } != 0 {
             Err(State::Io)
         } else {
@@ -76,13 +81,16 @@ impl File {
         }
     }
     fn write(&self, bytes: &[u8]) -> bool {
+        // SAFETY: The immutable byte slice remains live through the synchronous append.
         unsafe { fwrite(bytes.as_ptr().cast(), 1, bytes.len(), self.0) == bytes.len() }
     }
     fn sync(&self) -> bool {
+        // SAFETY: The open stream retains its descriptor across flush and sync.
         unsafe { fflush(self.0) == 0 && fsync(fileno(self.0)) == 0 }
     }
     fn close(mut self) -> bool {
         let file = core::mem::replace(&mut self.0, ptr::null_mut());
+        // SAFETY: The consumed guard transfers its live stream once and Drop sees a null slot.
         unsafe { fclose(file) == 0 }
     }
 }
@@ -90,16 +98,42 @@ impl File {
 impl Drop for File {
     fn drop(&mut self) {
         if !self.0.is_null() {
+            // SAFETY: A non-null slot means the sole stream owner has yet to close it.
             unsafe { fclose(self.0) };
         }
     }
 }
 
-struct Buffer(*mut c_void);
+struct Buffer {
+    data: *mut u8,
+    length: usize,
+}
+
+impl Buffer {
+    fn new(length: usize) -> Option<Self> {
+        if !(1..=MAX_RECORD).contains(&length) {
+            return None;
+        }
+        // SAFETY: The record length is positive and bounded. Null is checked before initialization.
+        let data = unsafe { malloc(length) }.cast::<u8>();
+        if data.is_null() {
+            return None;
+        }
+        // SAFETY: This fresh allocation provides exactly length writable bytes.
+        unsafe { ptr::write_bytes(data, 0, length) };
+        Some(Self { data, length })
+    }
+
+    fn bytes(&mut self) -> &mut [u8] {
+        // SAFETY: The constructor initialized the full allocation and the exclusive borrow keeps it live.
+        unsafe { slice::from_raw_parts_mut(self.data, self.length) }
+    }
+}
 
 impl Drop for Buffer {
     fn drop(&mut self) {
-        unsafe { free(self.0) };
+        // SAFETY: This guard owns the malloc result and all record borrows have ended.
+        unsafe { free(self.data.cast()) };
     }
 }
 
@@ -114,7 +148,7 @@ pub fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
-fn scan_file(file: &File, visit: Option<Visitor>, context: *mut c_void, valid: &mut u64) -> State {
+unsafe fn scan_file(file: &File, visit: Option<Visitor>, context: *mut c_void, valid: &mut u64) -> State {
     let mut header = [0; HEADER_SIZE];
     loop {
         match file.read(&mut header) {
@@ -131,12 +165,10 @@ fn scan_file(file: &File, visit: Option<Visitor>, context: *mut c_void, valid: &
         if header[..4] != MAGIC || !(1..=MAX_RECORD).contains(&length) {
             return State::Corrupt;
         }
-        let buffer = Buffer(unsafe { malloc(length) });
-        if buffer.0.is_null() {
+        let Some(mut buffer) = Buffer::new(length) else {
             return State::Io;
-        }
-        unsafe { ptr::write_bytes(buffer.0.cast::<u8>(), 0, length) };
-        let data = unsafe { slice::from_raw_parts_mut(buffer.0.cast::<u8>(), length) };
+        };
+        let data = buffer.bytes();
         match file.read(data) {
             Ok(n) if n == length => (),
             Ok(_) => return State::TornTail,
@@ -147,6 +179,7 @@ fn scan_file(file: &File, visit: Option<Visitor>, context: *mut c_void, valid: &
         }
         *valid += (HEADER_SIZE + length) as u64;
         if visit
+            // SAFETY: The callback contract keeps context live and borrows only this verified record.
             .is_some_and(|visitor| !unsafe { visitor(context, data.as_ptr().cast(), data.len()) })
         {
             return State::Stopped;

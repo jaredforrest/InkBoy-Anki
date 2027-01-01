@@ -30,18 +30,21 @@ crate::target_abi::layout!(Methods, SQLITE3_MEM_METHODS_SIZE, SQLITE3_MEM_METHOD
 );
 unsafe extern "C" fn alloc(size: c_int) -> *mut c_void {
     if size > 0 {
+        // SAFETY: This positive byte count fits usize and CAPS requests byte-addressable external memory.
         unsafe { heap_caps_malloc(size as usize, CAPS) }
     } else {
         ptr::null_mut()
     }
 }
 unsafe extern "C" fn release(memory: *mut c_void) {
+    // SAFETY: SQLite returns an allocation from the ESP-IDF heap, which integrates with free.
     unsafe {
         free(memory);
     }
 }
 unsafe extern "C" fn realloc(memory: *mut c_void, size: c_int) -> *mut c_void {
     if size > 0 {
+        // SAFETY: SQLite supplies its owned heap block or null, and the new size is positive.
         unsafe { heap_caps_realloc(memory, size as usize, CAPS) }
     } else {
         ptr::null_mut()
@@ -51,6 +54,7 @@ unsafe extern "C" fn size(memory: *mut c_void) -> c_int {
     if memory.is_null() {
         0
     } else {
+        // SAFETY: A non-null block belongs to this heap and remains allocated during the size query.
         (unsafe { heap_caps_get_allocated_size(memory) }) as c_int
     }
 }
@@ -82,6 +86,7 @@ pub unsafe fn configure() -> c_int {
         shutdown,
         data: ptr::null_mut(),
     };
+    // SAFETY: SQLITE_CONFIG_MALLOC copies the layout-checked table during single-task initialization.
     let status = unsafe { sqlite3_config(4, &mut methods as *mut Methods) };
     if status == 0 {
         CONFIGURED.store(true, Ordering::Release);
