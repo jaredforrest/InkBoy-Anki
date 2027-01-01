@@ -7,14 +7,18 @@ use super::{
 };
 
 fn select_transport(connections: [&CStr; 3]) -> bool {
-    let mut transport = controller_saved();
+    // SAFETY: the saved transport accessor reads the atomic preference and normalizes its index.
+    let mut transport = unsafe { controller_saved() };
     let items = connections.map(CStr::as_ptr);
     // SAFETY: the three connection names are C literals and no direction output is requested.
     let choice = unsafe { choose(c"CONNECTION", &items, &mut transport, ptr::null_mut()) };
+    // SAFETY: the menu samples atomic transport and run state only after the chooser returns.
     if choice < 0
-        || (choice as u32 == controller_saved()
-            && choice as u32 == controller_transport()
-            && controller_running())
+        || unsafe {
+            choice as u32 == controller_saved()
+                && choice as u32 == controller_transport()
+                && controller_running()
+        }
     {
         return true;
     }
@@ -47,7 +51,8 @@ fn select_transport(connections: [&CStr; 3]) -> bool {
         notice(
             c"CONTROLLER ERROR",
             c"COULD NOT SWITCH CONTROLLER",
-            if controller_running() {
+            // SAFETY: the switch attempt has returned. The status query only loads task state.
+            if unsafe { controller_running() } {
                 c"PREVIOUS CONTROLLER KEPT"
             } else {
                 c"CHOOSE ONE AGAIN"
@@ -61,7 +66,8 @@ pub(super) fn controller_settings() {
     let connections = [c"BLUETOOTH", c"USB", c"WIRED"];
     let mut selected = 0;
     while !screen_failed() {
-        let saved = controller_saved();
+        // SAFETY: saved returns an atomic preference normalized to a known transport.
+        let saved = unsafe { controller_saved() };
         let mut connection = Label::new();
         let _ = write!(
             connection,

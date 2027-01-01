@@ -23,9 +23,9 @@ unsafe extern "C" {
     fn nvs_set_u8(handle: u32, key: *const c_char, value: u8) -> c_int;
     fn nvs_commit(handle: u32) -> c_int;
     // The three status queries only load atomic transport and task state.
-    safe fn controller_saved() -> u32;
-    safe fn controller_transport() -> u32;
-    safe fn controller_running() -> bool;
+    fn controller_saved() -> u32;
+    fn controller_transport() -> u32;
+    fn controller_running() -> bool;
     fn controller_needs_restart(transport: u32) -> bool;
     fn controller_select(transport: u32) -> c_int;
     fn input_remap();
