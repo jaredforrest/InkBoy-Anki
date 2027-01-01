@@ -4,6 +4,7 @@ impl Font {
         if self.index.is_null() {
             return None;
         }
+        // SAFETY: open validated count sorted entries in this allocation. The borrow prevents close or reload.
         let index = unsafe { slice::from_raw_parts(self.index, self.count as usize * ENTRY) };
         let (mut low, mut high) = (0, self.count as usize);
         while low < high {
@@ -49,6 +50,7 @@ impl Font {
         let two_bit = entry[14] != 0;
         let stride = width.div_ceil(if two_bit { 4 } else { 8 });
         let offset = HEADER + self.count as usize * ENTRY + word(&entry[4..]) as usize;
+        // SAFETY: the validated glyph offset fits the open file length returned by ftell, including the header.
         if unsafe { fseek(self.file, offset as c_long, SEEK_SET) } != 0 {
             return false;
         }

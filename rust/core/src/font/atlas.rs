@@ -7,6 +7,7 @@ impl Font {
         if self.directory.is_null() {
             return None;
         }
+        // SAFETY: the constructor or FFI owner retains the non-null directory string until open finishes.
         let directory = unsafe { CStr::from_ptr(self.directory) }.to_bytes();
         let mut digits = [0u8; 10];
         let mut value = size;
@@ -36,16 +37,20 @@ impl Font {
         let Some(path) = self.path(size) else {
             return false;
         };
+        // SAFETY: path reserves one trailing zero after the final extension and mode is static.
         self.file = unsafe { fopen(path.as_ptr().cast(), c"rb".as_ptr()) };
         if self.file.is_null() {
             return false;
         }
+        // SAFETY: the binary stream just opened and the offset is relative to its end.
         if unsafe { fseek(self.file, 0, SEEK_END) } != 0 {
             return false;
         }
+        // SAFETY: the end seek succeeded. The size check below also rejects ftell errors.
         self.file_size = unsafe { ftell(self.file) };
         let mut header = [0; HEADER];
         if self.file_size < HEADER as c_long
+            // SAFETY: rewind the same open stream before reading the fixed-size header.
             || unsafe { fseek(self.file, 0, SEEK_SET) } != 0
             || !self.read(&mut header)
             || (header[..4] != *b"IBF1" && header[..4] != *b"IBF2")
@@ -61,10 +66,12 @@ impl Font {
         let Some(bitmap_bytes) = (self.file_size as usize).checked_sub(HEADER + bytes) else {
             return false;
         };
+        // SAFETY: the validated entry count bounds this allocation to 65536 fixed-size records.
         self.index = unsafe { malloc(bytes) }.cast();
         if self.index.is_null() {
             return false;
         }
+        // SAFETY: the allocation covers the entire index. A short read skips all index decoding.
         if unsafe { fread(self.index.cast(), 1, bytes, self.file) } != bytes {
             return false;
         }
@@ -77,6 +84,7 @@ impl Font {
     }
 
     fn validate_index(&mut self, bytes: usize, bitmap_bytes: usize, two_bit: bool) -> bool {
+        // SAFETY: open_checked read every byte of this exclusive allocation before validation.
         let index = unsafe { slice::from_raw_parts_mut(self.index, bytes) };
         let mut previous = None;
         for entry in index.as_chunks_mut::<ENTRY>().0 {

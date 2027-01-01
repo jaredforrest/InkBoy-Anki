@@ -17,7 +17,8 @@ fn batched_rows_preserve_padding_and_short_final_batch() {
         expected[25 * row + 2] = 127;
     }
     fs::write(dir.join("font-16.ibf"), file).unwrap();
-    let mut font = Font::new(path.as_ptr());
+    // SAFETY: path is a local CString kept alive for all atlas opens.
+    let mut font = unsafe { Font::new(path.as_ptr()) };
     let mut frame = [255; FRAME_BYTES];
     assert!(font.open(16));
     assert!(font.draw(
@@ -46,7 +47,8 @@ fn ibf2_max_width_clipping_overlap_and_truncation() {
     file.extend_from_slice(&[0xe4; 128]);
     let name = dir.join("font-16.ibf");
     fs::write(&name, &file).unwrap();
-    let mut font = Font::new(path.as_ptr());
+    // SAFETY: path is a local CString kept alive for all atlas opens.
+    let mut font = unsafe { Font::new(path.as_ptr()) };
     assert!(font.open(16));
     let mut binary = [255; FRAME_BYTES];
     let mut gray = [0; BODY_BYTES];

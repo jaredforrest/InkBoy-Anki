@@ -156,7 +156,8 @@ pub unsafe fn render_card_shaded(
     let Some((fields, raw, index)) = (unsafe { checked_metadata(fields, explicit) }) else {
         return false;
     };
-    let mut font = Font::new(directory);
+    // SAFETY: the render request lends directory as a C string through all atlas opens.
+    let mut font = unsafe { Font::new(directory) };
     let Some(mut scratch) = Scratch::<4>::new() else {
         return false;
     };

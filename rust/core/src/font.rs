@@ -87,7 +87,10 @@ fn advance(entry: &[u8]) -> u32 {
 }
 
 impl Font {
-    pub(crate) fn new(directory: *const c_char) -> Self {
+    /// # Safety
+    /// Keep a non-null directory readable and NUL-terminated until the
+    /// final open. It is stored by address to preserve the C layout.
+    pub(crate) unsafe fn new(directory: *const c_char) -> Self {
         Self {
             file: ptr::null_mut(),
             index: ptr::null_mut(),
@@ -98,6 +101,8 @@ impl Font {
         }
     }
     pub(crate) fn close(&mut self) {
+        // SAFETY: the exclusive font owns its open stream and malloc base.
+        // Partial opens may leave either null. Clear both after release.
         unsafe {
             if !self.file.is_null() {
                 fclose(self.file);
@@ -111,6 +116,7 @@ impl Font {
     }
 
     fn read(&self, data: &mut [u8]) -> bool {
+        // SAFETY: header and glyph readers borrow a live stream and lend exactly data.len() writable bytes.
         unsafe { fread(data.as_mut_ptr().cast(), 1, data.len(), self.file) == data.len() }
     }
 
