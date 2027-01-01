@@ -35,10 +35,6 @@ unsafe extern "C" {
     fn gpio_intr_disable(pin: i32) -> i32;
     fn gpio_intr_enable(pin: i32) -> i32;
     fn gpio_set_intr_type(pin: i32, kind: i32) -> i32;
-    fn gpio_wakeup_disable(pin: i32) -> i32;
-    fn gpio_wakeup_enable(pin: i32, kind: i32) -> i32;
-    fn esp_sleep_disable_wakeup_source(kind: i32) -> i32;
-    fn esp_sleep_enable_gpio_wakeup() -> i32;
     fn gpio_install_isr_service(flags: i32) -> i32;
     fn gpio_isr_handler_add(pin: i32, handler: extern "C" fn(Handle), arg: Handle) -> i32;
     fn esp_err_to_name(code: i32) -> *const c_char;
@@ -48,10 +44,12 @@ unsafe extern "C" {
     fn inkboy_host_stop_sampling() -> bool;
 }
 fn wired() -> bool {
+    // SAFETY: The pad status query returns a snapshot without accessing any caller buffers.
     unsafe { super::super::wired_pad_active() }
 }
 extern "C" fn button_isr(_: Handle) {
     for pin in PINS {
+        // SAFETY: The ISR masks only the three fixed GPIO sources registered for this handler.
         unsafe {
             gpio_intr_disable(pin);
         }
@@ -63,6 +61,7 @@ extern "C" fn input_notify_from_isr() {
     rtos::interrupt(false)
 }
 fn enable(pin: i32, high: bool) {
+    // SAFETY: Callers supply a board input GPIO and HIGH or LOW selects a valid level trigger.
     unsafe {
         gpio_set_intr_type(pin, if high { HIGH } else { LOW });
         gpio_intr_enable(pin);
@@ -71,6 +70,7 @@ fn enable(pin: i32, high: bool) {
 fn arm(on: bool) {
     for (i, pin) in PINS.into_iter().enumerate() {
         if !on || (i == 2 && !wired()) {
+            // SAFETY: The watcher masks the board input by number before waiting or leaving polling.
             unsafe {
                 gpio_intr_disable(pin);
             }
@@ -79,41 +79,12 @@ fn arm(on: bool) {
         enable(pin, i < 2 && inkboy_input_button_raw(i as u32));
     }
 }
-#[unsafe(no_mangle)]
-extern "C" fn input_sleep_wakeup(on: bool) -> i32 {
-    if !INTERRUPTS.load(SeqCst) {
-        return 0x103;
-    }
-    unsafe {
-        if !on {
-            let err = gpio_wakeup_disable(PINS[0]);
-            let mut other = gpio_wakeup_disable(PINS[1]);
-            if wired() && other == 0 {
-                other = gpio_wakeup_disable(PINS[2]);
-            }
-            esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO as i32);
-            return if err != 0 { err } else { other };
-        }
-        let mut err = 0;
-        for (i, pin) in PINS.into_iter().enumerate() {
-            if err != 0 || (i == 2 && !wired()) {
-                break;
-            }
-            err = gpio_wakeup_enable(pin, LOW);
-        }
-        if err == 0 {
-            err = esp_sleep_enable_gpio_wakeup();
-        }
-        if err != 0 {
-            input_sleep_wakeup(false);
-        }
-        err
-    }
-}
+mod wakeup;
 fn verify_interrupt() {
     if !INTERRUPTS.load(SeqCst) {
         return;
     }
+    // SAFETY: Interrupt setup succeeded and the first button is configured as an input.
     enable(PINS[0], unsafe { gpio_get_level(PINS[0]) != 0 });
     let fired = rtos::wait(ticks(50)) > 0;
     arm(false);
@@ -138,6 +109,7 @@ extern "C" fn watch(_: Handle) {
         if !INTERRUPTS.load(SeqCst) || inkboy_input_sampling_needed() {
             inkboy_input_delay(10);
             #[cfg(not(target_arch = "xtensa"))]
+            // SAFETY: Only the host watch loop reads the fixture stop signal.
             if unsafe { inkboy_host_stop_sampling() } {
                 return;
             }
@@ -158,12 +130,14 @@ extern "C" fn input_start_hardware_watch() -> i32 {
         down: 0,
         intr: 0,
     };
+    // SAFETY: Pins mirrors the platform configuration and lives through the synchronous setup.
     let err = unsafe { gpio_config(&pins) };
     if err != 0 {
         return err;
     }
     inkboy_input_reset_sampling();
     #[cfg(feature = "diagnostics")]
+    // SAFETY: Both button inputs are configured before starting the diagnostics bridge.
     unsafe {
         diagnostics_start()
     }
@@ -174,18 +148,21 @@ extern "C" fn input_start_hardware_watch() -> i32 {
         }
         WAITER.store(h, SeqCst);
     }
+    // SAFETY: Startup requests the default GPIO service flags and handles an existing service.
     let mut err = unsafe { gpio_install_isr_service(0) };
     if err == 0x103 {
         err = 0
     }
     for pin in PINS {
         if err == 0 {
+            // SAFETY: Each fixed pin uses a permanent ISR function that ignores its null context.
             err = unsafe { gpio_isr_handler_add(pin, button_isr, ptr::null_mut()) };
         }
     }
     arm(false);
     INTERRUPTS.store(err == 0, SeqCst);
     if err != 0 {
+        // SAFETY: The SDK maps the returned status to a static terminated error name.
         let name = unsafe { esp_err_to_name(err) };
         log!(
             b'W',

@@ -51,11 +51,13 @@ mod watch;
 fn down(pin: i32) -> bool {
     #[cfg(feature = "diagnostics")]
     {
+        // SAFETY: The diagnostics bridge samples only the fixed board input pins.
         let value = unsafe { diagnostics_gpio(pin) };
         if value >= 0 {
             return value == 0;
         }
     }
+    // SAFETY: Each caller selects a GPIO from PINS and the level query takes no output buffer.
     unsafe { gpio_get_level(pin) == 0 }
 }
 fn ticks(ms: u64) -> u32 {
@@ -63,6 +65,7 @@ fn ticks(ms: u64) -> u32 {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_input_delay(ms: u32) {
+    // SAFETY: Input waits run in task context and pass FreeRTOS ticks.
     unsafe { vTaskDelay(ticks(ms.into())) }
 }
 #[unsafe(no_mangle)]
@@ -116,6 +119,7 @@ extern "C" fn input_hardware_event() -> u32 {
     let event = EVENTS[read as usize % 32].load(SeqCst);
     READ.store(read.wrapping_add(1), SeqCst);
     if event == 5 {
+        // SAFETY: Only the player consuming a PC chord requests a USB mode change, outside the ISR.
         unsafe {
             controller_toggle_usb();
         }
@@ -125,6 +129,7 @@ extern "C" fn input_hardware_event() -> u32 {
 #[unsafe(no_mangle)]
 extern "C" fn input_set_gameplay(on: bool) {
     if on {
+        // SAFETY: The player activates the controller from task context before publishing GAME.
         unsafe { controller_wake() }
     }
     GAME.store(on, SeqCst)
@@ -160,9 +165,11 @@ extern "C" fn input_board_idle() -> bool {
 }
 #[unsafe(no_mangle)]
 extern "C" fn input_connected() -> bool {
+    // SAFETY: The backend returns a connection snapshot by value, including while disconnected.
     unsafe { controller_connected() }
 }
 #[unsafe(no_mangle)]
 extern "C" fn input_report_count() -> u32 {
+    // SAFETY: This counter query copies the controller report count without borrowing its storage.
     unsafe { controller_reports() }
 }

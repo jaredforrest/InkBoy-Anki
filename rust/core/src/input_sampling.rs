@@ -51,10 +51,10 @@ static SAMPLER: Exclusive<Sampler> = Exclusive::new(Sampler {
 static HANDLED: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
 static QUIET: AtomicBool = AtomicBool::new(false);
 unsafe extern "C" {
-    fn inkboy_input_button_down(index: u32) -> bool;
-    fn inkboy_input_wired_int_low() -> bool;
-    fn inkboy_input_gameplay() -> bool;
-    fn inkboy_input_enqueue(event: u32);
+    safe fn inkboy_input_button_down(index: u32) -> bool;
+    safe fn inkboy_input_wired_int_low() -> bool;
+    safe fn inkboy_input_gameplay() -> bool;
+    safe fn inkboy_input_enqueue(event: u32);
     fn inkboy_input_log_wired_failure();
     fn wired_pad_active() -> bool;
     fn wired_pad_read(pressed: *mut u8) -> i32;
@@ -71,8 +71,7 @@ pub extern "C" fn inkboy_input_reset_sampling() {
     sampler.chord_reported = false;
     sampler.chord_started = 0;
     for (i, button) in sampler.board.iter_mut().enumerate() {
-        // SAFETY: GPIO sampling is provided by the platform bridge.
-        let down = unsafe { inkboy_input_button_down(i as u32) };
+        let down = inkboy_input_button_down(i as u32);
         *button = Button {
             raw: down,
             stable: down,
@@ -117,9 +116,10 @@ impl Sampler {
 pub extern "C" fn inkboy_input_sampling_needed() -> bool {
     SAMPLER
         .try_lock()
-        .is_none_or(|s| s.sampling_needed(unsafe { inkboy_input_wired_int_low() }, &HANDLED))
+        .is_none_or(|s| s.sampling_needed(inkboy_input_wired_int_low(), &HANDLED))
 }
 fn sample_pad(sampler: &mut Sampler, now: i64) {
+    // SAFETY: The sampler lock serializes reads, raw is writable and the pad publishes bytes by value.
     unsafe {
         if !wired_pad_active() {
             return;
@@ -156,16 +156,16 @@ pub extern "C" fn input_sample_hardware() {
     };
     let now = esp_timer_get_time();
     sample_pad(&mut sampler, now);
-    let down = unsafe { [inkboy_input_button_down(0), inkboy_input_button_down(1)] };
-    let gameplay = unsafe { inkboy_input_gameplay() };
-    sampler.sample_buttons(now, down, gameplay, &HANDLED, |event| unsafe {
+    let down = [inkboy_input_button_down(0), inkboy_input_button_down(1)];
+    let gameplay = inkboy_input_gameplay();
+    sampler.sample_buttons(now, down, gameplay, &HANDLED, |event| {
         inkboy_input_enqueue(event)
     });
     QUIET.store(
         !down[0]
             && !down[1]
             && sampler.wired.stable == 0
-            && !sampler.sampling_needed(unsafe { inkboy_input_wired_int_low() }, &HANDLED),
+            && !sampler.sampling_needed(inkboy_input_wired_int_low(), &HANDLED),
         SeqCst,
     );
 }

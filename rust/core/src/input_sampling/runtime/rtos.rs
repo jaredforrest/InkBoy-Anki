@@ -42,30 +42,36 @@ unsafe extern "C" {
 }
 pub(super) fn binary() -> Handle {
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: A FreeRTOS binary semaphore has length one, zero payload bytes and queue type three.
     unsafe {
         return xQueueGenericCreate(1, 0, 3);
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: The host shim allocates an empty semaphore and startup checks allocation failure.
     unsafe {
         xSemaphoreCreateBinary()
     }
 }
 pub(super) fn take(h: Handle, t: u32) {
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: input_wait passes the non-null WAITER semaphore retained for the task lifetime.
     unsafe {
         xQueueSemaphoreTake(h, t);
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: input_wait checks the host semaphore handle and runs in consumer context.
     unsafe {
         xSemaphoreTake(h, t);
     }
 }
 pub(super) fn give(h: Handle) {
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: WAITER is a live binary semaphore, so posting to the back copies no payload.
     unsafe {
         xQueueGenericSend(h, ptr::null(), 0, 0);
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: input_notify checks the persistent host semaphore handle before posting.
     unsafe {
         xSemaphoreGive(h);
     }
@@ -77,20 +83,24 @@ extern "C" fn input_watch_wake() {
         return;
     }
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: TASK names the permanent watcher, index zero accepts increment with no prior output.
     unsafe {
         xTaskGenericNotify(h, 0, 0, 2, ptr::null_mut());
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: The fixture installs its watcher handle before dispatching wake notifications.
     unsafe {
         xTaskNotifyGive(h);
     }
 }
 pub(super) fn wait(t: u32) -> u32 {
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: The watcher takes its own slot zero, clearing the count on return.
     unsafe {
         return ulTaskGenericNotifyTake(0, 1, t);
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: The host watcher waits on its own notification count.
     unsafe {
         ulTaskNotifyTake(1, t)
     }
@@ -102,6 +112,7 @@ pub(super) fn interrupt(task: bool) {
     }
     let mut woken = 0;
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: The ISR selects a live watcher or semaphore and lends the scheduler a writable flag.
     unsafe {
         if task {
             vTaskGenericNotifyGiveFromISR(h, 0, &mut woken)
@@ -113,6 +124,7 @@ pub(super) fn interrupt(task: bool) {
         }
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: TASK and WAITER are paired with their respective host ISR calls and woken is local.
     unsafe {
         if task {
             vTaskNotifyGiveFromISR(h, &mut woken)
@@ -126,10 +138,12 @@ pub(super) fn start(f: Entry) -> bool {
     // FreeRTOS writes the handle before scheduling the task.
     let out = TASK.as_ptr();
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: Startup creates one permanent watcher ignoring its null argument before arming inputs.
     unsafe {
         return xTaskCreatePinnedToCore(f, name, 2048, ptr::null_mut(), 2, out, i32::MAX) == 1;
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: The host scheduler writes TASK before starting watch, which ignores its null argument.
     unsafe {
         xTaskCreate(f, name, 2048, ptr::null_mut(), 2, out) == 1
     }
