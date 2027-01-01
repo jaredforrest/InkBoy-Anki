@@ -29,6 +29,7 @@ unsafe extern "C" fn open_local(
     {
         return -1;
     }
+    // SAFETY: refresh owns this dedicated Context until the synchronous local transport closes.
     let state = unsafe { &mut *raw.cast::<Context>() };
     if !state.client.is_null() {
         return -1;
@@ -42,12 +43,16 @@ unsafe extern "C" fn open_local(
     }
     let Some(url) = request_url(
         endpoint.to_bytes(),
+        // SAFETY: the wire callback lends a terminated method until open returns.
         unsafe { CStr::from_ptr(method) }.to_bytes(),
     ) else {
         return -1;
     };
     let mut cfg = Config([0; HTTP_CONFIG_SIZE]);
     let p = cfg.0.as_mut_ptr();
+    // SAFETY: checked ESP-IDF offsets select fields in the aligned, zeroed
+    // config. Init copies the URL and no event handler borrows state.
+    // Header and the signed-length-bounded body live through synchronous send.
     unsafe {
         p.add(HTTP_CONFIG_url)
             .cast::<Text>()
