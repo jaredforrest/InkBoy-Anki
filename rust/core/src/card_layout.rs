@@ -30,10 +30,7 @@ use context::{context_lines, context_pages, render_context};
 mod sections;
 use sections::sections;
 mod ffi;
-pub use ffi::{
-    inkboy_card_supported, inkboy_card_supported_layout, inkboy_render_card,
-    inkboy_render_card_from_template, inkboy_render_card_with_audio, inkboy_render_card_with_media,
-};
+pub use ffi::{inkboy_card_supported, inkboy_card_supported_layout};
 const SIZES: [u32; 12] = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64];
 const FRAME_BYTES: usize = 5000;
 const MAX_LINES: usize = 128;
@@ -127,8 +124,10 @@ unsafe fn initialized_frame<'a>(
 }
 
 /// # Safety
-/// Same pointer contract as inkboy_render_card_with_media. The optional
-/// shade buffer must be distinct from all inputs and outputs.
+/// Keep all C strings readable and unchanged through return. Explicit metadata
+/// and audio destinations may be null. Outputs must be disjoint from each other,
+/// the shade plane and the inputs, aligned and writable for a u32 or 5000 frame
+/// bytes. Audio slots are initialized even when rendering fails.
 pub unsafe fn render_card_shaded(
     request: RenderRequest,
     outputs: RenderOutputs,

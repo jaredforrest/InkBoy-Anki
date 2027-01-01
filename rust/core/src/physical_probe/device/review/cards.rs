@@ -4,7 +4,7 @@ use super::{
     inkboy_anki_current_millis, memory, ptr, screen_panel, screen_present, start, time, vTaskDelay,
 };
 use crate::{
-    card_layout::{inkboy_render_card, inkboy_render_card_with_media},
+    card_layout::{RenderOutputs, RenderRequest, render_card_shaded},
     screen_draw::screen_draw_anki_footer,
 };
 use core::mem::MaybeUninit;
@@ -24,32 +24,26 @@ fn paint(
 ) -> bool {
     // SAFETY: The loaded card owns its text. The renderer receives separate counters and a full writable panel.
     unsafe {
-        if live {
-            let mut audio = 0;
-            let mut source = 0;
-            inkboy_render_card_with_media(
-                FONTS.as_ptr(),
-                card.deck_name,
-                card.fields,
-                card.layout.as_ptr(),
+        render_card_shaded(
+            RenderRequest {
+                directory: FONTS.as_ptr(),
+                fields: card.fields,
+                explicit: if live {
+                    card.layout.as_ptr()
+                } else {
+                    ptr::null()
+                },
                 answer,
-                index,
+                page: index,
+            },
+            RenderOutputs {
                 pages,
-                &mut audio,
-                &mut source,
-                panel,
-            )
-        } else {
-            inkboy_render_card(
-                FONTS.as_ptr(),
-                card.deck_name,
-                card.fields,
-                answer,
-                index,
-                pages,
-                panel,
-            )
-        }
+                audio: ptr::null_mut(),
+                audio_source: ptr::null_mut(),
+            },
+            panel,
+            None,
+        )
     }
 }
 fn page(card: &Card, deck: u32, position: CardPage, pages: &mut u32, live: bool) -> bool {

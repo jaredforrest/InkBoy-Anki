@@ -1,4 +1,4 @@
-use super::{FRAME_BYTES, Font, Surface, slice};
+use super::{Font, slice};
 /// # Safety
 /// A non-null font must be exclusively owned with either null resources
 /// or the unmodified file and index from a successful open.
@@ -32,42 +32,4 @@ pub unsafe extern "C" fn ink_font_width(font: *mut Font, text: *const u32, lengt
     }
     // SAFETY: nonempty text is a caller-owned aligned array valid throughout the index lookup.
     font.width(unsafe { slice::from_raw_parts(text, length) })
-}
-
-/// # Safety
-/// Font must be initialized and its stream reserved for drawing. Frame
-/// must contain 5000 initialized, exclusively writable bytes separate from
-/// the font and the length aligned readable text codepoints.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ink_font_draw(
-    font: *mut Font,
-    frame: *mut u8,
-    x: i32,
-    y: i32,
-    text: *const u32,
-    length: usize,
-) -> bool {
-    // SAFETY: the caller keeps the initialized font and its index live for the entire operation.
-    let Some(font) = (unsafe { font.as_ref() }) else {
-        return false;
-    };
-    if frame.is_null() || (length != 0 && text.is_null()) {
-        return false;
-    }
-    let text = if length == 0 {
-        &[]
-    } else {
-        // SAFETY: the nonempty input has length aligned codepoints and does not alias the mutable frame.
-        unsafe { slice::from_raw_parts(text, length) }
-    };
-    font.draw(
-        &mut Surface {
-            // SAFETY: the caller reserves a full initialized monochrome panel for read-modify-write.
-            mono: unsafe { slice::from_raw_parts_mut(frame, FRAME_BYTES) },
-            shades: None,
-        },
-        x,
-        y,
-        text,
-    )
 }

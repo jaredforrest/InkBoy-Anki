@@ -1,5 +1,5 @@
 use inkboy_core::{
-    card_layout::{inkboy_card_supported, inkboy_render_card_with_media},
+    card_layout::{RenderOutputs, RenderRequest, inkboy_card_supported, render_card_shaded},
     media::{inkboy_media_name, inkboy_media_name_with_source},
 };
 use std::{
@@ -30,19 +30,23 @@ impl Render {
         let metadata = metadata.map(|m| CString::new(m).unwrap());
         // SAFETY: All C strings survive the call. Counters and the 5000-byte framebuffer are disjoint outputs.
         unsafe {
-            inkboy_render_card_with_media(
-                self.font.as_ptr(),
-                c"Arbitrary deck".as_ptr(),
-                fields.as_ptr(),
-                metadata
-                    .as_ref()
-                    .map_or(std::ptr::null(), |value| value.as_ptr()),
-                answer,
-                page,
-                &mut self.pages,
-                &mut self.audio,
-                &mut self.source,
+            render_card_shaded(
+                RenderRequest {
+                    directory: self.font.as_ptr(),
+                    fields: fields.as_ptr(),
+                    explicit: metadata
+                        .as_ref()
+                        .map_or(std::ptr::null(), |value| value.as_ptr()),
+                    answer,
+                    page,
+                },
+                RenderOutputs {
+                    pages: &mut self.pages,
+                    audio: &mut self.audio,
+                    audio_source: &mut self.source,
+                },
                 &mut self.frame,
+                None,
             )
         }
     }

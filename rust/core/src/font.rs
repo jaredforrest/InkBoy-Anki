@@ -7,6 +7,7 @@ use core::{
 
 const ENTRY: usize = 16;
 const HEADER: usize = 12;
+#[cfg(all(test, unix))]
 const FRAME_BYTES: usize = 5000;
 
 unsafe extern "C" {
@@ -136,7 +137,7 @@ impl Font {
 mod atlas;
 mod drawing;
 mod ffi;
-pub use ffi::{ink_font_close, ink_font_draw, ink_font_open, ink_font_width};
+pub use ffi::{ink_font_close, ink_font_open, ink_font_width};
 
 #[cfg(all(test, unix))]
 mod tests;
