@@ -7,18 +7,19 @@ use super::{
 };
 
 fn select_transport(connections: [&CStr; 3]) -> bool {
-    let mut transport = unsafe { controller_saved() };
+    let mut transport = controller_saved();
     let items = connections.map(CStr::as_ptr);
     // SAFETY: the three connection names are C literals and no direction output is requested.
     let choice = unsafe { choose(c"CONNECTION", &items, &mut transport, ptr::null_mut()) };
     if choice < 0
-        || (choice as u32 == unsafe { controller_saved() }
-            && choice as u32 == unsafe { controller_transport() }
-            && unsafe { controller_running() })
+        || (choice as u32 == controller_saved()
+            && choice as u32 == controller_transport()
+            && controller_running())
     {
         return true;
     }
     if choice == 1
+        // SAFETY: all three USB confirmation labels are static and the connection chooser has returned.
         && !unsafe {
             menu_confirm(
                 c"USB CONTROLLER".as_ptr(),
@@ -29,20 +30,24 @@ fn select_transport(connections: [&CStr; 3]) -> bool {
     {
         return true;
     }
+    // SAFETY: a nonnegative choice indexes the three supported connection modes.
     if unsafe { controller_needs_restart(choice as u32) } {
+        // SAFETY: restart receives the selected transport on the foreground task after confirmation.
         unsafe {
             power_restart(choice as u32);
         }
         return true;
     }
+    // SAFETY: the modal chooser released its frame and the settings task still owns the panel.
     if !unsafe { screen_close() } {
         return false;
     }
+    // SAFETY: the panel is closed and the foreground task serializes transport changes.
     if unsafe { controller_select(choice as u32) } != 0 {
         notice(
             c"CONTROLLER ERROR",
             c"COULD NOT SWITCH CONTROLLER",
-            if unsafe { controller_running() } {
+            if controller_running() {
                 c"PREVIOUS CONTROLLER KEPT"
             } else {
                 c"CHOOSE ONE AGAIN"
@@ -56,7 +61,7 @@ pub(super) fn controller_settings() {
     let connections = [c"BLUETOOTH", c"USB", c"WIRED"];
     let mut selected = 0;
     while !screen_failed() {
-        let saved = unsafe { controller_saved() };
+        let saved = controller_saved();
         let mut connection = Label::new();
         let _ = write!(
             connection,
@@ -74,6 +79,7 @@ pub(super) fn controller_settings() {
             return;
         }
         if choice == 1 {
+            // SAFETY: the chooser returned before remapping takes control of input and screen services.
             unsafe {
                 input_remap();
             }
@@ -108,6 +114,7 @@ pub(super) fn sound_settings() {
                     c"PREVIOUS VALUE KEPT",
                 );
             } else {
+                // SAFETY: the settings task passes the persisted boolean by value to the audio service.
                 unsafe {
                     SOUND.store(!sound, Relaxed);
                     game_audio_set_enabled(SOUND.load(Relaxed));
@@ -130,6 +137,7 @@ pub(super) fn sound_settings() {
                 c"PREVIOUS VALUE KEPT",
             );
         } else {
+            // SAFETY: the persisted level is clamped to 1..=10 before conversion to a finite gain.
             unsafe {
                 VOLUME.store(next, Relaxed);
                 game_audio_set_volume(volume_db(next));
@@ -164,6 +172,7 @@ pub(super) fn fps_settings() {
             );
         } else {
             config.show_fps = !config.show_fps;
+            // SAFETY: the foreground display owner passes a complete local snapshot copied by the setter.
             unsafe {
                 display_config_set(&config);
             }

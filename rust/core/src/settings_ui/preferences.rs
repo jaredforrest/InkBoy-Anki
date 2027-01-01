@@ -1,18 +1,20 @@
-#[cfg(not(target_arch = "xtensa"))]
-use super::{c_char, host_log};
 #[cfg(target_arch = "xtensa")]
 use super::esp_log_write;
 use super::{
     CStr, DisplayConfig, Recovery, Relaxed, SETTINGS, active_preset, c_int, display_config_get,
     display_config_set, nvs_commit, nvs_get_blob, nvs_get_u8, nvs_set_blob,
 };
+#[cfg(not(target_arch = "xtensa"))]
+use super::{c_char, host_log};
 
 pub(super) fn load(key: &CStr) -> Option<u8> {
     let mut value = 0;
+    // SAFETY: the key is terminated and the SDK has one writable byte for the result.
     (unsafe { nvs_get_u8(SETTINGS.load(Relaxed), key.as_ptr(), &mut value) } == 0).then_some(value)
 }
 pub(super) fn log(key: &CStr, value: u32) {
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: the SDK format consumes a terminated key and one unsigned setting value.
     unsafe {
         esp_log_write(
             3,
@@ -23,6 +25,7 @@ pub(super) fn log(key: &CStr, value: u32) {
         );
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: the fixture format consumes a terminated key and one unsigned setting value.
     unsafe {
         host_log(
             b'I' as c_char,
@@ -35,6 +38,7 @@ pub(super) fn log(key: &CStr, value: u32) {
 }
 fn log_graphics(config: &DisplayConfig) {
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: the SDK format consumes the graphics index and a bool converted to unsigned int.
     unsafe {
         esp_log_write(
             3,
@@ -45,6 +49,7 @@ fn log_graphics(config: &DisplayConfig) {
         );
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: the fixture format consumes the graphics index and a bool converted to unsigned int.
     unsafe {
         host_log(
             b'I' as c_char,
@@ -57,6 +62,7 @@ fn log_graphics(config: &DisplayConfig) {
 }
 fn log_dither(config: &DisplayConfig) {
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: the SDK format consumes two pulse counts promoted from bytes to unsigned ints.
     unsafe {
         esp_log_write(
             3,
@@ -67,6 +73,7 @@ fn log_dither(config: &DisplayConfig) {
         );
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: the fixture format consumes two pulse counts promoted from bytes to unsigned ints.
     unsafe {
         host_log(
             b'I' as c_char,
@@ -87,6 +94,7 @@ fn recovery_valid(t: &Recovery) -> bool {
 fn load_recovery(config: &mut DisplayConfig) {
     let mut blob = [0u8; 8];
     let mut size = 8;
+    // SAFETY: size advertises exactly the writable blob length and has separate size_t storage.
     if unsafe {
         nvs_get_blob(
             SETTINGS.load(Relaxed),
@@ -120,6 +128,7 @@ fn load_recovery(config: &mut DisplayConfig) {
 /// Tuning points to an initialized object.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn settings_ui_save_recovery(t: *const Recovery, base: u32) -> c_int {
+    // SAFETY: the caller lends initialized tuning. Null is handled before accessing any field.
     let Some(t) = (unsafe { t.as_ref() }) else {
         return 0x102;
     };
@@ -133,6 +142,7 @@ pub unsafe extern "C" fn settings_ui_save_recovery(t: *const Recovery, base: u32
         t.tile_edge,
         u8::from(t.keep_paths),
     ];
+    // SAFETY: the static recovery key and eight initialized bytes live through the synchronous write.
     let status = unsafe {
         nvs_set_blob(
             SETTINGS.load(Relaxed),
@@ -144,6 +154,7 @@ pub unsafe extern "C" fn settings_ui_save_recovery(t: *const Recovery, base: u32
     if status != 0 {
         status
     } else {
+        // SAFETY: the startup-owned namespace remains open after writing the recovery record.
         unsafe { nvs_commit(SETTINGS.load(Relaxed)) }
     }
 }
@@ -166,6 +177,7 @@ pub extern "C" fn settings_ui_load_display() {
         config.dither_black_pulses = preset.black_pulses;
         config.dither_white_pulses = preset.white_pulses;
     }
+    // SAFETY: the startup task passes a complete local snapshot that the display setter copies.
     unsafe {
         display_config_set(&config);
     }
