@@ -7,12 +7,17 @@ use core::{
 };
 const NOT_FOUND: c_int = 0x105;
 const MAX_SLOT: u32 = 3;
+fn session_ready() -> bool {
+    // SAFETY: The game task queries session state before borrowing any checkpoint buffers.
+    unsafe { game_session_ready() }
+}
+
 unsafe extern "C" {
     fn game_session_ready() -> bool;
     fn game_session_name() -> *const c_char;
     fn inkboy_game_state_dirty() -> bool;
     fn inkboy_game_mark_dirty(dirty: bool);
-    fn inkboy_game_persist() -> bool;
+    safe fn inkboy_game_persist() -> bool;
     fn inkboy_game_write_state(slot: u32) -> c_int;
     fn inkboy_game_read_state(slot: u32) -> c_int;
     fn game_session_slot_exists(slot: u32, exists: *mut bool) -> c_int;
@@ -42,17 +47,21 @@ unsafe extern "C" {
 
 }
 fn notice(title: &CStr, first: &CStr, second: &CStr) {
+    // SAFETY: All notice fields are terminated and borrowed only for synchronous rendering.
     unsafe {
         menu_notice(title.as_ptr(), first.as_ptr(), second.as_ptr());
     }
 }
 fn save_checkpoint() -> bool {
-    if !unsafe { game_session_ready() } || !unsafe { inkboy_game_state_dirty() } {
+    // SAFETY: The app task checks dirty state only for an installed game between playback intervals.
+    if !session_ready() || !unsafe { inkboy_game_state_dirty() } {
         return true;
     }
+    // SAFETY: The paused app owns checkpoint slot zero and the worker has drained battery writes.
     if unsafe { inkboy_game_write_state(0) } != 0 {
         return false;
     }
+    // SAFETY: Clear the app-owned dirty flag only after a successful slot-zero write.
     unsafe {
         inkboy_game_mark_dirty(false);
     }
@@ -60,7 +69,7 @@ fn save_checkpoint() -> bool {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_ensure_saved() -> bool {
-    if !unsafe { game_session_ready() } || (unsafe { inkboy_game_persist() } && save_checkpoint()) {
+    if !session_ready() || (inkboy_game_persist() && save_checkpoint()) {
         return true;
     }
     notice(
@@ -77,14 +86,15 @@ pub extern "C" fn game_session_load_checkpoint() -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_has_slot(slot: u32) -> bool {
     let mut exists = false;
+    // SAFETY: exists is an exclusive bool output and the worker validates the slot.
     unsafe { game_session_slot_exists(slot, &mut exists) == 0 && exists }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_save_slot(slot: u32) -> bool {
-    if !(1..=MAX_SLOT).contains(&slot) || !unsafe { game_session_ready() } {
+    if !(1..=MAX_SLOT).contains(&slot) || !session_ready() {
         return false;
     }
-    if !unsafe { inkboy_game_persist() } {
+    if !inkboy_game_persist() {
         notice(
             c"SAVE ERROR",
             c"PROGRESS IS STILL IN MEMORY",
@@ -92,6 +102,7 @@ pub extern "C" fn game_session_save_slot(slot: u32) -> bool {
         );
         return false;
     }
+    // SAFETY: The app has checked readiness and slot bounds and persisted battery data.
     if unsafe { inkboy_game_write_state(slot) } != 0 {
         notice(
             c"SAVE ERROR",
@@ -104,13 +115,13 @@ pub extern "C" fn game_session_save_slot(slot: u32) -> bool {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_load_slot(slot: u32) -> bool {
-    if !(1..=MAX_SLOT).contains(&slot) || !unsafe { game_session_ready() } {
+    if !(1..=MAX_SLOT).contains(&slot) || !session_ready() {
         return false;
     }
     load(slot)
 }
 fn load(slot: u32) -> bool {
-    if !unsafe { inkboy_game_persist() } {
+    if !inkboy_game_persist() {
         notice(
             c"SAVE ERROR",
             c"PROGRESS IS STILL IN MEMORY",
@@ -118,6 +129,7 @@ fn load(slot: u32) -> bool {
         );
         return false;
     }
+    // SAFETY: load receives checkpoint zero or a validated manual slot after battery persistence.
     let error = unsafe { inkboy_game_read_state(slot) };
     if error != 0 {
         notice(
@@ -133,6 +145,7 @@ fn load(slot: u32) -> bool {
         );
         return false;
     }
+    // SAFETY: Restore completed and the app alone updates its paused game's dirty flag.
     unsafe {
         inkboy_game_mark_dirty(slot != 0);
     }
@@ -140,10 +153,12 @@ fn load(slot: u32) -> bool {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_save_state() {
+    // SAFETY: The save command runs on the application task between playback intervals.
     unsafe {
         inkboy_game_mark_dirty(true);
     }
     if game_session_ensure_saved() {
+        // SAFETY: The current name remains terminated and stable throughout this modal confirmation.
         unsafe {
             menu_notice(
                 c"GAME SAVED".as_ptr(),

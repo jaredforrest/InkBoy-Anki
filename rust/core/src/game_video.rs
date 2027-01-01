@@ -78,18 +78,22 @@ pub unsafe extern "C" fn game_video_encode(
     size: usize,
     length: *mut usize,
 ) -> bool {
+    // SAFETY: The ABI supplies initialized input disjoint from the writable output.
     let Some(video) = (unsafe { video.as_ref() }) else {
         return false;
     };
-    if json.is_null() || length.is_null() || size == 0 {
+    if json.is_null() || length.is_null() || size == 0 || size > isize::MAX as usize {
         return false;
     }
+    // SAFETY: The caller grants exclusive access to size bytes and json is non-null.
     unsafe {
         ptr::write_bytes(json, 0, size);
     }
+    // SAFETY: The initialized output spans size bytes and is exclusive throughout encode.
     let Some(n) = encode(video, unsafe { slice::from_raw_parts_mut(json, size) }) else {
         return false;
     };
+    // SAFETY: length is the caller's writable output slot and encoding has completed.
     unsafe {
         length.write(n);
     }
@@ -106,18 +110,23 @@ fn read_choice(
     if node.is_null() {
         return Some(0);
     }
+    // SAFETY: node belongs to the live JSON root and is non-null.
     let value = unsafe { cJSON_GetStringValue(node) };
     if value.is_null() {
         return None;
     }
+    // SAFETY: cJSON owns the terminated value until root drops.
     let value = unsafe { CStr::from_ptr(value) }.to_bytes();
     let choice = choices.iter().position(|s| s.as_bytes() == value)?;
     *overrides |= flag;
     Some(choice as u32)
 }
-fn decode(json: *const c_char, length: usize) -> Option<GameVideo> {
-    let root = Json::new(unsafe { cJSON_ParseWithLength(json, length) })?;
+fn decode(json: &[u8]) -> Option<GameVideo> {
+    // SAFETY: json borrows the entire input for parsing and Json adopts the returned tree.
+    let root = Json::new(unsafe { cJSON_ParseWithLength(json.as_ptr().cast(), json.len()) })?;
+    // SAFETY: The format child belongs to root and cJSON accepts a missing field.
     let format = unsafe { cJSON_GetStringValue(root.get(c"format")) };
+    // SAFETY: The non-null string remains live through comparison with the format literal.
     if format.is_null() || unsafe { CStr::from_ptr(format) } != c"inkboy-video-v1" {
         return None;
     }
@@ -127,6 +136,7 @@ fn decode(json: *const c_char, length: usize) -> Option<GameVideo> {
     let graphics = read_choice(&root, c"graphics", &GRAPHICS, 4, &mut overrides)?;
     let refresh = root.get(c"scene_refresh");
     if !refresh.is_null() {
+        // SAFETY: The non-null refresh node is borrowed from the live parsed tree.
         if unsafe { cJSON_IsBool(refresh) } == 0 {
             return None;
         }
@@ -137,6 +147,7 @@ fn decode(json: *const c_char, length: usize) -> Option<GameVideo> {
         mode,
         border,
         graphics,
+        // SAFETY: The optional node belongs to root and cJSON returns false for null.
         scene_refresh: unsafe { cJSON_IsTrue(refresh) } != 0,
     })
 }
@@ -151,15 +162,19 @@ pub unsafe extern "C" fn game_video_decode(
     if video.is_null() {
         return false;
     }
+    // SAFETY: The ABI provides one aligned exclusive output, checked for null above.
     unsafe {
         video.write(GameVideo::default());
     }
-    if json.is_null() {
+    if json.is_null() || length > isize::MAX as usize {
         return false;
     }
-    let Some(decoded) = decode(json, length) else {
+    // SAFETY: The non-null input is readable for the bounded length until parsing returns.
+    let json = unsafe { slice::from_raw_parts(json.cast::<u8>(), length) };
+    let Some(decoded) = decode(json) else {
         return false;
     };
+    // SAFETY: Parsing is complete and the output slot is still exclusively owned.
     unsafe {
         video.write(decoded);
     }

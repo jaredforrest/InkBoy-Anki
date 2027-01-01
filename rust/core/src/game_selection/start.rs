@@ -68,6 +68,7 @@ pub unsafe extern "C" fn inkboy_choose_game_start(
     let items = rows.map(Row::label);
     let mut selected = 0;
     loop {
+        // SAFETY: Static row labels and the borrowed game name stay live through this bounded menu.
         let choice = unsafe {
             menu_choose(
                 if error {
@@ -93,18 +94,17 @@ pub unsafe extern "C" fn inkboy_choose_game_start(
             Row::Back => return false,
             Row::StartNew => return true,
             Row::Continue => {
-                if unsafe { game_session_load_checkpoint() } {
+                if game_session_load_checkpoint() {
                     return true;
                 }
             }
             Row::LoadState => {
-                if unsafe { save_ui_open_load() } {
+                if save_ui_open_load() {
                     return true;
                 }
             }
-            Row::Video => unsafe {
-                video_ui_open_game();
-            },
+            // SAFETY: The game picker owns the foreground UI until the video submenu returns.
+            Row::Video => unsafe { video_ui_open_game() },
         }
     }
 }

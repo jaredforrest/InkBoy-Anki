@@ -14,8 +14,8 @@ unsafe extern "C" {
         selected: *mut u32,
         direction: *mut c_int,
     ) -> c_int;
-    fn game_session_load_checkpoint() -> bool;
-    fn save_ui_open_load() -> bool;
+    safe fn game_session_load_checkpoint() -> bool;
+    safe fn save_ui_open_load() -> bool;
     fn video_ui_open_game();
     fn game_storage_list(
         entries: *mut GameEntry,
@@ -42,8 +42,10 @@ const CAPACITY: usize = 64;
 unsafe fn list_games(games: *mut GameEntry) -> Option<(usize, bool)> {
     let mut count = 0;
     let mut truncated = false;
+    // SAFETY: The caller reserves CAPACITY writable entries and both return slots are independent.
     let error = unsafe { game_storage_list(games, CAPACITY, &mut count, &mut truncated) };
     if error != 0 || count == 0 || count > CAPACITY {
+        // SAFETY: Every notice argument is a static terminated string.
         unsafe {
             menu_notice(
                 if error != 0 {
@@ -60,8 +62,26 @@ unsafe fn list_games(games: *mut GameEntry) -> Option<(usize, bool)> {
     Some((count, truncated))
 }
 
+fn game_labels(
+    games: &[GameEntry],
+    current: &CStr,
+    items: &mut [*const c_char; CAPACITY + 1],
+) -> Option<u32> {
+    items[0] = c"\x1bBACK".as_ptr();
+    let mut selected = 1;
+    for (index, game) in games.iter().enumerate() {
+        items[index + 1] = game.name.as_ptr();
+        let end = game.name.iter().position(|&ch| ch == 0)?;
+        if game.name[..end].iter().map(|&ch| ch as u8).eq(current.to_bytes().iter().copied()) {
+            selected = (index + 1) as u32;
+        }
+    }
+    Some(selected)
+}
+
 /// # Safety
-/// The names and callback functions must remain valid for the selection loop.
+/// games must hold 64 writable entries disjoint from current, a terminated title.
+/// Callbacks must keep the list stable and never retain borrowed entry pointers.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inkboy_select_game(
     games: *mut GameEntry,
@@ -70,21 +90,20 @@ pub unsafe extern "C" fn inkboy_select_game(
     choose: unsafe extern "C" fn() -> bool,
     cancel: unsafe extern "C" fn(),
 ) -> bool {
+    // SAFETY: The selection caller supplies exclusive storage for the entire game list.
     let Some((count, truncated)) = (unsafe { list_games(games) }) else {
         return false;
     };
+    // SAFETY: The successful list call initialized count entries and checked the capacity.
     let games = unsafe { core::slice::from_raw_parts(games, count) };
+    // SAFETY: The current game name is terminated and remains unchanged until loading begins.
     let current = unsafe { CStr::from_ptr(current) };
     let mut items = [ptr::null(); CAPACITY + 1];
-    items[0] = c"\x1bBACK".as_ptr();
-    let mut selected = 1;
-    for (index, game) in games.iter().enumerate() {
-        items[index + 1] = game.name.as_ptr();
-        if unsafe { CStr::from_ptr(game.name.as_ptr()) } == current {
-            selected = (index + 1) as u32;
-        }
-    }
+    let Some(mut selected) = game_labels(games, current, &mut items) else {
+        return false;
+    };
     loop {
+        // SAFETY: The labels are terminated, count includes BACK and selected is an exclusive output.
         let choice = unsafe {
             menu_choose(
                 c"GAMES".as_ptr(),
@@ -102,16 +121,17 @@ pub unsafe extern "C" fn inkboy_select_game(
         if choice <= 0 || choice as usize > count {
             return false;
         }
-        if !unsafe { input_wait_controller() } {
+        // SAFETY: The game picker owns foreground input and calibrates only a connected controller.
+        if !unsafe { input_wait_controller() && (input_mapping_valid() || input_calibrate()) } {
             return false;
         }
-        if !unsafe { input_mapping_valid() } && !unsafe { input_calibrate() } {
-            return false;
-        }
+        // SAFETY: The checked index selects a live entry borrowed only for this synchronous load.
         if unsafe { load(&games[choice as usize - 1]) } {
+            // SAFETY: The preceding load succeeded and established the game expected by choose.
             if unsafe { choose() } {
                 return true;
             }
+            // SAFETY: Cancellation applies to the current load after the choice was declined.
             unsafe {
                 cancel();
             }

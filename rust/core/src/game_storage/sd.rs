@@ -110,6 +110,7 @@ extern "C" fn game_storage_mount() -> i32 {
     config.0[FAT_max_files..FAT_max_files + 4].copy_from_slice(&3i32.to_ne_bytes());
     let mut card = ptr::null_mut();
     let result =
+        // SAFETY: The probed host, slot and config layouts match IDF and card is a writable handle slot.
         unsafe { esp_vfs_fat_sdmmc_mount(ROOT, &host::defaults(), &SLOT, &config, &mut card) };
     if result == OK {
         CARD.store(card, Ordering::Release)
@@ -123,6 +124,7 @@ extern "C" fn game_storage_close() -> i32 {
     if card.is_null() {
         return OK;
     }
+    // SAFETY: The app serializes unmount and owns the handle returned for this same root.
     let result = unsafe { esp_vfs_fat_sdcard_unmount(ROOT, card) };
     if result == OK {
         CARD.store(ptr::null_mut(), Ordering::Release)
@@ -133,33 +135,27 @@ extern "C" fn game_storage_close() -> i32 {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn inkboy_storage_file_info(path: *const c_char, size: *mut usize) -> i32 {
     let mut info = Stat([0; STAT_SIZE]);
+    // SAFETY: The caller supplies a terminated path and Stat has the probed size and alignment.
     if unsafe { stat(path, &mut info) } != 0 {
         return NOT_FOUND;
     }
-    let mode = unsafe {
-        info.0
-            .as_ptr()
-            .add(STAT_st_mode)
-            .cast::<Mode>()
-            .read_unaligned()
-    };
-    let bytes = unsafe {
-        info.0
-            .as_ptr()
-            .add(STAT_st_size)
-            .cast::<Offset>()
-            .read_unaligned()
-    };
+    let mut mode_bytes = [0; size_of::<Mode>()];
+    mode_bytes.copy_from_slice(&info.0[STAT_st_mode..STAT_st_mode + size_of::<Mode>()]);
+    let mode = Mode::from_ne_bytes(mode_bytes);
+    let mut size_bytes = [0; size_of::<Offset>()];
+    size_bytes.copy_from_slice(&info.0[STAT_st_size..STAT_st_size + size_of::<Offset>()]);
+    let bytes = Offset::from_ne_bytes(size_bytes);
     if mode as usize & S_IFMT != S_IFREG || bytes < 0 {
         return INVALID_SIZE;
     }
+    // SAFETY: The ABI requires one writable size output on success.
     unsafe { size.write(bytes as usize) };
     OK
 }
 
 // USB owns the raw card throughout a dedicated boot. Never mount the app VFS here.
 #[unsafe(no_mangle)]
-extern "C" fn inkboy_sd_init_raw(card: *mut c_void) -> i32 {
+unsafe extern "C" fn inkboy_sd_init_raw(card: *mut c_void) -> i32 {
     unsafe extern "C" {
         fn sdmmc_host_init() -> i32;
         fn sdmmc_host_init_slot(slot: i32, config: *const Slot) -> i32;
@@ -167,6 +163,7 @@ extern "C" fn inkboy_sd_init_raw(card: *mut c_void) -> i32 {
         fn sdmmc_host_deinit() -> i32;
     }
     let host = host::defaults();
+    // SAFETY: USB boot exclusively owns the host and supplies aligned storage for the SDK card.
     unsafe {
         let mut err = sdmmc_host_init();
         if err != OK {
