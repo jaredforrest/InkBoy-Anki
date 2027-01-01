@@ -41,7 +41,8 @@ impl Settings {
     pub fn valid(&self, live: bool) -> bool {
         self.ssid[0] != 0
             && self.key[0] != 0
-            && (live || local(unsafe { CStr::from_ptr(self.endpoint.as_ptr()) }.to_bytes()))
+            && (live || CStr::from_bytes_until_nul(&self.endpoint.map(|byte| byte as u8))
+                .is_ok_and(|endpoint| local(endpoint.to_bytes())))
     }
 }
 

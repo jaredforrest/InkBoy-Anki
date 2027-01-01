@@ -74,6 +74,7 @@ fn memory(phase: &CStr) {
     );
 }
 fn mount() -> bool {
+    // SAFETY: The probe task serializes SD card access and checks mount success before file operations.
     if unsafe { game_storage_mount() } != 0 {
         log!(1, c"SD_MOUNT_FAILED\n");
         return false;
@@ -83,6 +84,7 @@ fn mount() -> bool {
         c"/sdcard/inkboy-test/fonts",
         c"/sdcard/inkboy/fonts",
     ] {
+        // SAFETY: Each directory path is terminated and remains live for mkdir.
         unsafe {
             mkdir(dir.as_ptr(), 0o700);
         }
@@ -101,6 +103,7 @@ fn receive(name: &[u8], size: usize) {
     temporary[..n].copy_from_slice(dest.to_bytes());
     temporary[n..n + 4].copy_from_slice(b".tmp");
     let tmp = temporary.as_ptr().cast();
+    // SAFETY: The temporary path is terminated. The file stays open through all bounded transfer callbacks.
     unsafe {
         let file = fopen(tmp, c"wb".as_ptr());
         if file.is_null() {
@@ -137,6 +140,7 @@ fn benchmark(dither: bool) {
     if dither {
         let mut test = prior;
         test.mode = DISPLAY_DITHERED as u32;
+        // SAFETY: The benchmark owns display configuration while the driver copies these test settings.
         unsafe { display_config_set(&test) }
     }
     memory(c"before_game");
@@ -144,9 +148,11 @@ fn benchmark(dither: bool) {
     let size = (&raw const _binary_big2small_gb_end)
         .addr()
         .saturating_sub(start.addr());
+    // SAFETY: The ROM linker symbols bound the immutable image for the duration of the benchmark.
     let ok = size > 0 && unsafe { game_session_physical_benchmark(start, size, 17) };
     log!(3, c"GAME_TEST_FINISHED %d\n", i32::from(ok));
     memory(c"after_game");
+    // SAFETY: The display owner restores the saved copy before returning from the benchmark.
     unsafe { display_config_set(&prior) }
 }
 
@@ -166,12 +172,14 @@ fn dispatch(cmd: Command<'_>) {
 }
 #[unsafe(no_mangle)]
 extern "C" fn hardware_probe_run() {
+    // SAFETY: The SDK copies the local USB buffer sizes during synchronous installation.
     let error = unsafe { usb_serial_jtag_driver_install(&Buffers { tx: 1024, rx: 2048 }) };
     log!(3, c"PROBE_READY %d\n", error);
     memory(c"home");
     let mut line = Line::new();
     loop {
         let mut byte = 0;
+        // SAFETY: The read is limited to the single writable byte retained until the driver returns.
         if unsafe { usb_serial_jtag_read_bytes(&mut byte, 1, 100) } > 0 {
             if let Some(command) = line.push(byte).and_then(parse) {
                 dispatch(command)

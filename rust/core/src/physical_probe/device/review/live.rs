@@ -18,6 +18,7 @@ unsafe extern "C" {
 }
 
 fn meta(client: &mut Client) -> bool {
+    // SAFETY: Static JSON text is terminated. Both owning guards outlive the borrowed response field.
     unsafe {
         let Some(request) = Json::new(cJSON_Parse(
             c"{\"v\":11,\"cv\":\"anki,26.11 (InkBoy-dev),linux\"}".as_ptr(),
@@ -37,6 +38,7 @@ fn download(cfg: &Settings) -> bool {
     let mut context = Context::direct();
     let id = session();
     let mut client = Client {
+        // SAFETY: The transport uses the local context only for synchronous operations before download returns.
         transport: unsafe { anki_esp_transport(&mut context) },
         key: cfg.key.as_ptr(),
         session: id.as_ptr().cast(),
@@ -48,10 +50,12 @@ fn download(cfg: &Settings) -> bool {
     if !ok {
         return false;
     }
+    // SAFETY: The fixed download path is terminated and the probe owns its scratch file.
     unsafe {
         unlink(DOWNLOAD.as_ptr());
     }
     let t = start();
+    // SAFETY: The client retains key, session and transport context through the synchronous download.
     let ok = unsafe { anki_sync_download(&mut client, DOWNLOAD.as_ptr()) };
     log!(3, c"LIVE_DOWNLOAD %d MS %lld\n", i32::from(ok), elapsed(t));
     memory(c"live_download");
@@ -60,6 +64,7 @@ fn download(cfg: &Settings) -> bool {
 
 fn database() -> bool {
     let mut db = ptr::null_mut();
+    // SAFETY: The statement borrows the open database and drops before close. Each loaded card is cleared.
     unsafe {
         if anki_collection_open(DOWNLOAD.as_ptr(), &mut db) != 0 {
             return false;

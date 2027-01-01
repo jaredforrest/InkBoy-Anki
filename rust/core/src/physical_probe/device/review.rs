@@ -47,6 +47,7 @@ fn load(live: bool) -> Option<Settings> {
     }
     let path = if live { LIVE } else { TEST };
     let mut cfg = Settings::empty();
+    // SAFETY: Paths are terminated and fgets receives the full line capacity. The file closes after the loop.
     unsafe {
         let file = fopen(path.as_ptr(), c"r".as_ptr());
         if file.is_null() {
@@ -63,6 +64,7 @@ fn load(live: bool) -> Option<Settings> {
 
 pub(super) fn cleanup() {
     let mut ok = true;
+    // SAFETY: Cleanup uses fixed test paths and reads task-local errno only immediately after failures.
     unsafe {
         for path in [
             TEST,
@@ -88,11 +90,13 @@ pub(super) fn cleanup() {
 struct Wifi;
 impl Wifi {
     fn join(cfg: &Settings) -> Option<Self> {
+        // SAFETY: The settings loader terminates both bounded fields and cfg outlives this synchronous join.
         unsafe { anki_wifi_start(cfg.ssid.as_ptr(), cfg.password.as_ptr()) }.then_some(Self)
     }
 }
 impl Drop for Wifi {
     fn drop(&mut self) {
+        // SAFETY: This guard owns a successful connection and shuts it down once on drop.
         unsafe { anki_wifi_stop() }
     }
 }
@@ -113,6 +117,7 @@ fn refresh(cfg: &Settings, upload: bool) -> bool {
     };
     let mut uploaded = 0;
     let t = start();
+    // SAFETY: The client borrows the retained session and key. Paths are static and uploaded is writable.
     let ok = unsafe {
         anki_sync_refresh(
             &mut client,
@@ -177,12 +182,14 @@ pub(super) fn local() {
     let prior = display_config_get();
     let mut mono = prior;
     mono.mode = DISPLAY_DITHERED as u32;
+    // SAFETY: The review task owns display updates and retains the local monochrome settings during the copy.
     unsafe {
         display_config_set(&mono);
         platform::install_json_allocator();
     }
     roundtrip(&cfg);
     memory(c"finished");
+    // SAFETY: The saved display configuration remains live through restoration.
     unsafe { display_config_set(&prior) }
     log!(3, c"ANKI_TEST_FINISHED\n");
 }

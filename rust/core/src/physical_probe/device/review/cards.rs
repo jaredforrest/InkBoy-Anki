@@ -22,6 +22,7 @@ fn paint(
     live: bool,
     panel: *mut [u8; 5000],
 ) -> bool {
+    // SAFETY: The loaded card owns its text. The renderer receives separate counters and a full writable panel.
     unsafe {
         if live {
             let mut audio = 0;
@@ -53,11 +54,13 @@ fn paint(
 }
 fn page(card: &Card, deck: u32, position: CardPage, pages: &mut u32, live: bool) -> bool {
     let CardPage { answer, index } = position;
+    // SAFETY: The probe owns the screen workspace and uses the fixed 5000-byte frame layout.
     let panel = unsafe { screen_panel() }.cast();
     let t = start();
     let mut ok = paint(card, position, pages, live, panel);
     let ready = start();
     if ok {
+        // SAFETY: The panel remains exclusively owned through the footer draw and presentation.
         unsafe {
             screen_draw_anki_footer(panel, answer, 2, index, *pages, false);
             ok = screen_present(true);
@@ -101,6 +104,7 @@ pub(super) fn render(card: &Card, deck: u32, live: bool) -> bool {
             if live {
                 break;
             }
+            // SAFETY: The review loop runs in task context with no display lock held during delay.
             unsafe { vTaskDelay(250) }
             index += 1;
         }
@@ -110,9 +114,11 @@ pub(super) fn render(card: &Card, deck: u32, live: bool) -> bool {
 
 pub(super) fn review(name: &CStr, index: u32) -> bool {
     let mut study = MaybeUninit::<Session>::uninit();
+    // SAFETY: The C card record contains integers, raw pointers and byte arrays with valid zero defaults.
     let mut card: Card = unsafe { core::mem::zeroed() };
     let mut deck = MaybeUninit::<DeckConfig>::uninit();
     let t = start();
+    // SAFETY: Open initializes session storage on success. Card fields are consumed before clearing and close.
     unsafe {
         let status = anki_study_open(
             study.as_mut_ptr(),
@@ -125,12 +131,7 @@ pub(super) fn review(name: &CStr, index: u32) -> bool {
             log!(1, c"STUDY_OPEN_FAILED %d\n", status);
             return false;
         }
-        let status = anki_study_next(
-            study.as_mut_ptr(),
-            name.as_ptr(),
-            &mut card,
-            deck.as_mut_ptr(),
-        );
+        let status = anki_study_next(study.as_mut_ptr(), name.as_ptr(), &mut card, deck.as_mut_ptr());
         log!(
             3,
             c"NEXT_CARD %s %d MS %lld\n",
