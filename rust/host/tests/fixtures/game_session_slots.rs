@@ -1,8 +1,7 @@
 #[path = "support/session.rs"]
 mod session;
 use crate::{
-    fake_game_storage::fake_storage as card, fake_gb_emulator::fake_gb as gb,
-    fake_menu::fake_menu_hook,
+    fake_game_storage::fake_storage as card, fake_gb_emulator::fake_gb as gb, fake_menu::SCRIPT,
 };
 use inkboy_core::{
     game_checkpoints::*,
@@ -11,10 +10,7 @@ use inkboy_core::{
         inkboy_game_state_dirty as dirty,
     },
 };
-use std::{
-    cell::RefCell,
-    ffi::{CStr, c_char},
-};
+use std::{cell::RefCell, ffi::CStr};
 unsafe extern "C" {
     static mut host_mutexes_held: u32;
 }
@@ -26,33 +22,24 @@ struct Menu {
     count: u32,
 }
 thread_local! {static MENU:RefCell<Menu>=RefCell::default();}
-type Text = *const c_char;
-unsafe extern "C" fn choose(
-    title: Text,
-    _: Text,
-    items: *const Text,
-    count: u32,
-    _: *mut u32,
-    _: *mut i32,
-) -> i32 {
-    MENU.with_borrow_mut(|menu| unsafe {
+
+fn choose(title: &CStr, _: Option<&CStr>, items: &[&CStr], _: Option<u32>) -> (i32, Option<i32>) {
+    MENU.with_borrow_mut(|menu| {
         menu.count += 1;
         if menu.count > 1 {
-            return -1;
+            return (-1, None);
         }
-        menu.title = CStr::from_ptr(title).to_str().unwrap().into();
+        menu.title = title.to_str().unwrap().into();
         let mut choice = -1;
-        for i in 0..count {
-            let item = CStr::from_ptr(items.add(i as usize).read())
-                .to_str()
-                .unwrap();
+        for (i, item) in items.iter().enumerate() {
+            let item = item.to_str().unwrap();
             menu.shown.push_str(item);
             menu.shown.push('|');
             if item == menu.pick {
                 choice = i as i32
             }
         }
-        choice
+        (choice, None)
     })
 }
 fn start(item: &str) -> bool {
@@ -63,6 +50,7 @@ fn start(item: &str) -> bool {
     choose_start()
 }
 fn save_slots() {
+    // SAFETY: The single session owns the live emulator and storage slots. Each query borrows a local flag.
     unsafe {
         let mut exists = true;
         assert_eq!(game_session_slot_exists(0, &mut exists), 0x102);
@@ -80,6 +68,7 @@ fn save_slots() {
     }
 }
 fn load_slots() {
+    // SAFETY: The test owns the emulated state and injects load failures between synchronous calls.
     unsafe {
         gb.live_state[0] = 33;
         assert!(!game_session_load_slot(2) && gb.live_state[0] == 33);
@@ -101,10 +90,11 @@ fn expect_menu(title: &str, shown: &str) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
-    unsafe { fake_menu_hook = Some(choose) }
+    SCRIPT.set(Some(choose));
     session::start(c"test.gb", 32768);
     save_slots();
     load_slots();
+    // SAFETY: Only this scenario changes the card flags and callbacks borrow them synchronously.
     unsafe {
         card.has_state_error = -1;
         expect_menu(

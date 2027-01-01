@@ -39,10 +39,12 @@ pub extern "C" fn screen_video() -> *mut Video {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn screen_failed() -> bool {
+    // SAFETY: Only the simulated display thread changes this failure flag.
     unsafe { fake_screen_failed }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn screen_fail() {
+    // SAFETY: The single scenario thread records the display failure.
     unsafe { fake_screen_failed = true }
 }
 #[unsafe(no_mangle)]
@@ -67,10 +69,12 @@ pub extern "C" fn screen_service_deadline() -> i64 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn screen_close() -> bool {
+    // SAFETY: The test sets the close outcome before synchronous screen shutdown.
     unsafe { fake_screen_close_ok }
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn screen_message(title: Text, _: Text, _: Text, _: Text) -> bool {
+    // SAFETY: The ABI supplies a terminated title disjoint from the bounded 64-byte trace buffer.
     unsafe {
         host_trace(c"screen_message(%s)".as_ptr(), title);
         fake_screen_messages += 1;
@@ -106,5 +110,6 @@ pub extern "C" fn screen_take_display(_: *mut c_void, _: u32, _: bool) -> bool {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn screen_prompt(title: Text, detail: Text) -> bool {
+    // SAFETY: Forward the prompt strings for this synchronous call with static empty suffixes.
     unsafe { screen_message(title, detail, c"".as_ptr(), c"".as_ptr()) }
 }

@@ -26,6 +26,7 @@ pub extern "C" fn gray_settings_ui_load() {}
 pub extern "C" fn video_ui_open_game() {}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_video_load(_: *const c_void, video: *mut GameVideo) -> i32 {
+    // SAFETY: The ABI supplies a writable GameVideo and all its fields admit zero initialization.
     unsafe { video.write(core::mem::zeroed()) };
     0
 }

@@ -4,6 +4,9 @@ use std::{
     ptr,
 };
 type Text = *const c_char;
+type Script = fn(&CStr, Option<&CStr>, &[&CStr], Option<u32>) -> (i32, Option<i32>);
+thread_local! { pub static SCRIPT: std::cell::Cell<Option<Script>> = const { std::cell::Cell::new(None) }; }
+
 type Hook = unsafe extern "C" fn(Text, Text, *const Text, u32, *mut u32, *mut i32) -> i32;
 
 #[unsafe(no_mangle)]
@@ -22,10 +25,6 @@ pub unsafe extern "C" fn menu_choose(
     selected: *mut u32,
     direction: *mut i32,
 ) -> i32 {
-    // SAFETY: The single fixture thread installs the callback before entering this menu.
-    let Some(hook) = (unsafe { fake_menu_hook }) else {
-        panic!("missing menu hook")
-    };
     let labels: Vec<_> = (0..count as usize)
         // SAFETY: The caller supplies count NUL-terminated labels, including a terminator after any escape.
         .map(|i| unsafe {
@@ -33,6 +32,31 @@ pub unsafe extern "C" fn menu_choose(
             if *label == 27 { label.add(1) } else { label }
         })
         .collect();
+    // Copy the script before dispatch so a script may open a nested menu.
+    let script = SCRIPT.get();
+    if let Some(run) = script {
+        // SAFETY: The menu ABI keeps title and each label terminated until return.
+        // The subtitle and selection slot are optional and borrowed only for this dispatch.
+        let (choice, step) = unsafe {
+            let labels: Vec<_> = labels.iter().map(|&p| CStr::from_ptr(p)).collect();
+            let subtitle = (!subtitle.is_null()).then(|| CStr::from_ptr(subtitle));
+            run(
+                CStr::from_ptr(title),
+                subtitle,
+                &labels,
+                selected.as_ref().copied(),
+            )
+        };
+        if let Some(step) = step.filter(|_| !direction.is_null()) {
+            // SAFETY: The caller supplied a writable direction slot and all reads are finished.
+            unsafe { direction.write(step) };
+        }
+        return choice;
+    }
+    // SAFETY: Legacy C scenarios install their hook before invoking this synchronous fake.
+    let Some(hook) = (unsafe { fake_menu_hook }) else {
+        panic!("missing menu hook")
+    };
     // SAFETY: The hook is synchronous. The label storage and caller-owned output pointers outlive the call.
     unsafe { hook(title, subtitle, labels.as_ptr(), count, selected, direction) }
 }

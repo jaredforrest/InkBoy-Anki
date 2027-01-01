@@ -15,12 +15,15 @@ pub unsafe extern "C" fn game_storage_save_state(
 ) -> i32 {
     unlocked();
     assert!(size <= 16);
+    // SAFETY: The input payload is separate from the 16-byte disk state bounded above.
     unsafe {
         card.state_writes += 1;
         if card.save_state_error != 0 {
             return card.save_state_error;
         }
-        ptr::copy_nonoverlapping(payload, (&raw mut card.disk_state).cast(), size);
+        if size != 0 {
+            ptr::copy_nonoverlapping(payload, (&raw mut card.disk_state).cast(), size);
+        }
     }
     0
 }
@@ -34,12 +37,15 @@ pub unsafe extern "C" fn game_storage_load_state(
 ) -> i32 {
     unlocked();
     assert!(size <= 16);
+    // SAFETY: The caller supplies writable payload space distinct from the bounded disk state.
     unsafe {
         card.state_reads += 1;
         if card.load_state_error != 0 {
             return card.load_state_error;
         }
-        ptr::copy_nonoverlapping((&raw const card.disk_state).cast(), payload, size);
+        if size != 0 {
+            ptr::copy_nonoverlapping((&raw const card.disk_state).cast(), payload, size);
+        }
     }
     0
 }
@@ -51,6 +57,7 @@ pub unsafe extern "C" fn game_storage_has_state(
     _: usize,
     exists: *mut bool,
 ) -> i32 {
+    // SAFETY: The synchronous query supplies a writable bool separate from the fixture state.
     unsafe {
         *exists = card.has_state;
         card.has_state_error
@@ -67,12 +74,15 @@ pub unsafe extern "C" fn game_storage_save_slot(
 ) -> i32 {
     let i = slot_index(slot);
     assert!(size <= 16);
+    // SAFETY: slot_index checked the index and the bounded input is separate from card.slots.
     unsafe {
         card.slot_writes += 1;
         if card.save_slot_error != 0 {
             return card.save_slot_error;
         }
-        ptr::copy_nonoverlapping(payload, (&raw mut card.slots[i]).cast(), size);
+        if size != 0 {
+            ptr::copy_nonoverlapping(payload, (&raw mut card.slots[i]).cast(), size);
+        }
         card.has_slot[i] = true;
     }
     0
@@ -88,6 +98,7 @@ pub unsafe extern "C" fn game_storage_load_slot(
 ) -> i32 {
     let i = slot_index(slot);
     assert!(size <= 16);
+    // SAFETY: The checked slot holds 16 bytes and the caller owns size writable destination bytes.
     unsafe {
         card.slot_reads += 1;
         if card.load_slot_error != 0 {
@@ -96,7 +107,9 @@ pub unsafe extern "C" fn game_storage_load_slot(
         if !card.has_slot[i] {
             return 0x105;
         }
-        ptr::copy_nonoverlapping((&raw const card.slots[i]).cast(), payload, size);
+        if size != 0 {
+            ptr::copy_nonoverlapping((&raw const card.slots[i]).cast(), payload, size);
+        }
     }
     0
 }
@@ -110,6 +123,7 @@ pub unsafe extern "C" fn game_storage_has_slot(
     exists: *mut bool,
 ) -> i32 {
     let i = slot_index(slot);
+    // SAFETY: The checked slot is in bounds and exists points to the separate output flag.
     unsafe {
         *exists = card.has_slot[i];
         card.has_slot_error

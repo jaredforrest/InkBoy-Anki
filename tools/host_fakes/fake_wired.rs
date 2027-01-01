@@ -48,6 +48,7 @@ static mut NEXT: usize = 0;
 const INVALID_STATE: i32 = 0x103;
 #[unsafe(no_mangle)]
 pub extern "C" fn esp_restart() {
+    // SAFETY: The restart trace takes no arguments and the fixture owns the restart count.
     unsafe {
         host_trace(c"esp_restart".as_ptr());
         fake_restarts += 1;
@@ -55,10 +56,12 @@ pub extern "C" fn esp_restart() {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn gpio_sleep_sel_dis(pin: i32) -> i32 {
+    // SAFETY: The GPIO pin is an integer matching the sole %d conversion.
     unsafe { host_trace(c"gpio_sleep_sel_dis(%d)".as_ptr(), pin) };
     0
 }
 fn interrupt() -> i32 {
+    // SAFETY: The fixture thread reads the two interrupt masks from its 22-byte register bank.
     unsafe {
         let enabled = u16::from_le_bytes([fake_mcp_regs[4], fake_mcp_regs[5]]);
         i32::from((PINS ^ SEEN) & enabled == 0)
@@ -66,6 +69,7 @@ fn interrupt() -> i32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fake_mcp_pins(levels: u16) {
+    // SAFETY: Only this simulated GPIO source sets the pins and recomputes the interrupt level.
     unsafe {
         PINS = levels;
         host_gpio_drive(44, interrupt())
@@ -73,6 +77,7 @@ pub extern "C" fn fake_mcp_pins(levels: u16) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fake_mcp_reset(present: u32) {
+    // SAFETY: Reset initializes the register bank and GPIO state before any bus operations.
     unsafe {
         fake_restarts = 0;
         fake_mcp_reads = 0;
@@ -91,6 +96,7 @@ pub extern "C" fn fake_mcp_reset(present: u32) {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn i2c_new_master_bus(config: *const BusConfig, out: *mut *mut i32) -> i32 {
+    // SAFETY: The ABI supplies a readable bus config and an output slot for the static bus handle.
     unsafe {
         fake_mcp_bus_port = (*config).port;
         fake_mcp_sda = (*config).sda;
@@ -109,6 +115,7 @@ pub unsafe extern "C" fn i2c_master_bus_add_device(
     config: *const DeviceConfig,
     out: *mut *mut u32,
 ) -> i32 {
+    // SAFETY: The caller supplies config and output storage and NEXT wraps within eight devices.
     unsafe {
         if (*config).speed != 400000 {
             return 0x102;
@@ -125,6 +132,7 @@ pub extern "C" fn i2c_master_bus_rm_device(_: *mut u32) -> i32 {
 }
 
 fn answers(address: u32) -> bool {
+    // SAFETY: The fixture thread owns this mask and the checked address selects one of eight bits.
     (0x20..=0x27).contains(&address) && unsafe { fake_mcp_present & (1 << (address - 0x20)) != 0 }
 }
 #[unsafe(no_mangle)]
@@ -134,6 +142,7 @@ pub unsafe extern "C" fn i2c_master_transmit(
     size: usize,
     _: i32,
 ) -> i32 {
+    // SAFETY: The device names a static handle and data spans size bytes, with register writes bounded.
     unsafe {
         fake_mcp_attempts += 1;
         if !answers(*device) {
@@ -162,6 +171,7 @@ pub unsafe extern "C" fn i2c_master_transmit_receive(
     size: usize,
     _: i32,
 ) -> i32 {
+    // SAFETY: The handle is live, count gates the register read and read spans size writable bytes.
     unsafe {
         if !answers(*device) || count != 1 {
             return INVALID_STATE;

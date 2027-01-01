@@ -12,6 +12,7 @@ pub static mut fake_menu_idle_last_deadline: i64 = 0;
 pub static mut fake_menu_idle_last_at: i64 = 0;
 #[unsafe(no_mangle)]
 pub extern "C" fn menu_idle_wait(deadline: i64) -> bool {
+    // SAFETY: Only this loop advances the simulated clock and it copies the hook before dispatch.
     unsafe {
         fake_menu_idle_calls += 1;
         fake_menu_idle_last_deadline = deadline;
