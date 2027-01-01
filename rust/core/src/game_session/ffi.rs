@@ -1,7 +1,8 @@
 #[cfg(target_arch = "xtensa")]
 use super::PACKED_BYTES;
-pub(crate) use crate::device_status::{esp_timer_get_time, screen_failed};
 use super::{GameEntry, GameVideo, Handle, c_char, c_void};
+pub(crate) use crate::device_status::{esp_timer_get_time, screen_failed};
+use crate::game_transfer::RomIdentity;
 #[repr(C)]
 pub(super) struct Diagnostics {
     pub error: i32,
@@ -21,27 +22,24 @@ unsafe extern "C" {
     pub fn esp_ptr_external_ram(data: *const c_void) -> bool;
     pub fn game_storage_save(entry: *const GameEntry, data: *const u8, size: usize) -> i32;
     pub fn game_storage_crc32(data: *const c_void, size: usize) -> u32;
-    pub fn game_storage_save_slot(
+    pub fn game_storage_write_checkpoint(
         entry: *const GameEntry,
         slot: u32,
-        crc: u32,
-        rom: u32,
+        identity: RomIdentity,
         data: *const u8,
         size: usize,
     ) -> i32;
-    pub fn game_storage_load_slot(
+    pub fn game_storage_read_checkpoint(
         entry: *const GameEntry,
         slot: u32,
-        crc: u32,
-        rom: u32,
+        identity: RomIdentity,
         data: *mut u8,
         size: usize,
     ) -> i32;
-    pub fn game_storage_has_slot(
+    pub fn game_storage_has_checkpoint(
         entry: *const GameEntry,
         slot: u32,
-        crc: u32,
-        rom: u32,
+        identity: RomIdentity,
         size: usize,
         exists: *mut bool,
     ) -> i32;

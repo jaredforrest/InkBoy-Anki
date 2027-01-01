@@ -1,5 +1,6 @@
 //! The host harness supplies a per-run directory. Exercise real catalog,
 //! battery and checkpoint codecs with deterministic emulator acceptance.
+use inkboy_core::game_transfer::{RomIdentity, SaveBuffer};
 use inkboy_core::{game_selection::GameEntry, game_storage::*};
 use std::{
     ffi::{CStr, c_char, c_void},
@@ -62,7 +63,16 @@ fn battery(entry: &GameEntry, root: &Path, rom: *mut u8, size: usize) {
     // SAFETY: Each save read borrows a distinct eight-byte buffer and length output.
     unsafe {
         let read = |data: &mut [u8; 8], loaded: &mut usize| {
-            game_storage_load_save(entry, rom, size, data.as_mut_ptr(), 8, loaded)
+            game_storage_read_battery(
+                entry,
+                rom,
+                size,
+                SaveBuffer {
+                    data: data.as_mut_ptr(),
+                    capacity: 8,
+                    loaded,
+                },
+            )
         };
         assert_eq!(read(&mut data, &mut loaded), 0x105);
         assert_eq!(game_storage_save(entry, old.as_ptr(), 8), 0);
@@ -97,21 +107,34 @@ fn checkpoints(entry: &GameEntry, rom: *mut u8, size: usize) {
             0
         );
         assert_eq!(data, old);
+        let identity = RomIdentity {
+            crc,
+            rom_size: size,
+        };
         assert_eq!(
-            game_storage_save_slot(entry, 2, crc, size, latest.as_ptr(), 8),
+            game_storage_write_checkpoint(entry, 2, identity, latest.as_ptr(), 8),
             0
         );
         assert_eq!(
-            game_storage_load_slot(entry, 2, crc, size, data.as_mut_ptr(), 8),
+            game_storage_read_checkpoint(entry, 2, identity, data.as_mut_ptr(), 8),
             0
         );
         assert_eq!(data, latest);
         assert_eq!(
-            game_storage_load_slot(entry, 2, crc.wrapping_add(1), size, data.as_mut_ptr(), 8),
+            game_storage_read_checkpoint(
+                entry,
+                2,
+                RomIdentity {
+                    crc: crc.wrapping_add(1),
+                    rom_size: size
+                },
+                data.as_mut_ptr(),
+                8
+            ),
             0x106
         );
         assert_eq!(
-            game_storage_load_slot(entry, 2, crc, size, data.as_mut_ptr(), 7),
+            game_storage_read_checkpoint(entry, 2, identity, data.as_mut_ptr(), 7),
             0x104
         );
     }

@@ -72,7 +72,11 @@ fn game_labels(
     for (index, game) in games.iter().enumerate() {
         items[index + 1] = game.name.as_ptr();
         let end = game.name.iter().position(|&ch| ch == 0)?;
-        if game.name[..end].iter().map(|&ch| ch as u8).eq(current.to_bytes().iter().copied()) {
+        if game.name[..end]
+            .iter()
+            .map(|&ch| ch as u8)
+            .eq(current.to_bytes().iter().copied())
+        {
             selected = (index + 1) as u32;
         }
     }
@@ -144,4 +148,4 @@ pub unsafe extern "C" fn inkboy_select_game(
 }
 
 mod start;
-pub use start::inkboy_choose_game_start;
+pub use start::{SavedGame, choose_game_start};

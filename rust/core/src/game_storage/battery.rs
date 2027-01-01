@@ -3,11 +3,7 @@ use super::{
     gb_emulator_rom_save_accepted, paths, rom_file_read_upto, save_file_replace,
 };
 
-struct SaveBuffer {
-    data: *mut u8,
-    capacity: usize,
-    loaded: *mut usize,
-}
+use crate::game_transfer::SaveBuffer;
 unsafe fn read_save(
     path: *const c_char,
     rom: *const u8,
@@ -32,25 +28,21 @@ unsafe fn read_save(
 /// entry is initialized and rom has rom_size readable bytes.
 /// data and loaded are separate writable outputs of capacity bytes and one usize respectively.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn game_storage_load_save(
+pub unsafe extern "C" fn game_storage_read_battery(
     entry: *const GameEntry,
     rom: *const u8,
     rom_size: usize,
-    data: *mut u8,
-    capacity: usize,
-    loaded: *mut usize,
+    output: SaveBuffer,
 ) -> c_int {
+    let SaveBuffer {
+        capacity, loaded, ..
+    } = output;
     if capacity == 0 || loaded.is_null() {
         return INVALID_STATE;
     }
     // SAFETY: a non-null entry is an initialized record borrowed for path construction only.
     let Some((_, save)) = unsafe { entry.as_ref() }.and_then(paths) else {
         return INVALID_STATE;
-    };
-    let output = SaveBuffer {
-        data,
-        capacity,
-        loaded,
     };
     // SAFETY: catalog paths are terminated. The ROM and the two independent output buffers remain live.
     let status = unsafe { read_save(save.as_ptr(), rom, rom_size, &output) };

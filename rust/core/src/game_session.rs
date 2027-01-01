@@ -1,11 +1,5 @@
 //! The application task changes cartridge metadata only after draining the
 //! writer and pausing the emulator. The writer owns its buffer until drained.
-#[cfg(target_arch = "xtensa")]
-use tasks::vTaskDelete;
-#[cfg(target_arch = "xtensa")]
-use ffi::esp_ptr_external_ram;
-#[cfg(feature = "physical-test")]
-use ffi::screen_close;
 #[cfg(not(target_arch = "xtensa"))]
 use crate::display_config::Recovery;
 use crate::{
@@ -25,6 +19,12 @@ use core::{
     ptr,
     sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering::SeqCst},
 };
+#[cfg(target_arch = "xtensa")]
+use ffi::esp_ptr_external_ram;
+#[cfg(feature = "physical-test")]
+use ffi::screen_close;
+#[cfg(target_arch = "xtensa")]
+use tasks::vTaskDelete;
 type Handle = *mut c_void;
 const PSRAM: u32 = (1 << 10) | (1 << 2);
 const IMAGE_PERIOD: i64 = 33334;
@@ -75,18 +75,19 @@ macro_rules! log {
 mod ffi;
 use ffi::{
     esp_timer_get_time, game_audio_set_playing, game_audio_submit, game_storage_crc32,
-    game_storage_has_slot, game_storage_has_state, game_storage_load_slot, game_storage_load_state,
-    game_storage_save, game_storage_save_slot, game_storage_save_state, game_video_load,
-    game_video_save, gb_emulator_audio_samples, gb_emulator_buttons, gb_emulator_diagnostics,
-    gb_emulator_error, gb_emulator_frame, gb_emulator_init, gb_emulator_pixels,
-    gb_emulator_save_clean, gb_emulator_save_copy, gb_emulator_save_dirty, gb_emulator_save_load,
-    gb_emulator_save_size, gb_emulator_shutdown, gb_emulator_state_copy, gb_emulator_state_load,
-    gb_emulator_state_size, gb_video_convert_fast, gb_video_prepare_gray, gray_settings_ui_load,
-    heap_caps_free, heap_caps_get_free_size, heap_caps_get_largest_free_block, heap_caps_malloc,
-    input_buttons, input_connected, input_hardware_event, input_report_count, input_set_gameplay,
-    menu_notice, screen_fail, screen_failed, screen_full_refresh, screen_packed_image,
-    screen_panel, screen_partial_activations, screen_take_display, screen_video, ssd1681_create,
-    ssd1681_destroy, ssd1681_enable_continuous_play, ssd1681_power_on,
+    game_storage_has_checkpoint, game_storage_has_state, game_storage_load_state,
+    game_storage_read_checkpoint, game_storage_save, game_storage_save_state,
+    game_storage_write_checkpoint, game_video_load, game_video_save, gb_emulator_audio_samples,
+    gb_emulator_buttons, gb_emulator_diagnostics, gb_emulator_error, gb_emulator_frame,
+    gb_emulator_init, gb_emulator_pixels, gb_emulator_save_clean, gb_emulator_save_copy,
+    gb_emulator_save_dirty, gb_emulator_save_load, gb_emulator_save_size, gb_emulator_shutdown,
+    gb_emulator_state_copy, gb_emulator_state_load, gb_emulator_state_size, gb_video_convert_fast,
+    gb_video_prepare_gray, gray_settings_ui_load, heap_caps_free, heap_caps_get_free_size,
+    heap_caps_get_largest_free_block, heap_caps_malloc, input_buttons, input_connected,
+    input_hardware_event, input_report_count, input_set_gameplay, menu_notice, screen_fail,
+    screen_failed, screen_full_refresh, screen_packed_image, screen_panel,
+    screen_partial_activations, screen_take_display, screen_video, ssd1681_create, ssd1681_destroy,
+    ssd1681_enable_continuous_play, ssd1681_power_on,
 };
 mod tasks;
 use tasks::{

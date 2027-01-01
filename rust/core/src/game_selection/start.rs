@@ -11,10 +11,11 @@ enum Row {
     Video,
 }
 
-struct SavedGame {
-    error: bool,
-    resumable: bool,
-    slots_present: bool,
+#[derive(Clone, Copy)]
+pub struct SavedGame {
+    pub error: bool,
+    pub resumable: bool,
+    pub slots_present: bool,
 }
 
 fn start_rows(saved: SavedGame) -> ([Row; 5], usize) {
@@ -50,21 +51,12 @@ fn start_rows(saved: SavedGame) -> ([Row; 5], usize) {
 
 /// # Safety
 /// Name must be a valid C string for the duration of the menu.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn inkboy_choose_game_start(
-    name: *const c_char,
-    error: bool,
-    resumable: bool,
-    slots_present: bool,
-) -> bool {
-    if !error && !resumable && !slots_present {
+pub unsafe fn choose_game_start(name: *const c_char, saved: SavedGame) -> bool {
+    let error = saved.error;
+    if !error && !saved.resumable && !saved.slots_present {
         return true;
     }
-    let (rows, count) = start_rows(SavedGame {
-        error,
-        resumable,
-        slots_present,
-    });
+    let (rows, count) = start_rows(saved);
     let items = rows.map(Row::label);
     let mut selected = 0;
     loop {

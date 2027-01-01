@@ -94,6 +94,9 @@ pub mod local_config;
 #[cfg(feature = "app")]
 pub mod game_selection;
 
+#[cfg(feature = "app")]
+pub mod game_transfer;
+
 #[cfg(all(feature = "app", any(target_arch = "xtensa", feature = "game-storage")))]
 pub mod game_storage;
 

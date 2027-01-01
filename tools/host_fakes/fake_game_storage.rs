@@ -1,4 +1,5 @@
 //! In-memory card. All transfer functions run outside the emulator lock.
+use inkboy_core::game_transfer::SaveBuffer;
 use std::{ffi::c_char, ptr};
 #[path = "fake_game_storage/checkpoints.rs"]
 mod checkpoints;
@@ -129,15 +130,18 @@ pub unsafe extern "C" fn game_storage_read(
     0
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn game_storage_load_save(
+pub unsafe extern "C" fn game_storage_read_battery(
     _: *const Entry,
     _: *const u8,
     _: usize,
-    data: *mut u8,
-    capacity: usize,
-    loaded: *mut usize,
+    output: SaveBuffer,
 ) -> i32 {
     unlocked();
+    let SaveBuffer {
+        data,
+        capacity,
+        loaded,
+    } = output;
     // SAFETY: The save buffer covers capacity bytes and loaded is a distinct writable size.
     unsafe {
         if capacity != 0 {

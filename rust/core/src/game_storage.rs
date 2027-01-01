@@ -181,11 +181,12 @@ pub unsafe extern "C" fn game_storage_list(
 mod rom;
 pub use rom::game_storage_read;
 mod battery;
-pub use battery::{game_storage_load_save, game_storage_save};
+pub use battery::{game_storage_read_battery, game_storage_save};
 mod state;
 pub use state::{
-    game_storage_crc32, game_storage_has_slot, game_storage_has_state, game_storage_load_slot,
-    game_storage_load_state, game_storage_save_slot, game_storage_save_state,
+    game_storage_crc32, game_storage_has_checkpoint, game_storage_has_state,
+    game_storage_load_state, game_storage_read_checkpoint, game_storage_save_state,
+    game_storage_write_checkpoint,
 };
 
 #[cfg(target_arch = "xtensa")]

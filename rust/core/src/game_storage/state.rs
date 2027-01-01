@@ -3,6 +3,7 @@ use super::{
     state_file_crc32, state_file_read, state_file_slot_exists, state_file_slot_read,
     state_file_slot_write, state_file_write, state_path,
 };
+use crate::game_transfer::RomIdentity;
 
 /// # Safety
 /// data has size readable bytes.
@@ -73,16 +74,15 @@ pub unsafe extern "C" fn game_storage_has_state(
         return INVALID_ARG;
     }
     // SAFETY: slot zero uses the same entry and writable bool contract as the autosave query.
-    unsafe { game_storage_has_slot(entry, 0, crc, rom_size, size, exists) }
+    unsafe { game_storage_has_checkpoint(entry, 0, RomIdentity { crc, rom_size }, size, exists) }
 }
 /// # Safety
 /// entry is initialized and data has size readable bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn game_storage_save_slot(
+pub unsafe extern "C" fn game_storage_write_checkpoint(
     entry: *const GameEntry,
     slot: u32,
-    crc: u32,
-    rom_size: u32,
+    RomIdentity { crc, rom_size }: RomIdentity,
     data: *const u8,
     size: usize,
 ) -> c_int {
@@ -96,11 +96,10 @@ pub unsafe extern "C" fn game_storage_save_slot(
 /// # Safety
 /// entry is initialized and data has size writable bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn game_storage_load_slot(
+pub unsafe extern "C" fn game_storage_read_checkpoint(
     entry: *const GameEntry,
     slot: u32,
-    crc: u32,
-    rom_size: u32,
+    RomIdentity { crc, rom_size }: RomIdentity,
     data: *mut u8,
     size: usize,
 ) -> c_int {
@@ -114,11 +113,10 @@ pub unsafe extern "C" fn game_storage_load_slot(
 /// # Safety
 /// entry is initialized and exists is writable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn game_storage_has_slot(
+pub unsafe extern "C" fn game_storage_has_checkpoint(
     entry: *const GameEntry,
     slot: u32,
-    crc: u32,
-    rom_size: u32,
+    RomIdentity { crc, rom_size }: RomIdentity,
     size: usize,
     exists: *mut bool,
 ) -> c_int {

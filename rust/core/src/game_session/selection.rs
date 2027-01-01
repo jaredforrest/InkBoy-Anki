@@ -1,5 +1,3 @@
-#[cfg(target_arch = "xtensa")]
-use super::{esp_ptr_external_ram, gb_emulator_pixels};
 use super::{
     CORE, CRC, CURRENT, DIRTY, EMULATED, GAMES, GameEntry, GameVideo, PSRAM, READY, ROM, SIZE,
     SeqCst, c_char, display_config_set_game_video, game_session_name, game_session_ready,
@@ -8,9 +6,12 @@ use super::{
     gb_emulator_state_copy, gb_emulator_state_load, gb_emulator_state_size, heap_caps_free,
     heap_caps_malloc, menu_notice, ptr, saves,
 };
+#[cfg(target_arch = "xtensa")]
+use super::{esp_ptr_external_ram, gb_emulator_pixels};
+use crate::game_transfer::Cartridge;
 use crate::{
     game_checkpoints::{game_session_ensure_saved, inkboy_game_load},
-    game_selection::{inkboy_choose_game_start, inkboy_select_game},
+    game_selection::{SavedGame, choose_game_start, inkboy_select_game},
 };
 
 static mut SUSPENDED: *mut u8 = ptr::null_mut();
@@ -78,16 +79,19 @@ pub extern "C" fn game_session_resume_after_anki() {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn inkboy_game_install(
+unsafe extern "C" fn inkboy_install_cartridge(
     entry: *const GameEntry,
-    rom: *mut u8,
-    size: usize,
-    save: *mut u8,
-    capacity: usize,
-    snapshot: *mut u8,
-    have_save: bool,
-    loaded: usize,
+    cartridge: Cartridge,
 ) -> bool {
+    let Cartridge {
+        rom,
+        size,
+        save,
+        capacity,
+        snapshot,
+        have_save,
+        loaded,
+    } = cartridge;
     // SAFETY: The loader transfers disjoint buffers and a live entry after draining the previous writer.
     unsafe {
         let ok = CORE.with(|| {
@@ -152,7 +156,14 @@ pub(super) extern "C" fn choose() -> bool {
             // Keep even a damaged slot accessible for inspection.
             slots |= game_session_slot_exists(slot, &mut present) != 0 || present;
         }
-        inkboy_choose_game_start(game_session_name(), error != 0, resume, slots)
+        choose_game_start(
+            game_session_name(),
+            SavedGame {
+                error: error != 0,
+                resumable: resume,
+                slots_present: slots,
+            },
+        )
     }
 }
 #[unsafe(no_mangle)]

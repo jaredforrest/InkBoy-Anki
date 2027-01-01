@@ -1,6 +1,8 @@
 //! Save and restore policy for the current game. Emulator task locking and
 //! PSRAM snapshots are performed by the existing real-time game worker.
 use crate::game_selection::GameEntry;
+use crate::game_transfer::Cartridge;
+use crate::game_transfer::SaveBuffer;
 use core::{
     ffi::{CStr, c_char, c_int, c_void},
     ptr,
@@ -23,27 +25,16 @@ unsafe extern "C" {
     fn game_session_slot_exists(slot: u32, exists: *mut bool) -> c_int;
     fn menu_notice(title: *const c_char, first: *const c_char, second: *const c_char);
     fn game_storage_read(entry: *const GameEntry, rom: *mut *mut u8, size: *mut usize) -> c_int;
-    fn game_storage_load_save(
+    fn game_storage_read_battery(
         entry: *const GameEntry,
         rom: *const u8,
         rom_size: usize,
-        data: *mut u8,
-        capacity: usize,
-        loaded: *mut usize,
+        output: SaveBuffer,
     ) -> c_int;
     fn gb_emulator_rom_save_size(rom: *const u8, size: usize) -> usize;
     fn heap_caps_malloc(size: usize, caps: u32) -> *mut c_void;
     fn heap_caps_free(memory: *mut c_void);
-    fn inkboy_game_install(
-        entry: *const GameEntry,
-        rom: *mut u8,
-        rom_size: usize,
-        save: *mut u8,
-        save_size: usize,
-        snapshot: *mut u8,
-        have_save: bool,
-        loaded: usize,
-    ) -> bool;
+    fn inkboy_install_cartridge(entry: *const GameEntry, cartridge: Cartridge) -> bool;
 
 }
 fn notice(title: &CStr, first: &CStr, second: &CStr) {

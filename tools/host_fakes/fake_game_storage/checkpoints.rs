@@ -1,4 +1,5 @@
 use super::{Entry, fake_storage as card, ptr, unlocked};
+use inkboy_core::game_transfer::RomIdentity;
 
 fn slot_index(slot: u32) -> usize {
     unlocked();
@@ -64,11 +65,10 @@ pub unsafe extern "C" fn game_storage_has_state(
     }
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn game_storage_save_slot(
+pub unsafe extern "C" fn game_storage_write_checkpoint(
     _: *const Entry,
     slot: u32,
-    _: u32,
-    _: u32,
+    _: RomIdentity,
     payload: *const u8,
     size: usize,
 ) -> i32 {
@@ -88,11 +88,10 @@ pub unsafe extern "C" fn game_storage_save_slot(
     0
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn game_storage_load_slot(
+pub unsafe extern "C" fn game_storage_read_checkpoint(
     _: *const Entry,
     slot: u32,
-    _: u32,
-    _: u32,
+    _: RomIdentity,
     payload: *mut u8,
     size: usize,
 ) -> i32 {
@@ -114,11 +113,10 @@ pub unsafe extern "C" fn game_storage_load_slot(
     0
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn game_storage_has_slot(
+pub unsafe extern "C" fn game_storage_has_checkpoint(
     _: *const Entry,
     slot: u32,
-    _: u32,
-    _: u32,
+    _: RomIdentity,
     _: usize,
     exists: *mut bool,
 ) -> i32 {

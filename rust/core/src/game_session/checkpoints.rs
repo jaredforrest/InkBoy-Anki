@@ -2,10 +2,12 @@
 //! loading a manual slot. Never hold CORE across file access.
 use super::{
     CORE, CRC, CURRENT, DIRTY, PSRAM, READY, SIZE, SeqCst, c_char, game_session_name,
-    game_storage_has_slot, game_storage_load_slot, game_storage_load_state, game_storage_save_slot,
-    game_storage_save_state, gb_emulator_save_copy, gb_emulator_state_copy, gb_emulator_state_load,
-    gb_emulator_state_size, heap_caps_free, heap_caps_malloc, saves,
+    game_storage_has_checkpoint, game_storage_load_state, game_storage_read_checkpoint,
+    game_storage_save_state, game_storage_write_checkpoint, gb_emulator_save_copy,
+    gb_emulator_state_copy, gb_emulator_state_load, gb_emulator_state_size, heap_caps_free,
+    heap_caps_malloc, saves,
 };
+use crate::game_transfer::RomIdentity;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn inkboy_game_state_dirty() -> bool {
@@ -28,7 +30,16 @@ extern "C" fn inkboy_game_write_state(slot: u32) -> i32 {
         let result = if !CORE.with(|| gb_emulator_state_copy(data, size)) {
             -1
         } else if slot != 0 {
-            game_storage_save_slot(&raw const CURRENT, slot, CRC, SIZE as u32, data, size)
+            game_storage_write_checkpoint(
+                &raw const CURRENT,
+                slot,
+                RomIdentity {
+                    crc: CRC,
+                    rom_size: SIZE as u32,
+                },
+                data,
+                size,
+            )
         } else {
             game_storage_save_state(&raw const CURRENT, CRC, SIZE as u32, data, size)
         };
@@ -74,7 +85,16 @@ extern "C" fn inkboy_game_read_state(slot: u32) -> i32 {
             return 0x101;
         }
         let mut result = if slot != 0 {
-            game_storage_load_slot(&raw const CURRENT, slot, CRC, SIZE as u32, data, size)
+            game_storage_read_checkpoint(
+                &raw const CURRENT,
+                slot,
+                RomIdentity {
+                    crc: CRC,
+                    rom_size: SIZE as u32,
+                },
+                data,
+                size,
+            )
         } else {
             game_storage_load_state(&raw const CURRENT, CRC, SIZE as u32, data, size)
         };
@@ -109,11 +129,13 @@ pub unsafe extern "C" fn game_session_slot_exists(slot: u32, exists: *mut bool) 
         if !READY.load(SeqCst) {
             return 0x103;
         }
-        game_storage_has_slot(
+        game_storage_has_checkpoint(
             &raw const CURRENT,
             slot,
-            CRC,
-            SIZE as u32,
+            RomIdentity {
+                crc: CRC,
+                rom_size: SIZE as u32,
+            },
             gb_emulator_state_size(),
             exists,
         )
