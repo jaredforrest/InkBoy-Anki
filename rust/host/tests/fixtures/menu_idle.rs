@@ -77,6 +77,7 @@ const DP_LOW_SILENT: i32 = 5;
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The case argument is terminated and remains valid for the host process.
     let name = unsafe { CStr::from_ptr(*argv.add(1)) }.to_str().unwrap();
     let cases: [(&str, fn()); 21] = [
         ("usb_tap", || wakeup::check_usb_press(false)),

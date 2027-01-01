@@ -18,10 +18,12 @@ pub(super) static mut IDLE_BACK: bool = false;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_status() -> u32 {
+    // SAFETY: Read the status set by this thread before menu dispatch.
     unsafe { STATUS }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_menu_service() -> bool {
+    // SAFETY: The menu loop serializes controller service counts.
     unsafe {
         SERVICES += 1;
         if SERVICES != FLIP_AT {
@@ -33,19 +35,23 @@ pub extern "C" fn controller_menu_service() -> bool {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_menu_deadline() -> i64 {
+    // SAFETY: Only the fixture thread writes the probe deadline.
     unsafe { PROBE_DEADLINE }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_parked() -> bool {
+    // SAFETY: Read the current simulated parking state without a background worker.
     unsafe { PARKED }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn controller_remote_connected() -> bool {
+    // SAFETY: The synchronous menu copies the optional connection hook before calling it.
     unsafe {
         STATUS != WIRED_CONNECTED && fake_input_connected.is_none_or(|is_connected| is_connected())
     }
 }
 pub(super) extern "C" fn boot_event() -> u32 {
+    // SAFETY: Script progress advances only on the fixture thread's input callback.
     unsafe {
         INPUT_STEP += 1;
         if SCENARIO == 10 {
@@ -69,6 +75,7 @@ pub(super) extern "C" fn boot_event() -> u32 {
     }
 }
 pub(super) extern "C" fn buttons() -> u8 {
+    // SAFETY: Copy the scenario and input cursor together before selecting a button.
     match unsafe { (SCENARIO, INPUT_STEP) } {
         (1, 1..) => 2,
         (4, 1..=100) | (2, 2) => 64,

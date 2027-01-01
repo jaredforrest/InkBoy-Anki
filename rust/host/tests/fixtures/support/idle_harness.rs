@@ -10,14 +10,17 @@ static mut RELEASE_AT: i64 = 0;
 static mut ACTIONS: [i32; 2] = [TIMER; 2];
 #[unsafe(no_mangle)]
 pub extern "C" fn game_session_save_idle() -> bool {
+    // SAFETY: Only the scenario thread changes the idle-save predicate.
     unsafe { SAVE_IDLE }
 }
 pub(super) fn watch() -> Task {
+    // SAFETY: The task lookup borrows a static C name and the result is checked below.
     let task = unsafe { host_task_find(c"player_buttons".as_ptr()) };
     assert!(!task.is_null());
     task
 }
 extern "C" fn let_go() {
+    // SAFETY: This virtual timer callback alone advances the pending pin release.
     unsafe {
         if RELEASE_AT != 0 && host_clock_us >= RELEASE_AT {
             RELEASE_AT = 0;
@@ -26,6 +29,7 @@ extern "C" fn let_go() {
     }
 }
 pub(super) fn script(a: i32, b: i32) {
+    // SAFETY: Publish both action slots before the simulated wait hook can run.
     unsafe {
         ACTIONS = [a, b.max(TIMER)];
         HOOKS = 0;
@@ -39,6 +43,7 @@ fn assert_holds(operation: &str) {
     }
 }
 extern "C" fn blocked() {
+    // SAFETY: The wait hook reads the host scheduler's counters on its calling thread.
     unsafe {
         let elapsed = i64::from(host_semaphore_wait_ticks) * 1000;
         if !host_pm_config.light_sleep_enable {
@@ -74,6 +79,7 @@ extern "C" fn blocked() {
     }
 }
 pub(super) fn start(transport: u32) {
+    // SAFETY: Reset the fake host and install its callbacks before the first wait.
     unsafe {
         host_fakes_reset();
         fake_usb_reset();
@@ -101,11 +107,14 @@ pub(super) fn start(transport: u32) {
     }
 }
 pub(super) fn before(a: &CStr, b: &CStr) -> bool {
+    // SAFETY: The first borrowed trace key stays terminated through the lookup.
     let first = unsafe { host_trace_position(a.as_ptr()) };
+    // SAFETY: The second trace search borrows a C string for this call only.
     first >= 0 && first < unsafe { host_trace_position(b.as_ptr()) }
 }
 pub(super) fn park() {
     assert!(usb_gamepad_running() && !controller_menu_service());
+    // SAFETY: Advance the private clock before driving the parked watcher.
     unsafe {
         host_clock_us += 2_000_000;
         assert!(
@@ -127,6 +136,7 @@ pub(super) fn park() {
     }
 }
 pub(super) fn restored() {
+    // SAFETY: The synchronous restore completed before observing host and GPIO counters.
     unsafe {
         assert!(
             !host_pm_config.light_sleep_enable
@@ -144,6 +154,7 @@ pub(super) fn restored() {
     }
 }
 pub(super) fn untouched() {
+    // SAFETY: Only this fixture clears the host trace before the next transition.
     unsafe {
         host_trace_clear();
         script(TIMER, -1);
@@ -156,6 +167,7 @@ pub(super) fn untouched() {
     }
 }
 pub(super) extern "C" fn press_during_stop() {
+    // SAFETY: This callback drives the fixture's GPIO inline during the stop operation.
     unsafe {
         host_gpio_drive(0, 0);
         host_task_run(watch());

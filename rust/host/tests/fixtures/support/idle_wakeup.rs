@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) fn check_usb_press(hold: bool) {
+    // SAFETY: The only scheduler advances sleep and the synthetic button wake in order.
     unsafe {
         /* Sleeps at once with nothing due; a button wake is a normal press and never starts the host.
          */
@@ -47,6 +48,7 @@ pub(super) fn check_usb_press(hold: bool) {
 }
 
 pub(super) fn check_dp_asleep() {
+    // SAFETY: The D+ event is injected by the inline host wait callback.
     unsafe {
         /* D+ rises while asleep: its interrupt ends the sleep, the host starts and a controller keeps
          * it awake. */
@@ -87,6 +89,7 @@ pub(super) fn check_dp_asleep() {
 }
 
 pub(super) fn check_dp_missed() {
+    // SAFETY: The virtual timer and missed-interrupt flag are controlled by this fixture.
     unsafe {
         /* D+ high without its interrupt is found by the 1 s backstop. */
         start(USB);
@@ -99,6 +102,7 @@ pub(super) fn check_dp_missed() {
 }
 
 pub(super) fn check_dp_awake() {
+    // SAFETY: Pin state is established before synchronous host parking begins.
     unsafe {
         /* D+ already high when parking, e.g. a controller that dropped off: one attempt at once. */
         start(USB);
@@ -117,6 +121,7 @@ pub(super) fn check_dp_awake() {
 }
 
 pub(super) fn check_usb_rearm() {
+    // SAFETY: Only this wake scenario updates the expected plug notification.
     unsafe {
         PLUG_WAKE_EXPECTED = false;
         host_trace_clear();
@@ -140,6 +145,7 @@ pub(super) fn check_usb_rearm() {
 }
 
 pub(super) fn check_dp_no_controller() {
+    // SAFETY: Simulated attach timeout and rearming share this host's clock and GPIO state.
     unsafe {
         /* D+ high but nothing connects within 2 s: stop again and ignore D+ until it reads low once. */
         start(USB);

@@ -19,6 +19,7 @@ fn save(name: &str, frame: &Frame) {
 fn menu<const N: usize>(title: &CStr, subtitle: &CStr, items: [&CStr; N], selected: u32) -> Frame {
     let mut frame = [0; 5000];
     let labels = items.map(CStr::as_ptr);
+    // SAFETY: The N live C labels and titles are separate from the 5000-byte output frame.
     unsafe {
         screen_draw_menu(
             &mut frame,
@@ -61,6 +62,7 @@ fn examples() {
     save("recovery", &menu(c"", c"", recovery, 1));
     let adjust = [c"INCREASE".as_ptr(), c"DECREASE".as_ptr()];
     let mut value = [0; 5000];
+    // SAFETY: The adjustment labels outlive drawing into the local full-size frame.
     unsafe { screen_draw_value_menu(&mut value, c"BLACK PULSES: 8".as_ptr(), adjust.as_ptr(), 1) };
     save("value", &value);
 }
@@ -89,6 +91,7 @@ pub extern "C" fn main() -> i32 {
     for status in 0..=6 {
         let mut frame = menu(c"HOME", c"", home, 0);
         let before = frame;
+        // SAFETY: The exclusive frame has storage for the complete status overlay.
         unsafe { screen_draw_controller_status(&mut frame, status) };
         assert_ne!(frame, before);
         assert_eq!(frame[30 * 25..], before[30 * 25..]);

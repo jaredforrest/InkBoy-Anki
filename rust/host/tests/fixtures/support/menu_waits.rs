@@ -6,12 +6,14 @@ extern "C" fn connected() -> bool {
     true
 }
 extern "C" fn idle_now() -> bool {
+    // SAFETY: This callback sets the back flag inline before returning to the menu.
     unsafe {
         IDLE_BACK = true;
     }
     true
 }
 fn choose_once(title: &CStr, status: u32, waits: u32) -> i32 {
+    // SAFETY: Reset private counters before entering the synchronous chooser.
     unsafe {
         INPUT_STEP = 0;
         IDLE_BACK = false;
@@ -25,6 +27,7 @@ fn choose_once(title: &CStr, status: u32, waits: u32) -> i32 {
     choose(title, c"", ITEMS, &mut 0, None)
 }
 fn check_connected_waits() {
+    // SAFETY: The case drives the simulated USB clock and idle callbacks on one thread.
     unsafe {
         /* USB: PC stays awake 10 s after input as before, then waits the same way. */
         assert!(
@@ -60,6 +63,7 @@ fn check_connected_waits() {
 }
 
 pub(super) fn run() {
+    // SAFETY: The test owns the connection flags and wait counters throughout this script.
     unsafe {
         start(10);
         fake_input_wait_to_deadline = true;

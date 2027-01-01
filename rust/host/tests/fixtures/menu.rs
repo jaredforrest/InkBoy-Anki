@@ -38,6 +38,7 @@ unsafe extern "C" {
 }
 
 fn start(scenario: u32) {
+    // SAFETY: Reset the isolated host before registering its synchronous button and input hooks.
     unsafe {
         host_fakes_reset();
         SCENARIO = scenario;
@@ -51,6 +52,7 @@ fn set_mode(mode: u32, black: u8, white: u8) {
     config.mode = mode;
     config.dither_black_pulses = black;
     config.dither_white_pulses = white;
+    // SAFETY: The local configuration remains alive while the firmware copies it.
     unsafe {
         display_config_set(&config);
     }
@@ -63,6 +65,7 @@ fn choose<const N: usize>(
     direction: Option<&mut i32>,
 ) -> i32 {
     let labels = items.map(CStr::as_ptr);
+    // SAFETY: Each of the N label pointers borrows a C string and the output slots are distinct.
     unsafe {
         menu_choose(
             title.as_ptr(),
@@ -85,6 +88,7 @@ pub unsafe extern "C" fn screen_draw_value_menu(
     labels: *const Text,
     _: u32,
 ) {
+    // SAFETY: The confirmation renderer receives a terminated value and both static choices.
     unsafe {
         VALUE_DRAWS += 1;
         if CStr::from_ptr(value) == c"CONFIRM TEST" {
@@ -102,6 +106,7 @@ pub unsafe extern "C" fn screen_draw_menu(
     count: u32,
     selected: u32,
 ) {
+    // SAFETY: The live title includes its terminator and the checked length fits LAST_TITLE.
     unsafe {
         let text = CStr::from_ptr(title).to_bytes_with_nul();
         assert!(selected < count && text.len() <= 33);
@@ -115,6 +120,7 @@ pub unsafe extern "C" fn screen_draw_menu(
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: i32, argv: *const Text) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The runner supplies a terminated case name in the checked argv slot.
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"confirm" => navigation::confirmations(),
         b"waits" => waits::run(),

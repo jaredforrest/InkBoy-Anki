@@ -9,6 +9,7 @@ pub(super) fn run() {
     start(0);
     let mut selected = 0;
     assert_eq!(test_menu(c"HOME", &mut selected), 3);
+    // SAFETY: The synchronous menu has returned before panel counters are sampled.
     unsafe {
         assert!(FULLS == 1 && UPDATES == 3 && DESTROYS == 0 && !screen_failed());
         assert!(PRIMES == 1 && CREATES == 1);
@@ -47,10 +48,12 @@ pub(super) fn titles() {
     set_mode(DITHERED, 2, 2);
     let mut selected = 0;
     for title in [c"HOME", c"GRAYSCALE HISTORY / DRIVE"] {
+        // SAFETY: Reset the cursor between menu invocations on the same thread.
         unsafe {
             INPUT_STEP = 0;
         }
         assert_eq!(test_menu(title, &mut selected), -1);
+        // SAFETY: Copy the captured title after drawing, with no concurrent renderer.
         let copy = unsafe { LAST_TITLE };
         assert_eq!(CStr::from_bytes_until_nul(&copy).unwrap(), title);
     }
@@ -58,6 +61,7 @@ pub(super) fn titles() {
 pub(super) fn mode_change() {
     start(0);
     set_mode(DITHERED, 2, 2);
+    // SAFETY: This scenario owns the active screen through the synchronous presentation.
     unsafe {
         assert!(screen_present(true));
         let fulls = FULLS;

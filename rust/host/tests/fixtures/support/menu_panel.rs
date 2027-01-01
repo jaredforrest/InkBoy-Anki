@@ -32,6 +32,7 @@ pub extern "C" fn fast_display_standard_last_scans() -> u32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_pending(_: Display) -> u32 {
+    // SAFETY: This menu renderer is the only source of pending work.
     unsafe { PENDING }
 }
 #[unsafe(no_mangle)]
@@ -42,6 +43,7 @@ pub extern "C" fn fast_display_set_dither_pulses(_: u32, _: u32) -> i32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_full(_: Display, frame: *const u8, _: u32) -> i32 {
+    // SAFETY: The frame is compared by address and the fixture owns the refresh counters.
     unsafe {
         assert_eq!(frame, screen_panel().cast_const());
         FULLS += 1;
@@ -55,6 +57,7 @@ pub extern "C" fn fast_display_full(_: Display, frame: *const u8, _: u32) -> i32
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn fast_display_update(_: Display, frame: *const u8) -> i32 {
+    // SAFETY: Inline refresh owns the analog state, pending count and simulated clock.
     unsafe {
         assert_eq!(frame, screen_panel().cast_const());
         UPDATES += 1;
@@ -77,6 +80,7 @@ pub extern "C" fn fast_display_update(_: Display, frame: *const u8) -> i32 {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ssd1681_create(_: *const c_void, out: *mut Display) -> i32 {
+    // SAFETY: The ABI supplies a writable handle slot and the sentinel is never dereferenced.
     unsafe {
         out.write(std::ptr::dangling_mut());
         CREATES += 1;
@@ -89,6 +93,7 @@ pub extern "C" fn ssd1681_power_on(_: Display) -> i32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn ssd1681_destroy(display: Display) -> i32 {
+    // SAFETY: The mock only tests the handle for null before updating its own state.
     unsafe {
         if !display.is_null() {
             DESTROYS += 1;
@@ -99,6 +104,7 @@ pub extern "C" fn ssd1681_destroy(display: Display) -> i32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn ssd1681_analog_power(_: Display, on: bool, _: *mut c_void) -> i32 {
+    // SAFETY: Power transitions and the virtual timer are serialized by the menu loop.
     unsafe {
         if SIMULATE_PANEL_TIME {
             assert!(!on);

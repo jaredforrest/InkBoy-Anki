@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) fn check_disconnect() {
+    // SAFETY: The test controls the sole USB connection source through disconnect and wake.
     unsafe {
         start(USB);
         fake_usb_report(0);
@@ -24,6 +25,7 @@ pub(super) fn check_disconnect() {
 }
 
 pub(super) fn check_gameplay() {
+    // SAFETY: The scheduler processes controller and gameplay requests serially.
     unsafe {
         /* Gameplay and controller waits start a parked host first, as before. */
         start(USB);
@@ -53,6 +55,7 @@ pub(super) fn check_gameplay() {
 }
 
 pub(super) fn check_deadline() {
+    // SAFETY: The analog deadline and elapsed times use the same private virtual clock.
     unsafe {
         /* Analog power-down due in 750 ms: a timer wake ends the sleep on time with pins released and
          * PM restored for the panel transaction; the next wait sleeps again. Long waits use the
@@ -80,6 +83,7 @@ pub(super) fn check_deadline() {
 }
 
 pub(super) fn check_pc_mode() {
+    // SAFETY: The fixture sets PC mode before driving its emulated pads.
     unsafe {
         /* USB: PC without a PC: today's pads, no D+ detection. */
         start(USB);
@@ -116,6 +120,7 @@ pub(super) fn check_pc_mode() {
 }
 
 pub(super) fn check_pc_connected() {
+    // SAFETY: Connection changes and service polling run on the same host thread.
     unsafe {
         start(USB);
         assert!(controller_toggle_usb() == 0);
@@ -125,6 +130,7 @@ pub(super) fn check_pc_connected() {
 }
 
 pub(super) fn check_bluetooth() {
+    // SAFETY: This case owns the BLE fake and its synchronous connection callbacks.
     unsafe {
         start(BLE);
         untouched();

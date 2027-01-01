@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) fn check_select() {
+    // SAFETY: The test owns the simulated pads through the parked transport transition.
     unsafe {
         /* Switching transport while parked restores the pads before the host is touched. */
         start(USB);
@@ -15,6 +16,7 @@ pub(super) fn check_select() {
 }
 
 pub(super) fn check_saving() {
+    // SAFETY: The virtual scheduler alone changes the save-in-progress state while parked.
     unsafe {
         start(USB);
         park();
@@ -24,6 +26,7 @@ pub(super) fn check_saving() {
 }
 
 pub(super) fn check_held() {
+    // SAFETY: This scenario drives held input and observes the host on the same thread.
     unsafe {
         start(USB);
         park();
@@ -34,6 +37,7 @@ pub(super) fn check_held() {
 }
 
 pub(super) fn check_already_light() {
+    // SAFETY: The fixture owns the sleep-state flags before attempting another idle cycle.
     unsafe {
         start(USB);
         park();
@@ -48,6 +52,7 @@ pub(super) fn check_already_light() {
 }
 
 pub(super) fn check_press_during_stop() {
+    // SAFETY: The stop hook injects the button synchronously on the same virtual scheduler.
     unsafe {
         /* A press while the host stops reaches the menu and is not slept on. */
         start(USB);
@@ -60,6 +65,7 @@ pub(super) fn check_press_during_stop() {
 }
 
 pub(super) fn check_pm_error() {
+    // SAFETY: Inject the power-management error before dispatching an idle operation.
     unsafe {
         start(USB);
         park();
@@ -75,6 +81,7 @@ pub(super) fn check_pm_error() {
 }
 
 pub(super) fn check_usb_stop_fails() {
+    // SAFETY: The stop timeout and retry counts are local to this virtual USB host.
     unsafe {
         /* A host that will not stop stays running; parking is not retried in a loop. */
         start(USB);
@@ -96,6 +103,7 @@ pub(super) fn check_usb_stop_fails() {
 }
 
 pub(super) fn check_detach_fails() {
+    // SAFETY: Detach errors are configured between synchronous host operations.
     unsafe {
         start(USB);
         host_clock_us += 2000000;
@@ -111,6 +119,7 @@ pub(super) fn check_detach_fails() {
 }
 
 pub(super) fn check_missed_interrupt() {
+    // SAFETY: The missed interrupt and its recovery use this fixture's private GPIO state.
     unsafe {
         start(USB);
         park();
