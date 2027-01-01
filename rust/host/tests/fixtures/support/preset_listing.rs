@@ -1,3 +1,5 @@
+#[path = "empty_preset.rs"]
+mod empty_preset;
 use super::*;
 unsafe extern "C" {
     fn host_log_clear();
@@ -61,6 +63,7 @@ fn populate() {
 }
 pub fn sorted() {
     populate();
+    // SAFETY: Clear only this fixture's simulated log before listing the card.
     unsafe { host_log_clear() };
     let entries = list(D, 0);
     assert_eq!(names(&entries), ["Alpha", "Alpha", "beta", "zeta"]);
@@ -93,7 +96,7 @@ pub fn cap(reverse: bool) {
     for (i, e) in entries.iter().enumerate() {
         assert_eq!(text(&e.name), format!("P{:02}", i + 1));
     }
-    let mut saved = unsafe { std::mem::zeroed() };
+    let mut saved = empty_preset::EMPTY;
     assert_eq!(
         unsafe { preset_store_save_new(&dithered("Default", 3, 3), &mut saved) },
         FULL

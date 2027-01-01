@@ -8,6 +8,7 @@ use std::{
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The host argument count ensures a terminated output directory name.
     let directory = Path::new(unsafe { CStr::from_ptr(*argv.add(1)) }.to_str().unwrap());
     for (mode, name) in [(0, "dithered"), (1, "grayscale")] {
         let folder = directory.join(name);

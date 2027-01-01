@@ -21,6 +21,7 @@ pub(super) fn damaged() {
     expect_default(G);
     expect_default(D);
     reset();
+    // SAFETY: Set the open fault before this thread attempts to read the active settings.
     unsafe { host_nvs_open_error = IO };
     assert_eq!(display_preset_load_active(), IO);
     expect_default(D);
@@ -96,8 +97,10 @@ pub(super) fn failures() {
         &raw mut host_nvs_set_error,
         &raw mut host_nvs_commit_error,
     ] {
+        // SAFETY: Each pointer addresses a distinct live host error flag owned by this process.
         unsafe { *error = IO };
         assert_eq!(set(&next, true), IO);
+        // SAFETY: The synchronous setter has returned before clearing its injected fault.
         unsafe { *error = 0 };
         assert_eq!(active(D).black_pulses, 4);
         assert!(!display_preset_active_modified(D));
@@ -106,6 +109,7 @@ pub(super) fn failures() {
     }
 }
 pub(super) fn names() {
+    // SAFETY: All name-validation inputs are terminated C literals even for invalid characters.
     unsafe {
         for valid in [
             c"Default",

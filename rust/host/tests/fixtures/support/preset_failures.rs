@@ -52,6 +52,7 @@ pub fn write() {
         fn geteuid() -> u32;
     }
     save_default();
+    // SAFETY: geteuid takes no arguments and determines whether permission failures are testable.
     if unsafe { geteuid() } == 0 {
         return;
     }
@@ -73,6 +74,7 @@ pub fn write() {
 pub fn full() {
     fs::create_dir_all(path(D, "")).unwrap();
     for i in 1..=18 {
+        // SAFETY: D selects a static dithered preset copied before mutating its pulse counts.
         let mut p = unsafe { *display_preset_default(D) };
         p.black_pulses = 3;
         p.white_pulses = 3;
@@ -98,6 +100,7 @@ pub fn full() {
 }
 pub fn apply() {
     save_default();
+    // SAFETY: G selects the permanent gray default and edits use a local copy.
     let mut off = unsafe { *display_preset_default(G) };
     off.name[..4].copy_from_slice(&[79, 102, 102, 0]);
     off.gray[24..].copy_from_slice(&[0, 0, 255, 0, 0, 0, 0, 0, 150, 0, 0, 0, 0, 0]);
@@ -109,6 +112,7 @@ pub fn apply() {
     finish("");
     assert_eq!(unsafe { fake_gray.adaptive.history_mode }, 0);
     assert_eq!(text(&active(G).name), "Off");
+    // SAFETY: The test owns the backend snapshot and sets allocation failure before dispatch.
     let (cfg, adapt, count) = unsafe {
         fake_gray.adaptive_alloc_error = true;
         (fake_gray.config, fake_gray.adaptive, fake_menu_notices)

@@ -60,6 +60,7 @@ fn restore() {
     let file = read(D, "user-1.json");
     assert_eq!((file.black_pulses, file.white_pulses), (7, 8));
     assert!(!display_preset_active_modified(D) && !display_preset_active_is_user(D));
+    // SAFETY: The valid dithered index returns a permanent preset copied before comparison.
     let default = unsafe { *display_preset_default(D) };
     assert_eq!((default.black_pulses, default.white_pulses), (8, 8));
     advanced(3, -1, "");
@@ -88,7 +89,9 @@ fn verify_gray(file: &Preset) {
     assert_eq!(unsafe { fake_gray.config.retarget_gain }, 1);
 }
 pub fn gray() {
+    // SAFETY: The valid gray index returns a permanent preset copied before comparison.
     let default = unsafe { *display_preset_default(G) };
+    // SAFETY: Config is 19 contiguous bytes of integer fields and the fake backend is idle.
     let tuning = unsafe {
         std::mem::transmute::<inkboy_core::gray_plan::Config, [u8; 19]>(fake_gray.config)
     };

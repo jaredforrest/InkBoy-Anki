@@ -1,10 +1,12 @@
+#[path = "empty_preset.rs"]
+mod empty_preset;
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 unsafe extern "C" {
     fn geteuid() -> u32;
 }
 fn save(source: &Preset, name: &str) -> Preset {
-    let mut p = unsafe { std::mem::zeroed() };
+    let mut p = empty_preset::EMPTY;
     assert_eq!(unsafe { preset_store_save_new(source, &mut p) }, 0);
     assert_eq!(text(&p.name), name);
     p
@@ -49,6 +51,7 @@ pub fn overwrite() {
     put(G, "renamed-file.json", &encode(&mine));
     update.gray[3] = 9;
     update.gray[20] = 3;
+    // SAFETY: The update is borrowed through overwrite and no write aliases its input.
     unsafe {
         assert_eq!(preset_store_overwrite(&update), 0);
         let mut p = load(G, c"renamed-file.json");
@@ -81,9 +84,11 @@ pub fn failure() {
     let mut out = mine;
     let mut update = mine;
     update.black_pulses = 7;
+    // SAFETY: geteuid is a scalar query with no memory arguments.
     if unsafe { geteuid() } != 0 {
         let dir = path(D, "");
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+        // SAFETY: The test uses independent live presets for the read-only-directory error paths.
         let result = unsafe {
             (
                 preset_store_overwrite(&update),

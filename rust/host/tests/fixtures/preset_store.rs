@@ -1,3 +1,5 @@
+#[path = "support/empty_preset.rs"]
+mod empty_preset;
 use inkboy_core::{display_preset::*, preset_store::*};
 use std::{
     ffi::{CStr, c_char},
@@ -17,7 +19,8 @@ const NOT_FOUND: u32 = 4;
 const FULL: u32 = 5;
 
 fn preset(mode: u32, name: &str) -> Preset {
-    let mut p = unsafe { *display_preset_default(mode) };
+    // SAFETY: The test requests only valid dither or gray modes and copies the static default.
+    let mut p = unsafe { *display_preset_default(mode).as_ref().unwrap() };
     p.name.fill(0);
     for (index, b) in name.bytes().enumerate() {
         p.name[index] = b as c_char;
@@ -50,6 +53,7 @@ fn loads_validate() {
     assert_eq!(loaded.white_pulses, 5);
     let mut buffer = std::mem::MaybeUninit::<Preset>::uninit();
     let out = buffer.as_mut_ptr();
+    // SAFETY: Fill the entire aligned output before checking that failed loads preserve every byte.
     unsafe {
         out.write_bytes(0xa5, 1);
         for name in [
@@ -72,8 +76,9 @@ fn loads_validate() {
     }
 }
 fn load(mode: u32, file: &CStr) -> Preset {
+    // SAFETY: The terminated filename remains live through the write into a distinct local preset.
     unsafe {
-        let mut out = std::mem::zeroed();
+        let mut out = empty_preset::EMPTY;
         assert_eq!(preset_store_load(mode, file.as_ptr(), &mut out), 0);
         out
     }
@@ -83,8 +88,9 @@ fn no_card() {
     put(D, "mine.json", &encode(&d));
     remove_card();
     assert!(listing::list(D, NO_CARD).is_empty());
+    // SAFETY: The missing-card calls borrow distinct preset inputs and writable outputs.
     unsafe {
-        let mut p = std::mem::zeroed();
+        let mut p = empty_preset::EMPTY;
         assert_eq!(preset_store_load(D, c"mine.json".as_ptr(), &mut p), NO_CARD);
         assert_eq!(preset_store_save_new(&d, &mut p), NO_CARD);
         assert_eq!(preset_store_overwrite(&d), NO_CARD);
@@ -102,6 +108,7 @@ fn no_card() {
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
     begin();
+    // SAFETY: argc guarantees the process supplied a terminated storage scenario selector.
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"missing" => listing::missing(),
         b"list" => listing::sorted(),

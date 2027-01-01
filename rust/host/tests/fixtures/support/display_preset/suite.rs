@@ -39,12 +39,14 @@ pub fn run(name: &[u8], gdem: bool) {
     }
 }
 fn reset() {
+    // SAFETY: Reset the process-local host before loading any default profiles.
     unsafe { host_fakes_reset() }
 }
 fn load() {
     assert_eq!(display_preset_load_active(), 0)
 }
 fn default(mode: u32) -> Preset {
+    // SAFETY: The default table has static lifetime and as_ref checks for an unsupported mode.
     unsafe { *display_preset_default(mode).as_ref().unwrap() }
 }
 fn active(mode: u32) -> Preset {
@@ -53,6 +55,7 @@ fn active(mode: u32) -> Preset {
     p
 }
 fn set(p: &Preset, modified: bool) -> i32 {
+    // SAFETY: The borrowed preset remains live while the active settings are copied.
     unsafe { display_preset_set_active(p, modified) }
 }
 fn same(a: &Preset, b: &Preset) {
@@ -84,16 +87,20 @@ fn gray(name: &CStr) -> Preset {
     p
 }
 fn seed(key: &CStr, kind: u32, data: &[u8]) {
+    // SAFETY: Both NVS keys are terminated and the seed data spans its declared length.
     unsafe { host_nvs_seed(SPACE, key.as_ptr(), kind, data.as_ptr(), data.len()) }
 }
 fn entry(key: &CStr) -> Entry {
+    // SAFETY: The lookup is checked for null and copied before any simulated storage change.
     unsafe { *host_nvs_find(SPACE, key.as_ptr()).as_ref().unwrap() }
 }
 fn flag(key: &CStr) -> u8 {
+    // SAFETY: The namespace and key are valid C strings throughout the flag lookup.
     unsafe { host_nvs_u8(SPACE, key.as_ptr()) }
 }
 fn label(mode: u32, text: &CStr) {
     let mut out = [0; 40];
+    // SAFETY: The writable label array spans the provided length and is read only after return.
     unsafe {
         display_preset_active_label(mode, out.as_mut_ptr(), out.len());
         assert_eq!(CStr::from_ptr(out.as_ptr()), text);

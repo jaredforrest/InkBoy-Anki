@@ -25,11 +25,13 @@ pub(super) fn persist() {
     assert_eq!((saved[3].kind, saved[3].size, saved[3].data[0]), (3, 38, 3));
     assert_eq!(&saved[4].data[..7], b"User 3\0");
     assert!(display_preset_active_is_user(D) && display_preset_active_modified(D));
+    // SAFETY: The scenario saved owned entry copies before resetting its NVS fixture.
     unsafe { host_nvs_reset() };
     load();
     expect_default(D);
     expect_default(G);
     for (key, item) in keys.into_iter().zip(saved) {
+        // SAFETY: The key and copied entry remain alive while the fake restores this record.
         unsafe { host_nvs_restore(SPACE, key.as_ptr(), &item) };
     }
     load();

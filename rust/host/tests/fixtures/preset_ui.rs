@@ -1,3 +1,5 @@
+#[path = "support/empty_preset.rs"]
+mod empty_preset;
 use crate::{
     fake_gray_backend::{fake_gray, fake_gray_reset},
     fake_menu::{fake_menu_notice_title, fake_menu_notices},
@@ -42,18 +44,21 @@ struct Entry {
     data: [u8; 64],
 }
 fn nvs_name(key: &CStr, expected: &str) {
-    let entry = unsafe { &*host_nvs_find(c"inkboy".as_ptr(), key.as_ptr()) };
+    // SAFETY: The keys are terminated and the entry remains borrowed only until the next NVS operation.
+    let entry = unsafe { host_nvs_find(c"inkboy".as_ptr(), key.as_ptr()).as_ref() }.unwrap();
     assert_eq!(
         CStr::from_bytes_until_nul(&entry.data).unwrap().to_bytes(),
         expected.as_bytes()
     );
 }
 fn load(mode: u32) {
+    // SAFETY: DisplayConfig and its nested recovery settings are integers and booleans accepting zero.
     let mut config: DisplayConfig = unsafe { std::mem::zeroed() };
     config.mode = mode;
     config.dither_black_pulses = 2;
     config.dither_white_pulses = 2;
     config.graphics = 2;
+    // SAFETY: The local configuration is initialized and lives through the copy.
     unsafe {
         display_config_set(&config);
     }
@@ -61,6 +66,7 @@ fn load(mode: u32) {
     settings_ui_load_display();
     let mut loaded = display_config_get();
     loaded.mode = mode;
+    // SAFETY: loaded is an independent copy held through the setter.
     unsafe {
         display_config_set(&loaded);
     }
@@ -72,7 +78,7 @@ fn reboot() {
     load(display_config_get().mode);
 }
 fn active(mode: u32) -> Preset {
-    let mut p = unsafe { std::mem::zeroed() };
+    let mut p = empty_preset::EMPTY;
     assert!(unsafe { display_preset_copy_active(mode, &mut p) });
     p
 }
@@ -87,10 +93,12 @@ fn pulses() -> (u8, u8) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The checked argv slot remains terminated for this process.
     let name = unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes();
     begin();
     fake_gray_reset();
     let mut h = 0;
+    // SAFETY: Reset the notice counter before menus run and pass an exclusive handle output.
     unsafe {
         fake_menu_notices = 0;
         assert_eq!(nvs_open(c"gamepad".as_ptr(), 1, &mut h), 0);

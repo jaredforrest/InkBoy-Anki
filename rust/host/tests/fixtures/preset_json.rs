@@ -1,3 +1,5 @@
+#[path = "support/empty_preset.rs"]
+mod empty_preset;
 use inkboy_core::{display_preset::*, preset_json::*};
 use std::{
     ffi::{CStr, c_char},
@@ -41,6 +43,7 @@ fn check_case(line: &str) {
     let len = length.parse().unwrap();
     let json = payload(text, len);
     let mut out = std::mem::MaybeUninit::<Preset>::uninit();
+    // SAFETY: Every output byte is initialized to a sentinel and only successful decoding yields a Preset.
     unsafe {
         out.as_mut_ptr().write_bytes(0xa5, 1);
         let result = preset_json_decode(json.as_ptr().cast(), len, mode, out.as_mut_ptr());
@@ -79,7 +82,8 @@ fn decode_cases() {
 fn check_text(p: &Preset, text: &[u8]) -> Preset {
     let mut json = [0; 2048];
     let mut len = 0;
-    let mut out = unsafe { std::mem::zeroed() };
+    let mut out = empty_preset::EMPTY;
+    // SAFETY: The local JSON buffer covers the declared capacity and success produces terminated names.
     unsafe {
         assert!(preset_json_encode(
             p,
@@ -103,8 +107,10 @@ fn check_text(p: &Preset, text: &[u8]) -> Preset {
 }
 
 fn exact_text() {
+    // SAFETY: Mode one selects the static grayscale default, which is copied before editing.
     let mut p = unsafe { *display_preset_default(1) };
     check_text(
+        // SAFETY: Mode zero selects the permanent dithered preset.
         unsafe { &*display_preset_default(0) },
         include_bytes!("support/json/dither.json"),
     );
@@ -132,6 +138,7 @@ fn limits() {
     let json = buf.as_mut_ptr();
     let gray = display_preset_default(1);
     let mut len = 0;
+    // SAFETY: Capacities stay within buf and invalid null arguments exercise documented rejection paths.
     unsafe {
         assert!(preset_json_encode(gray, json, buf.len(), &mut len));
         assert!(len < buf.len() && len < 8192);
@@ -160,6 +167,7 @@ fn limits() {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The checked argv slot supplies the terminated decoder case name.
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"decode" => decode_cases(),
         b"text" => exact_text(),
