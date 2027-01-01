@@ -79,29 +79,36 @@ unsafe extern "C" {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn ws154_power_latch_on(latch: i32) -> i32 {
+    // SAFETY: Board startup supplies a scalar latch pin and drives it high before releasing retention.
+    let Some(mask) = 1u64.checked_shl(latch as u32) else { return 0x102 };
     let mut error = unsafe { gpio_set_level(latch, 1) };
     let config = GpioConfig {
-        mask: 1u64 << latch,
+        mask,
         mode: 2,
         pullup: 1,
         pulldown: 0,
         interrupt: 0,
     };
     if error == 0 {
+        // SAFETY: The initialized output descriptor lives through the synchronous SDK configuration call.
         error = unsafe { gpio_config(&config) };
     }
     if error == 0 {
+        // SAFETY: The configured latch has already been driven high before disabling the hold.
         error = unsafe { gpio_hold_dis(latch) };
     }
     error
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn ws154_power_wake_on_low(pin: i32) -> i32 {
+    // SAFETY: The wake controller accepts a scalar RTC pin and low trigger level.
     let mut error = unsafe { esp_sleep_enable_ext0_wakeup(pin, 0) };
     if error == 0 {
+        // SAFETY: The SDK accepted this wake pin before enabling its pull-up.
         error = unsafe { rtc_gpio_pullup_en(pin) };
     }
     if error == 0 {
+        // SAFETY: The selected pin has a pull-up before the opposing pull-down is disabled.
         error = unsafe { rtc_gpio_pulldown_dis(pin) };
     }
     error
@@ -110,11 +117,14 @@ pub extern "C" fn ws154_power_wake_on_low(pin: i32) -> i32 {
 /// pins points to count initialized GPIO numbers, even when count is zero (a non-null aligned pointer is required).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ws154_power_hold_for_deep_sleep(pins: *const i32, count: usize) -> i32 {
+    // SAFETY: The caller retains an aligned array of count readable pins for this operation.
     let pins = unsafe { core::slice::from_raw_parts(pins, count) };
     for &pin in pins {
+        // SAFETY: The board task owns sleep preparation and passes each GPIO by value.
         let error = unsafe { gpio_hold_en(pin) };
         if error != 0 {
             for &pin in pins {
+                // SAFETY: The retained list stays readable during rollback of the hold configuration.
                 unsafe {
                     gpio_hold_dis(pin);
                 }
@@ -122,6 +132,7 @@ pub unsafe extern "C" fn ws154_power_hold_for_deep_sleep(pins: *const i32, count
             return error;
         }
     }
+    // SAFETY: Only the sleep owner enables global retention after every individual hold succeeded.
     unsafe {
         gpio_deep_sleep_hold_en();
     }
@@ -130,7 +141,9 @@ pub unsafe extern "C" fn ws154_power_hold_for_deep_sleep(pins: *const i32, count
 #[unsafe(no_mangle)]
 pub extern "C" fn ws154_power_wait_released(pin: i32) {
     // The project pins FreeRTOS to 1000 Hz; 20 ticks is 20 ms.
+    // SAFETY: The task polls its configured button pin by value.
     while unsafe { gpio_get_level(pin) } == 0 {
+        // SAFETY: The release loop runs in task context and may delay between polls.
         unsafe {
             vTaskDelay(20);
         }

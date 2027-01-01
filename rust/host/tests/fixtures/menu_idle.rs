@@ -76,6 +76,9 @@ const DP_LOW_SILENT: i32 = 5;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
+    for pin in [-1, 64, i32::MAX] {
+        assert_eq!(crate::firmware::board_power::ws154_power_latch_on(pin), 0x102);
+    }
     assert_eq!(argc, 2);
     // SAFETY: The case argument is terminated and remains valid for the host process.
     let name = unsafe { CStr::from_ptr(*argv.add(1)) }.to_str().unwrap();
