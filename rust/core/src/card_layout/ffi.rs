@@ -1,4 +1,7 @@
-use super::{Binary, RenderRequest, c_char, cbytes, metadata, ptr, render_card_shaded, validate};
+use super::{
+    Binary, RenderOutputs, RenderRequest, c_char, cbytes, metadata, ptr, render_card_shaded,
+    validate,
+};
 
 /// # Safety
 /// Strings must be valid C strings or optional null metadata.
@@ -8,9 +11,11 @@ pub unsafe extern "C" fn inkboy_card_supported_layout(
     fields: *const c_char,
     explicit: *const c_char,
 ) -> bool {
+    // SAFETY: the caller lends the fields C string until layout validation returns.
     let Some(fields) = (unsafe { cbytes(fields) }) else {
         return false;
     };
+    // SAFETY: explicit may be null, otherwise it shares the input string lifetime.
     metadata(fields, unsafe { cbytes(explicit) })
         .is_some_and(|(raw, index)| validate(raw, fields, index))
 }
@@ -18,11 +23,14 @@ pub unsafe extern "C" fn inkboy_card_supported_layout(
 /// Strings must be valid C strings.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inkboy_card_supported(deck: *const c_char, fields: *const c_char) -> bool {
+    // SAFETY: a null template selects embedded metadata without borrowing a second string.
     unsafe { inkboy_card_supported_layout(deck, fields, ptr::null()) }
 }
 /// # Safety
-/// Strings must be valid C strings. Output pointers must be writable, and
-/// frame must provide 5000 writable bytes.
+/// Keep input C strings readable and unchanged through return. Explicit metadata
+/// and audio destinations may be null. Non-null outputs must be disjoint from
+/// one another and the inputs, aligned and writable for a u32 or 5000 frame bytes.
+/// Audio slots are initialized even if rendering fails.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inkboy_render_card_with_media(
     directory: *const c_char,
@@ -36,6 +44,7 @@ pub unsafe extern "C" fn inkboy_render_card_with_media(
     audio_source: *mut u32,
     frame: *mut Binary,
 ) -> bool {
+    // SAFETY: pass through the caller’s independent outputs and supply no separate shade plane.
     unsafe {
         render_card_shaded(
             RenderRequest {
@@ -45,9 +54,11 @@ pub unsafe extern "C" fn inkboy_render_card_with_media(
                 answer,
                 page,
             },
-            pages,
-            audio,
-            audio_source,
+            RenderOutputs {
+                pages,
+                audio,
+                audio_source,
+            },
             frame,
             None,
         )
@@ -68,6 +79,7 @@ pub unsafe extern "C" fn inkboy_render_card_from_template(
     audio: *mut u32,
     frame: *mut Binary,
 ) -> bool {
+    // SAFETY: the template entry point accepts the same buffers and omits only the source slot.
     unsafe {
         inkboy_render_card_with_media(
             dir,
@@ -96,6 +108,7 @@ pub unsafe extern "C" fn inkboy_render_card_with_audio(
     audio: *mut u32,
     frame: *mut Binary,
 ) -> bool {
+    // SAFETY: null selects the layout embedded in fields. The supplied audio destination is unchanged.
     unsafe {
         inkboy_render_card_from_template(
             dir,
@@ -122,6 +135,7 @@ pub unsafe extern "C" fn inkboy_render_card(
     pages: *mut u32,
     frame: *mut Binary,
 ) -> bool {
+    // SAFETY: no audio result is requested. Pages and the full frame retain their original bounds.
     unsafe {
         inkboy_render_card_with_audio(
             dir,

@@ -29,6 +29,13 @@ pub struct RenderRequest {
     pub page: u32,
 }
 
+/// Metadata destinations for one render. Null pointers omit optional audio outputs.
+pub struct RenderOutputs {
+    pub pages: *mut u32,
+    pub audio: *mut u32,
+    pub audio_source: *mut u32,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct SidePage {
     pub(super) answer: bool,

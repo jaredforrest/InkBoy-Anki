@@ -76,21 +76,24 @@ unsafe fn cbytes<'a>(raw: *const c_char) -> Option<&'a [u8]> {
     if raw.is_null() {
         None
     } else {
+        // SAFETY: non-null layout inputs are NUL-terminated and borrowed only during rendering or validation.
         Some(unsafe { CStr::from_ptr(raw) }.to_bytes())
     }
 }
 
 mod render;
-pub use render::RenderRequest;
 use render::{Layout, Media, SectionPage, SidePage, render_side};
+pub use render::{RenderOutputs, RenderRequest};
 
 unsafe fn write_audio(audio: *mut u32, audio_source: *mut u32, sound: u32, source: u32) {
     if !audio.is_null() {
+        // SAFETY: a supplied field destination is writable and aligned even when rendering fails.
         unsafe {
             audio.write(sound);
         }
     }
     if !audio_source.is_null() {
+        // SAFETY: the optional source slot follows the same u32 output contract as the field.
         unsafe {
             audio_source.write(source);
         }
@@ -101,9 +104,26 @@ unsafe fn checked_metadata<'a>(
     fields: *const c_char,
     explicit: *const c_char,
 ) -> Option<(&'a [u8], &'a [u8], u32)> {
+    // SAFETY: the request keeps its field string live until both returned slices are consumed.
     let fields = unsafe { cbytes(fields) }?;
+    // SAFETY: explicit is null or an equally long-lived layout string from the same request.
     let (raw, index) = metadata(fields, unsafe { cbytes(explicit) })?;
     validate(raw, fields, index).then_some((fields, raw, index))
+}
+
+unsafe fn initialized_frame<'a>(
+    frame: *mut Binary,
+    shades: Option<&'a mut [u8; BODY_BYTES]>,
+) -> Frame<'a> {
+    // SAFETY: the non-null frame reserves one full Binary, possibly uninitialized.
+    unsafe {
+        ptr::write_bytes(frame, 0, 1);
+    }
+    Frame {
+        // SAFETY: the zero fill initialized every byte, and the caller reserves exclusive frame access.
+        mono: unsafe { &mut *frame },
+        shades,
+    }
 }
 
 /// # Safety
@@ -111,9 +131,7 @@ unsafe fn checked_metadata<'a>(
 /// shade buffer must be distinct from all inputs and outputs.
 pub unsafe fn render_card_shaded(
     request: RenderRequest,
-    pages: *mut u32,
-    audio: *mut u32,
-    audio_source: *mut u32,
+    outputs: RenderOutputs,
     frame: *mut Binary,
     shades: Option<&mut [u8; BODY_BYTES]>,
 ) -> bool {
@@ -124,10 +142,17 @@ pub unsafe fn render_card_shaded(
         answer,
         page,
     } = request;
+    let RenderOutputs {
+        pages,
+        audio,
+        audio_source,
+    } = outputs;
+    // SAFETY: optional metadata destinations are valid on entry, including early error paths.
     unsafe { write_audio(audio, audio_source, NONE, NONE) };
     if directory.is_null() || pages.is_null() || frame.is_null() {
         return false;
     }
+    // SAFETY: the render contract keeps field and template strings immutable through render_side.
     let Some((fields, raw, index)) = (unsafe { checked_metadata(fields, explicit) }) else {
         return false;
     };
@@ -136,14 +161,8 @@ pub unsafe fn render_card_shaded(
         return false;
     };
     let text = scratch.buffers();
-    // The caller may supply an uninitialized frame. Initialize before borrowing.
-    unsafe {
-        ptr::write_bytes(frame, 0, 1);
-    }
-    let frame = &mut Frame {
-        mono: unsafe { &mut *frame },
-        shades,
-    };
+    // SAFETY: frame is non-null, exclusively writable and disjoint from the optional shade plane.
+    let frame = &mut unsafe { initialized_frame(frame, shades) };
     let mut media = Media {
         pages: 0,
         sound: NONE,
@@ -161,9 +180,11 @@ pub unsafe fn render_card_shaded(
         &mut media,
     );
     font.close();
+    // SAFETY: pages passed the null check and remains a distinct aligned output slot.
     unsafe {
         pages.write(media.pages);
     }
+    // SAFETY: render_side borrowed only the image buffers. Both optional audio slots remain writable.
     unsafe { write_audio(audio, audio_source, media.sound, media.source) };
     ok
 }

@@ -1,7 +1,7 @@
 use std::{ffi::CString, os::unix::ffi::OsStrExt};
 
 use inkboy_core::{
-    card_layout::{RenderRequest, render_card_shaded},
+    card_layout::{RenderOutputs, RenderRequest, render_card_shaded},
     font::{BODY_BYTES, orient_body},
 };
 use std::process::Command;
@@ -51,6 +51,7 @@ fn four_shade_atlas_matches_binary_layout_and_threshold() {
         for answer in [false, true] {
             let mut pages = 0;
             body.fill(0xff);
+            // SAFETY: root and both C literals outlive the call. Pages, mono and body are distinct locals.
             assert!(unsafe {
                 render_card_shaded(
                     RenderRequest {
@@ -62,9 +63,11 @@ fn four_shade_atlas_matches_binary_layout_and_threshold() {
                         answer,
                         page: 0,
                     },
-                    &mut pages,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
+                    RenderOutputs {
+                        pages: &mut pages,
+                        audio: std::ptr::null_mut(),
+                        audio_source: std::ptr::null_mut(),
+                    },
                     &mut mono,
                     Some(&mut body),
                 )

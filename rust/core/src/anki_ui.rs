@@ -1,7 +1,7 @@
 //! InkBoy's Anki deck picker and offline review UI.
 use crate::device_status::{esp_timer_get_time, screen_failed};
 use crate::{
-    card_layout::{RenderRequest, render_card_shaded},
+    card_layout::{RenderOutputs, RenderRequest, render_card_shaded},
     collection::{Card, anki_collection_open},
     deck_config::Statement,
     font::{BODY_BYTES, orient_body},
@@ -85,6 +85,7 @@ unsafe extern "C" {
     fn sqlite3_column_int64(stmt: *mut c_void, column: c_int) -> i64;
 }
 fn notice(title: &CStr, first: &CStr, second: &CStr) {
+    // SAFETY: the synchronous notice borrows the three live CStr arguments on the UI thread.
     unsafe {
         screen_use_card_shades(false, false);
         menu_notice(title.as_ptr(), first.as_ptr(), second.as_ptr());
@@ -99,6 +100,15 @@ pub use menu::anki_standalone_open;
 mod review;
 use review::review_deck;
 
+fn rotate_mono(frame: &mut [u8; 5000]) {
+    for i in 0..2500 {
+        let left = frame[i];
+        let right = frame[4999 - i];
+        frame[i] = right.reverse_bits();
+        frame[4999 - i] = left.reverse_bits();
+    }
+}
+
 fn draw(
     card: &Card,
     controls: &mut ReviewControls,
@@ -106,6 +116,9 @@ fn draw(
     audio_source: &mut u32,
     replay: &mut bool,
 ) -> bool {
+    // SAFETY: the review keeps its copied fields and terminated layout alive. The UI alone
+    // writes PANEL (5000 bytes) and optional SHADES (8800 bytes) until screen_present.
+    // Page and playback outputs come from independent mutable borrows.
     unsafe {
         let frame = screen_panel().cast::<[u8; 5000]>();
         // The UI owns both buffers between synchronous presenter calls.
@@ -119,9 +132,11 @@ fn draw(
                 answer: controls.answer,
                 page: controls.page,
             },
-            &mut controls.pages,
-            audio_field,
-            audio_source,
+            RenderOutputs {
+                pages: &mut controls.pages,
+                audio: audio_field,
+                audio_source,
+            },
             frame,
             shades.as_deref_mut(),
         ) {
@@ -134,13 +149,7 @@ fn draw(
             }
         }
         if rotated {
-            let frame = &mut *frame;
-            for i in 0..2500 {
-                let left = frame[i];
-                let right = frame[4999 - i];
-                frame[i] = right.reverse_bits();
-                frame[4999 - i] = left.reverse_bits();
-            }
+            rotate_mono(&mut *frame);
         }
         *replay = (*audio_field != NONE || *audio_source != NONE)
             && !card.fields.is_null()
