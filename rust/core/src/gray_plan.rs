@@ -3,15 +3,14 @@
 use crate::viewport::{CLASSIC, View};
 use core::slice;
 
+mod completion;
 mod dose;
 mod policy;
 mod pulses;
 pub(crate) use dose::{base_budget, delivered_level, gray_routes, route, scaled_budgets};
 mod targets;
-pub use pulses::{
-    gray_plan_complete, gray_plan_complete_pair, gray_plan_masks, gray_plan_prepare,
-    gray_plan_prepare_pair,
-};
+pub use completion::{gray_plan_complete, gray_plan_complete_pair};
+pub use pulses::{gray_plan_masks, gray_plan_prepare, gray_plan_prepare_pair};
 pub use targets::gray_plan_target;
 
 const PIXELS: usize = 40000;
@@ -142,7 +141,9 @@ fn pack(level: usize, remaining: usize, target: usize, source: usize) -> u16 {
 /// 5000-byte frame. No worker may be active.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_plan_seed(p: *mut Plan, binary: *const u8) {
+    // SAFETY: no workers are active and the caller exclusively owns this initialized plan.
     let p = unsafe { &mut *p };
+    // SAFETY: seeding borrows the separate 5000-byte input for this call only.
     let binary = unsafe { slice::from_raw_parts(binary, BYTES) };
     if !valid(&p.config) {
         p.config = DEFAULT_CONFIG;
@@ -155,6 +156,7 @@ pub unsafe extern "C" fn gray_plan_seed(p: *mut Plan, binary: *const u8) {
         };
         p.pixel[i] = pack(shade * 64, 0, shade, shade);
         if !p.history.is_null() {
+            // SAFETY: initialized plans with history provide one writable slot for each of PIXELS.
             unsafe {
                 p.history.add(i).write(History {
                     origin: 4,

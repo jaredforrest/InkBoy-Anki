@@ -131,6 +131,7 @@ unsafe fn update_pixel(p: &mut Plan, i: usize, next: u8, policy: &mut Policy, pe
 pub unsafe extern "C" fn gray_plan_target(p: *mut Plan, binary: *const u8, game: *const u8) {
     // SAFETY: the caller provides exclusive plan access and a distinct readable frame.
     let p = unsafe { &mut *p };
+    // SAFETY: the binary input spans BYTES bytes independently of plan and history.
     let binary = unsafe { slice::from_raw_parts(binary, BYTES) };
     let mut policy = Policy::new(p);
     let mut pending = p.pending;
