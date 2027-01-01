@@ -154,6 +154,7 @@ pub unsafe extern "C" fn anki_review_controls_step(
     now: i64,
     board_idle: bool,
 ) -> c_uint {
+    // SAFETY: the caller exclusively lends initialized control state or supplies null for no action.
     unsafe { state.as_mut() }.map_or(0, |state| {
         state.step(hardware, pressed, now, board_idle).bits()
     })

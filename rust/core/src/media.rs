@@ -1,6 +1,5 @@
 //! Audio cache filenames shared with the SD-card audio preparation tool.
 use core::ffi::{CStr, c_char, c_uint};
-use core::slice;
 
 const OFFSET: u64 = 14695981039346656037;
 const PRIME: u64 = 1099511628211;
@@ -59,12 +58,14 @@ pub unsafe extern "C" fn inkboy_media_name_with_source(
     if fields.is_null() || name.is_null() || capacity < 21 {
         return false;
     }
+    // SAFETY: fields is a terminated string borrowed until the independent cache key is computed.
     let bytes = unsafe { CStr::from_ptr(fields) }.to_bytes();
     let Some(key) = cache_key(bytes, recording, source) else {
         return false;
     };
-    let output = unsafe { slice::from_raw_parts_mut(name.cast::<u8>(), 21) };
-    output.copy_from_slice(&filename(key));
+    // SAFETY: the checked destination has room for all 21 bytes including
+    // NUL. Write the array directly without borrowing uninitialized storage.
+    unsafe { name.cast::<[u8; 21]>().write(filename(key)) };
     true
 }
 
@@ -83,5 +84,26 @@ pub unsafe extern "C" fn inkboy_media_name(
         6 => 5,
         _ => c_uint::MAX,
     };
+    // SAFETY: only the fallback index changes. The caller provides the same string and output capacity.
     unsafe { inkboy_media_name_with_source(fields, ordinal, source, name, capacity) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::mem::MaybeUninit;
+
+    #[test]
+    fn writes_every_filename_byte_only_when_capacity_allows() {
+        let fields = c"[sound:sample.mp3]";
+        let mut name = MaybeUninit::<[u8; 21]>::uninit();
+        let out = name.as_mut_ptr().cast();
+        // SAFETY: the static field and separate 21-byte output live through both calls.
+        // Assume initialization only after a successful full-capacity write.
+        unsafe {
+            assert!(!inkboy_media_name(fields.as_ptr(), 0, out, 20));
+            assert!(inkboy_media_name(fields.as_ptr(), 0, out, 21));
+            assert_eq!(name.assume_init(), filename(hash(OFFSET, b"sample.mp3")));
+        }
+    }
 }

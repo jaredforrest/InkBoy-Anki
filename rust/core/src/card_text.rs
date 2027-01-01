@@ -97,7 +97,7 @@ pub fn fraction(text: &[u32], start: usize) -> Option<Fraction> {
 }
 
 /// # Safety
-/// Output must point to writable text storage; bytes must reference length readable bytes.
+/// Output must point to writable text storage; bytes must reference length readable bytes disjoint from output.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inkboy_clean_card_text(
     output: *mut Text,
@@ -107,10 +107,12 @@ pub unsafe extern "C" fn inkboy_clean_card_text(
     if output.is_null() || bytes.is_null() {
         return false;
     }
-    // The native renderer allocates an uninitialized text buffer. Initialize
-    // the entire struct before borrowing it as a Rust value.
+    // SAFETY: the native renderer lends an exclusive uninitialized text
+    // buffer. Its integer array and length both admit all-zero values.
     unsafe { core::ptr::write_bytes(output, 0, 1) };
+    // SAFETY: the caller supplies length readable bytes and guarantees no overlap with the text buffer.
     let bytes = unsafe { slice::from_raw_parts(bytes.cast::<u8>(), length) };
+    // SAFETY: all output fields are initialized and clean borrows the disjoint input only during parsing.
     unsafe { (*output).clean(bytes) }
 }
 
@@ -126,9 +128,11 @@ pub unsafe extern "C" fn inkboy_next_fraction(
     if text.is_null() || output.is_null() {
         return false;
     }
+    // SAFETY: text points to length aligned code points, read only until fraction returns.
     let Some(fraction) = fraction(unsafe { slice::from_raw_parts(text, length) }, start) else {
         return false;
     };
+    // SAFETY: the parsed indices are owned values and the output slot need not be initialized.
     unsafe { output.write(fraction) };
     true
 }

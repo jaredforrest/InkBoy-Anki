@@ -87,6 +87,7 @@ impl Audio {
     }
 
     pub(crate) fn available(fields: &CStr, ordinal: u32, source: u32) -> bool {
+        // SAFETY: the setting reads an atomic toggle by value before checking the SD path.
         (unsafe { settings_ui_sound_enabled() }) && audio_path(fields, ordinal, source).is_some()
     }
 
@@ -94,6 +95,7 @@ impl Audio {
         let active = !matches!(self.0, Playback::Idle);
         self.0 = Playback::Idle;
         if active {
+            // SAFETY: the playback file has been released and the shared audio service serializes its state change.
             unsafe {
                 game_audio_set_playing(false);
             }
@@ -102,6 +104,7 @@ impl Audio {
 
     pub(crate) fn play(&mut self, fields: &CStr, ordinal: u32, source: u32) {
         self.stop();
+        // SAFETY: playback rechecks the atomic sound preference after stopping the previous file.
         if !unsafe { settings_ui_sound_enabled() } {
             return;
         }
@@ -114,6 +117,7 @@ impl Audio {
         let Some(file) = PcmFile::open(path) else {
             return;
         };
+        // SAFETY: the reviewer owns the opened PCM stream and playback changes under the DAC service lock.
         unsafe {
             game_audio_set_playing(true);
         }

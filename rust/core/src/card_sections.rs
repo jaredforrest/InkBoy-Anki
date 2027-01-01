@@ -120,7 +120,8 @@ pub(crate) fn parse(
 }
 
 /// # Safety
-/// Cursor and end must delimit an accessible byte range, output must be writable.
+/// Cursor is an initialized writable slot. Its value and end must delimit
+/// a readable range in one allocation. The section output is separately writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inkboy_parse_section(
     cursor: *mut *const c_char,
@@ -132,18 +133,22 @@ pub unsafe extern "C" fn inkboy_parse_section(
     if cursor.is_null() || section.is_null() {
         return false;
     }
+    // SAFETY: the checked cursor slot contains the caller’s current input pointer.
     let start = unsafe { *cursor };
     if start.is_null() || end.is_null() {
         return false;
     }
+    // SAFETY: both pointers lie within or one past the same input allocation.
     let length = unsafe { end.offset_from(start) };
     if length <= 0 {
         return false;
     }
+    // SAFETY: the positive byte distance is precisely the readable prefix before end.
     let input = unsafe { slice::from_raw_parts(start.cast::<u8>(), length as usize) };
     let Some((parsed, used)) = parse(input, fields_count, metadata_index) else {
         return false;
     };
+    // SAFETY: parse returns owned data and consumes at most the supplied slice including the optional separator.
     unsafe {
         section.write(parsed);
         cursor.write(start.add(used));
