@@ -25,8 +25,7 @@ pub extern "C" fn fast_display_set_dither_pulses(black: u32, white: u32) -> i32 
     let Some(mut s) = STATE.try_lock() else {
         return INVALID_STATE;
     };
-    s.dither_black = black;
-    s.dither_white = white;
+    s.dither = super::PulseBudget { black, white };
     0
 }
 /// # Safety

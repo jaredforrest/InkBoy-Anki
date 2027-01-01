@@ -166,7 +166,7 @@ fn scenario(fault: u32, busy: u32) {
     for (full, seed) in [(true, true), (false, true), (true, false)] {
         if status == 0 {
             // SAFETY: The static 3800-byte frame remains live throughout this open panel transfer.
-            status = unsafe { gdem_panel_refresh(FRAME.as_ptr(), full, seed) };
+            status = unsafe { gdem_panel_refresh(&FRAME, Refresh { full, seed }) };
         }
     }
     // SAFETY: Close consumes the scenario's panel state even after a scripted transport fault.

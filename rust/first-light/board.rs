@@ -1,5 +1,5 @@
 use crate::{
-    gdem_panel::{gdem_panel_close, gdem_panel_open, gdem_panel_refresh},
+    gdem_panel::{Refresh, gdem_panel_close, gdem_panel_open, gdem_panel_refresh},
     pattern,
     sdk::{
         CONFIG_FREERTOS_HZ, ESP_RST_BROWNOUT, ESP_RST_INT_WDT, ESP_RST_PANIC, ESP_RST_TASK_WDT,
@@ -137,7 +137,13 @@ extern "C" fn app_main() {
         pattern::draw(frame);
         let mut err = gdem_panel_open();
         if err == 0 {
-            err = gdem_panel_refresh(frame.as_ptr(), true, false);
+            err = gdem_panel_refresh(
+                frame,
+                Refresh {
+                    full: true,
+                    seed: false,
+                },
+            );
         }
         let shutdown = gdem_panel_close(err == 0);
         if shutdown != 0 {

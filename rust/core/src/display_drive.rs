@@ -24,15 +24,18 @@ pub unsafe extern "C" fn drive_counters_seed(c: *mut DriveCounters, clean: *cons
         (*c).pending_pixels = 0;
     }
 }
+#[derive(Clone, Copy)]
+pub struct PulseBudget {
+    pub black: u32,
+    pub white: u32,
+}
 /// # Safety
 /// c is initialized and uniquely borrowed; target has 5000 readable bytes; black and white are distinct
 /// writable 5000-byte masks.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn drive_counters_prepare(
+pub unsafe fn drive_counters_prepare(
     c: *mut DriveCounters,
     target: *const u8,
-    black_pulses: u32,
-    white_pulses: u32,
+    pulses: PulseBudget,
     black: *mut u8,
     white: *mut u8,
 ) -> u32 {
@@ -47,11 +50,11 @@ pub unsafe extern "C" fn drive_counters_prepare(
         for plane in 0..4 {
             let mut value = c.count[plane][i];
             if changed != 0 {
-                let budget = (if black_pulses & (1 << plane) != 0 {
+                let budget = (if pulses.black & (1 << plane) != 0 {
                     !next
                 } else {
                     0
-                }) | (if white_pulses & (1 << plane) != 0 {
+                }) | (if pulses.white & (1 << plane) != 0 {
                     next
                 } else {
                     0

@@ -96,7 +96,7 @@ impl State {
         }
         log!(c"PLAYER_DITHER_DRIVE,mode,%u,black,%u,white,%u,driven,%u,pending_pixels,%u,prepare_us,%lld,\
             transport_us,%lld,complete_us,%lld",
-            self.selected as u32, self.dither_black, self.dither_white, driven,
+            self.selected as u32, self.dither.black, self.dither.white, driven,
             // SAFETY: The guarded drive counters remain initialized after successful scan completion.
             unsafe{(*self.drive).pending_pixels}, masks_done - activation, delivered - masks_done, now() - delivered);
         // SAFETY: The frame and guarded previous image span FRAME bytes and copy allows overlap.
@@ -134,16 +134,8 @@ impl State {
         let black = BLACK.as_ptr();
         let white = WHITE.as_ptr();
         // SAFETY: Dither mode owns the counters and prepares two separate writable masks from the live frame.
-        let driven = unsafe {
-            drive_counters_prepare(
-                self.drive,
-                frame,
-                self.dither_black,
-                self.dither_white,
-                black,
-                white,
-            )
-        };
+        let driven =
+            unsafe { drive_counters_prepare(self.drive, frame, self.dither, black, white) };
         let masks_done = now();
         if error == 0 {
             // SAFETY: Preparation completed and both frame masks remain live for synchronous transfer.

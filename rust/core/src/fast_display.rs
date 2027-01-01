@@ -2,7 +2,8 @@
 //! driver remains the only implementation allowed to issue hardware commands.
 use crate::{
     display_drive::{
-        DriveCounters, drive_counters_complete, drive_counters_prepare, drive_counters_seed,
+        DriveCounters, PulseBudget, drive_counters_complete, drive_counters_prepare,
+        drive_counters_seed,
     },
     exclusive::Exclusive,
     gray_doses::{Doses, Scans, gray_doses_apply},
@@ -58,8 +59,7 @@ mod buffers;
 use buffers::{BLACK, DEFAULT_ADAPTIVE, EMPTY_DOSES, FOLLOW_BLACK, FOLLOW_WHITE, PREVIOUS, WHITE};
 struct State {
     drive: *mut DriveCounters,
-    dither_black: u32,
-    dither_white: u32,
+    dither: PulseBudget,
     gray: *mut Plan,
     parallel_active: bool,
     settings: Config,
@@ -93,8 +93,7 @@ unsafe impl Send for State {}
 
 static STATE: Exclusive<State> = Exclusive::new(State {
     drive: ptr::null_mut(),
-    dither_black: 8,
-    dither_white: 8,
+    dither: PulseBudget { black: 8, white: 8 },
     gray: ptr::null_mut(),
     parallel_active: false,
     settings: DEFAULT_CONFIG,
@@ -158,8 +157,7 @@ use ffi::{
     gray_plan_parallel_complete_join, gray_plan_parallel_complete_pair, gray_plan_parallel_deinit,
     gray_plan_parallel_init, gray_plan_parallel_prepare, gray_plan_parallel_prepare_pair,
     gray_plan_parallel_seed, gray_plan_parallel_target, heap_caps_calloc, heap_caps_free,
-    ssd1681_analog_power,
-    ssd1681_vendor_adopt, ssd1681_vendor_enable_mixed, ssd1681_vendor_full,
+    ssd1681_analog_power, ssd1681_vendor_adopt, ssd1681_vendor_enable_mixed, ssd1681_vendor_full,
     ssd1681_vendor_gray_frame_rate, ssd1681_vendor_gray_strength, ssd1681_vendor_gray_wave_mode,
     ssd1681_vendor_gray_wave_scan, ssd1681_vendor_mixed_resume, ssd1681_vendor_mixed_scan,
     ssd1681_vendor_mixed_upload_all_next, ssd1681_vendor_partial,

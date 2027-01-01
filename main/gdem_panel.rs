@@ -7,9 +7,9 @@ use crate::sdk::{
 };
 use core::{ffi::CStr, ptr};
 use spi::{Status, delay, direction, level};
-struct Refresh {
-    full: bool,
-    seed: bool,
+pub(crate) struct Refresh {
+    pub full: bool,
+    pub seed: bool,
 }
 
 struct Panel {
@@ -177,15 +177,12 @@ pub unsafe extern "C" fn gdem_panel_open() -> i32 {
     unsafe { (&mut *(&raw mut PANEL)).open().err().unwrap_or(0) }
 }
 /// # Safety
-/// The sole owner must provide a readable frame of GDEM_FRAME_BYTES bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gdem_panel_refresh(frame: *const u8, full: bool, seed: bool) -> i32 {
-    // SAFETY: The owner provides a full readable frame separate from the transport state.
-    let bytes = unsafe { core::slice::from_raw_parts(frame, GDEM_FRAME_BYTES) };
+/// Only the task that opened the panel may refresh it.
+pub(crate) unsafe fn gdem_panel_refresh(frame: &[u8; GDEM_FRAME_BYTES], mode: Refresh) -> i32 {
     // SAFETY: The single owner holds the panel exclusively until the synchronous transfer returns.
     unsafe {
         (&mut *(&raw mut PANEL))
-            .refresh(bytes, Refresh { full, seed })
+            .refresh(frame, mode)
             .err()
             .unwrap_or(0)
     }
