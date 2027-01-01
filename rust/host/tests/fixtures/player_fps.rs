@@ -2,6 +2,7 @@ use inkboy_core::{player_fps::*, screen_draw::screen_draw_fps};
 
 fn timing() {
     let mut fps = PlayerFps::default();
+    // SAFETY: The reset takes exclusive access to an initialized local FPS record.
     unsafe { player_fps_reset(&mut fps, 100_000) };
     for _ in 0..30 {
         player_fps_presented(&mut fps);
@@ -21,6 +22,7 @@ fn timing() {
     assert!(player_fps_poll(&mut fps, 4_600_000));
     assert_eq!(fps.tenths, 0);
     assert!(!player_fps_poll(&mut fps, 5_600_000));
+    // SAFETY: The earlier polling calls have returned and fps remains exclusively owned.
     unsafe { player_fps_reset(&mut fps, 9_000_000) };
     assert_eq!((fps.frames, fps.tenths), (0, 0));
     for _ in 0..120 {
@@ -33,6 +35,7 @@ fn timing() {
 
 fn draw(frame: &mut [u8; 5002], tenths: u32, border: u32) {
     // The 5,000-byte frame has one guard byte on each side.
+    // SAFETY: Offset one leaves the full 5000-byte drawing region between the two guards.
     unsafe { screen_draw_fps(frame.as_mut_ptr().add(1).cast(), tenths, border) }
     assert_eq!((frame[0], frame[5001]), (0x35, 0x35));
 }

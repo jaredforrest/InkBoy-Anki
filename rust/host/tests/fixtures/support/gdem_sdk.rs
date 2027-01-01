@@ -27,3 +27,17 @@ pub const DEVICE_QUEUE: usize = 12;
 pub const TX_SIZE: usize = 3 * size_of::<usize>();
 pub const TX_LENGTH: usize = 0;
 pub const TX_DATA: usize = size_of::<usize>();
+
+#[repr(C)]
+pub struct Transaction {
+    pub length: usize,
+    pub data: *const u8,
+    pub hz: u32,
+}
+
+const _: () = {
+    assert!(size_of::<Transaction>() == TX_SIZE);
+    assert!(align_of::<Transaction>() <= 8);
+    assert!(std::mem::offset_of!(Transaction, length) == TX_LENGTH);
+    assert!(std::mem::offset_of!(Transaction, data) == TX_DATA);
+};

@@ -10,6 +10,7 @@ pub fn profiles() {
     let balanced = display_config_profile(1);
     for (profile, black, light, dark) in [(display_config_profile(0), 4, 7, 3), (balanced, 2, 5, 2)]
     {
+        // SAFETY: The selected profile is static and as_ref checks for a missing index.
         let t = unsafe { profile.as_ref().unwrap() };
         assert_eq!(
             (t.black_pulses, t.light_halves, t.dark_halves),
@@ -59,6 +60,7 @@ pub fn custom() {
     );
     // Three black pulses are unsupported. Restoring a bad profile falls back to balanced.
     let broken = [1, 1, 3, 5, 2, 8, 8, 0];
+    // SAFETY: The fixed C keys and borrowed value bytes outlive synchronous storage seeding.
     unsafe {
         host_nvs_seed(
             c"gamepad".as_ptr(),

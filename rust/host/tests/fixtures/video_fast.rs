@@ -23,6 +23,7 @@ unsafe extern "C" {
 fn gray_preparation(packed: &mut Packed, mut random: impl FnMut() -> u8) {
     let mut gray = Video::new();
     let mut clean = [0; 5000];
+    // SAFETY: The typed packed input and output arrays are separate from the owned video state.
     let mut prepare = |image: &Packed, frame: &mut Panel| unsafe {
         gb_video_prepare_gray(&mut gray, image.as_ptr(), frame.as_mut_ptr())
     };
@@ -62,6 +63,7 @@ pub extern "C" fn main() -> i32 {
     let mut packed = [0; 5760];
     for value in 0..=255 {
         packed.fill(value);
+        // SAFETY: Each converter gets independent mutable state and a complete output frame.
         unsafe {
             assert_eq!(
                 gb_video_convert(&mut a, packed.as_ptr(), old.as_mut_ptr()),
@@ -86,6 +88,7 @@ pub extern "C" fn main() -> i32 {
             a.valid = false;
             b.valid = false;
         }
+        // SAFETY: Both paths read the same live packed image and write into separate panels.
         unsafe {
             assert_eq!(
                 gb_video_convert(&mut a, packed.as_ptr(), old.as_mut_ptr()),

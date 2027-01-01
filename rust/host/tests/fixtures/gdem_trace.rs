@@ -11,7 +11,7 @@ use std::{
 };
 type Device = *mut c_void;
 static FRAME: [u8; sdk::GDEM_FRAME_BYTES] = {
-    let mut data = [0; 3800];
+    let mut data = [0; sdk::GDEM_FRAME_BYTES];
     let mut i = 0;
     while i < data.len() {
         data[i] = (i * 37) as u8;
@@ -96,6 +96,7 @@ unsafe extern "C" fn spi_bus_add_device(host: i32, cfg: *const c_void, dev: *mut
     assert_eq!(unsafe { *cfg.cast::<[i32; 4]>() }, [10_000_000, 0, 11, 1]);
     let result = event('A', host, 11);
     if result == 0 {
+        // SAFETY: Successful setup supplies a writable handle slot for the opaque device token.
         unsafe {
             *dev = device();
         }
@@ -122,18 +123,14 @@ fn check_data(cmd: u8, data: &[u8]) {
         _ => panic!("unexpected command {cmd}"),
     }
 }
-#[repr(C)]
-struct Transaction {
-    length: usize,
-    data: *const u8,
-    hz: u32,
-}
 #[unsafe(no_mangle)]
 unsafe extern "C" fn spi_device_polling_transmit(dev: Device, raw: *mut c_void) -> i32 {
     assert_eq!(dev, device());
-    let tx = unsafe { &*raw.cast::<Transaction>() };
+    // SAFETY: The SDK fixture offsets match the aligned, zero-initialized transaction buffer.
+    let tx = unsafe { &*raw.cast::<sdk::Transaction>() };
     assert_eq!(tx.length % 8, 0);
     assert_eq!(tx.hz, 0);
+    // SAFETY: The synchronous SPI call borrows the transmitted slice for length bits.
     let bytes = unsafe { std::slice::from_raw_parts(tx.data, tx.length / 8) };
     let dc = TRACE.with_borrow_mut(|s| {
         if s.dc != 0 {
@@ -164,12 +161,15 @@ fn scenario(fault: u32, busy: u32) {
             ..Default::default()
         }
     });
+    // SAFETY: Only this scenario controls panel state and the fake transport.
     let mut status = unsafe { gdem_panel_open() };
     for (full, seed) in [(true, true), (false, true), (true, false)] {
         if status == 0 {
+            // SAFETY: The static 3800-byte frame remains live throughout this open panel transfer.
             status = unsafe { gdem_panel_refresh(FRAME.as_ptr(), full, seed) };
         }
     }
+    // SAFETY: Close consumes the scenario's panel state even after a scripted transport fault.
     let result = unsafe { gdem_panel_close(status == 0) };
     assert_eq!(TRACE.with_borrow(|s| s.cutoff), 2);
     println!("end {fault} {busy} {status} {result}");

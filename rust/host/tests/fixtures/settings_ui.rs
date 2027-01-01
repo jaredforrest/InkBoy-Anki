@@ -54,6 +54,7 @@ pub extern "C" fn gray_settings_ui_transition_test() {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_settings_ui_activate(p: *const Preset, modified: bool) -> i32 {
+    // SAFETY: The local preset remains valid throughout the synchronous settings copy.
     unsafe { display_preset_set_active(p, modified) }
 }
 unsafe extern "C" {
@@ -72,18 +73,22 @@ unsafe extern "C" {
     fn nvs_commit(handle: u32) -> i32;
 }
 fn saved(key: &CStr) -> u8 {
+    // SAFETY: Both C keys remain live for this host NVS lookup.
     unsafe { host_nvs_u8(c"gamepad".as_ptr(), key.as_ptr()) }
 }
 fn seed(key: &CStr, value: u8) {
+    // SAFETY: The static namespace and borrowed key accompany exactly one initialized byte.
     unsafe { host_nvs_seed(c"gamepad".as_ptr(), key.as_ptr(), 1, &value, 1) }
 }
 fn notices() -> u32 {
+    // SAFETY: The scripted menu has returned before reading the process-local notice count.
     unsafe { fake_menu_notices }
 }
 fn start() -> u32 {
     boot(None, 1)
 }
 fn boot(transport: Option<u8>, chip: u32) -> u32 {
+    // SAFETY: Reset isolated host services before registering the settings callbacks.
     unsafe {
         host_fakes_reset();
         fake_ble_started = false;
@@ -107,6 +112,7 @@ fn boot(transport: Option<u8>, chip: u32) -> u32 {
     display::reset(0, 8);
     assert_eq!(display_preset_load_active(), 0);
     settings_ui_load_toggles();
+    // SAFETY: The fixture clears notice state between synchronous menu scripts.
     unsafe {
         fake_menu_notices = 0;
         fake_input_remaps = 0;
@@ -152,6 +158,7 @@ fn finish() {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The runner supplies a terminated scenario at the validated argument index.
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"usb-sd" => {
             start();

@@ -34,6 +34,7 @@ fn settle() {
 fn hold_ending(frame: *const u8) {
     assert_eq!(model::driven(), 0);
     assert!(!inkboy_test_display_hold_pending());
+    // SAFETY: The active display owns both 5000-byte masks until the next update.
     unsafe {
         for white in [false, true] {
             let mask = inkboy_test_display_mask(white);
@@ -54,6 +55,7 @@ fn budgets() {
     for black in 1..=8 {
         for white in 1..=8 {
             model::config(0, black, white);
+            // SAFETY: The fixture framebuffer remains allocated across screen_close and holds 5000 bytes.
             unsafe {
                 assert!(screen_close());
                 frame.write_bytes(85, 5000);
@@ -92,6 +94,7 @@ fn budgets() {
 fn endings() {
     let frame = model::start();
     model::config(0, 4, 4);
+    // SAFETY: The initialized panel frame covers byte 1234 and no display worker writes it.
     unsafe {
         assert!(screen_present(true));
         *frame.add(1234) ^= 16;
@@ -132,6 +135,7 @@ fn endings() {
 fn modes() {
     model::start();
     model::config(0, 1, 1);
+    // SAFETY: The test owns the display and only samples backend pointers between mode changes.
     unsafe {
         assert!(screen_present(true));
         let (f, s) = (host_panel.fulls, host_panel.scans);
@@ -170,6 +174,7 @@ fn modes() {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
+    // SAFETY: The checked argv slot holds the runner's terminated display scenario name.
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"arguments" => model::arguments(),
         b"budgets" => budgets(),

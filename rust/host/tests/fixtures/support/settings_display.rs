@@ -1,10 +1,15 @@
+#[path = "empty_preset.rs"]
+mod empty_preset;
+#[path = "empty_display.rs"]
+mod empty_display;
 use super::*;
 pub fn reset(mode: u32, pulses: u8) {
-    let mut config: DisplayConfig = unsafe { std::mem::zeroed() };
+    let mut config: DisplayConfig = empty_display::config();
     config.mode = mode;
     config.dither_black_pulses = pulses;
     config.dither_white_pulses = pulses;
     config.graphics = 2;
+    // SAFETY: The initialized configuration remains live through the synchronous setter.
     unsafe {
         display_config_set(&config);
     }
@@ -116,11 +121,12 @@ pub fn standard() {
         c"STANDARD WAVESHARE"
     );
     assert_eq!(saved(c"display_mode"), 2);
-    let mut p = unsafe { std::mem::zeroed() };
+    let mut p = empty_preset::EMPTY;
     assert!(!unsafe { display_preset_copy_active(2, &mut p) });
     assert!(display_preset_default(2).is_null());
-    let mut cfg: DisplayConfig = unsafe { std::mem::zeroed() };
+    let mut cfg: DisplayConfig = empty_display::config();
     cfg.mode = 1;
+    // SAFETY: The grayscale configuration is copied from this live local.
     unsafe {
         display_config_set(&cfg);
     }
@@ -137,12 +143,14 @@ fn sound() {
 pub fn commit() {
     let h = start();
     seed(c"sound", 1);
+    // SAFETY: Set the host commit failure between menu operations on the only fixture thread.
     unsafe {
         host_nvs_commit_error = -1;
     }
     sound();
     finish();
     assert!(settings_ui_sound_enabled() && notices() == 1);
+    // SAFETY: The failed operation has returned before the test restores normal commits.
     unsafe {
         host_nvs_commit_error = 0;
         assert_eq!(nvs_commit(h), 0);
@@ -153,6 +161,7 @@ pub fn commit() {
 }
 pub fn failures() {
     start();
+    // SAFETY: The settings fixture owns this simulated write failure until the next scripted edit.
     unsafe {
         host_nvs_set_error = -1;
     }

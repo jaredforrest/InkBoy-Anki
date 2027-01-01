@@ -1,5 +1,7 @@
 #[path = "support/empty_preset.rs"]
 mod empty_preset;
+#[path = "support/empty_display.rs"]
+mod empty_display;
 use crate::{
     fake_gray_backend::{fake_gray, fake_gray_reset},
     fake_menu::{fake_menu_notice_title, fake_menu_notices},
@@ -52,8 +54,7 @@ fn nvs_name(key: &CStr, expected: &str) {
     );
 }
 fn load(mode: u32) {
-    // SAFETY: DisplayConfig and its nested recovery settings are integers and booleans accepting zero.
-    let mut config: DisplayConfig = unsafe { std::mem::zeroed() };
+    let mut config: DisplayConfig = empty_display::config();
     config.mode = mode;
     config.dither_black_pulses = 2;
     config.dither_white_pulses = 2;

@@ -1,3 +1,5 @@
+#[path = "support/empty_display.rs"]
+mod empty_display;
 use crate::{
     fake_game_storage::{fake_storage, fake_storage_reset},
     fake_menu::fake_menu_notices,
@@ -24,6 +26,7 @@ pub extern "C" fn gray_settings_ui_open() {}
 pub extern "C" fn gray_settings_ui_transition_test() {}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_settings_ui_activate(p: *const Preset, modified: bool) -> i32 {
+    // SAFETY: The caller's borrowed preset remains valid through the active-settings copy.
     unsafe { display_preset_set_active(p, modified) }
 }
 static SECOND: AtomicBool = AtomicBool::new(false);
@@ -40,8 +43,10 @@ fn entry() -> *const c_void {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn game_session_set_video(video: *const GameVideo) -> i32 {
+    // SAFETY: The selected game entry and borrowed video record are live through the save.
     let code = unsafe { game_video_save(entry(), video) };
     if code == 0 {
+        // SAFETY: The configuration copies this video record before the function returns.
         unsafe {
             display_config_set_game_video(video);
         }
@@ -83,16 +88,18 @@ fn play(steps: &'static str, open: extern "C" fn()) {
 fn load(second: bool) {
     SECOND.store(second, Relaxed);
     let mut v = GameVideo::default();
+    // SAFETY: The selected entry is live and the local output is writable throughout load.
     unsafe {
         assert_eq!(game_video_load(entry(), &mut v), 0);
         display_config_set_game_video(&v);
     }
 }
 fn restart() {
-    let mut cfg: DisplayConfig = unsafe { std::mem::zeroed() };
+    let mut cfg: DisplayConfig = empty_display::config();
     cfg.mode = 1;
     cfg.graphics = 1;
     cfg.custom_base = 1;
+    // SAFETY: The initialized restart configuration is borrowed only for the synchronous copy.
     unsafe {
         display_config_set(&cfg);
     }
@@ -139,11 +146,13 @@ fn per_game() {
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(argc, 2);
     std::env::set_current_dir(std::env::var_os("HOST_TEST_DIR").unwrap()).unwrap();
+    // SAFETY: Reset process-local host storage before configuring either game's overrides.
     unsafe {
         host_fakes_reset();
     }
     fake_storage_reset();
     let mut h = 0;
+    // SAFETY: The private card root has room for the dot and its trailing zero.
     unsafe {
         fake_storage.root[0] = 46;
         fake_storage.root[1] = 0;
@@ -154,6 +163,7 @@ pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
     assert_eq!(display_config_get().graphics, 1);
     assert!(!display_config_get().scene_refresh);
     restart();
+    // SAFETY: The checked argument index supplies a terminated video case selector.
     match unsafe { CStr::from_ptr(*argv.add(1)) }.to_bytes() {
         b"profiles" => tuning::profiles(),
         b"global" => tuning::global(),

@@ -1,5 +1,7 @@
 //! Independent model of each pixel's target and outstanding pulse budget.
 //! The single fake panel invokes all three hooks synchronously.
+#[path = "empty_display.rs"]
+mod empty_display;
 use super::*;
 use inkboy_core::display_config::{DisplayConfig, display_config_set};
 static mut TARGET: [u8; 40000] = [0; 40000];
@@ -9,9 +11,11 @@ static mut BUDGET: [u8; 2] = [0; 2];
 static mut DRIVEN: u32 = 0;
 
 pub fn driven() -> u32 {
+    // SAFETY: The simulated panel updates DRIVEN inline before this snapshot.
     unsafe { DRIVEN }
 }
 unsafe extern "C" fn full(p: *const u8) {
+    // SAFETY: Each bit index maps into the supplied 5000-byte plane and the two 40000-entry arrays.
     unsafe {
         for i in 0..40000 {
             TARGET[i] = (*p.add(i / 8) >> (7 - i % 8)) & 1;
@@ -21,6 +25,7 @@ unsafe extern "C" fn full(p: *const u8) {
 }
 
 unsafe extern "C" fn before(black: *const u8, white: *const u8) {
+    // SAFETY: Both masks and FRAME cover 5000 bytes and the synchronous hook owns the pulse model.
     unsafe {
         DRIVEN = 0;
         for i in 0..5000 {
@@ -46,6 +51,7 @@ unsafe extern "C" fn before(black: *const u8, white: *const u8) {
 
 unsafe extern "C" fn after(error: i32) {
     if error == 0 {
+        // SAFETY: No other hook runs during this exclusive pass over remaining pulse budgets.
         unsafe {
             for remaining in &mut *(&raw mut REMAINING) {
                 *remaining = remaining.saturating_sub(1);
@@ -55,13 +61,14 @@ unsafe extern "C" fn after(error: i32) {
 }
 
 pub fn config(mode: u32, black: u8, white: u8) {
+    // SAFETY: The config is copied synchronously before this thread updates both pulse budgets.
     unsafe {
         let config = DisplayConfig {
             mode,
             dither_black_pulses: black,
             dither_white_pulses: white,
             graphics: 2,
-            ..std::mem::zeroed()
+            ..empty_display::config()
         };
         display_config_set(&config);
         BUDGET = [black, white];
@@ -69,11 +76,13 @@ pub fn config(mode: u32, black: u8, white: u8) {
 }
 
 pub fn mode(mode: u32) {
+    // SAFETY: The test reads the pulse pair between callbacks of its own panel.
     let [black, white] = unsafe { BUDGET };
     config(mode, black, white);
 }
 
 pub fn start() -> *mut u8 {
+    // SAFETY: Reset the isolated host before exposing the initialized frame to panel hooks.
     unsafe {
         host_fakes_reset();
         host_panel_reset();
@@ -99,11 +108,13 @@ pub fn counters() -> Vec<u8> {
     // Plane arrays followed by the u32 pending counter, without padding.
     let size = size_of::<inkboy_core::display_drive::DriveCounters>();
     assert_eq!(size, 5 * 5000 + 4);
+    // SAFETY: The checked live counter record comprises five complete planes and one u32 without padding.
     unsafe { std::slice::from_raw_parts(p.cast::<u8>(), size) }.to_vec()
 }
 
 pub fn arguments() {
     let frame = start();
+    // SAFETY: start supplied a full frame and invalid handles exercise the API's null rejection.
     unsafe {
         assert_eq!(fast_display_full(ptr::null_mut(), frame, 0), 0x102);
         assert_eq!(fast_display_full(H, frame, 3), 0x102);

@@ -16,6 +16,7 @@ unsafe extern "C" {
     fn screen_failed() -> bool;
 }
 fn standard_refreshes(p: *mut u8) {
+    // SAFETY: The caller passes the active full panel buffer and only the host thread drives it.
     unsafe {
         assert!(screen_present(true));
         assert!(host_panel.fulls == 1 && !host_panel.explicit_masks && !host_panel.fast_transport);
@@ -45,6 +46,7 @@ fn standard_refreshes(p: *mut u8) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
+    // SAFETY: This process owns the panel and resets it before opening the standard display.
     unsafe {
         host_fakes_reset();
         host_panel_reset();

@@ -88,6 +88,7 @@ fn retained(transport: u8) {
 pub fn failures() {
     start();
     assert_eq!(controller_select(USB as u32), 0);
+    // SAFETY: Set the virtual USB retry budget before the menu requests a transport switch.
     unsafe {
         fake_usb_stop_timeouts = 3;
     }
@@ -95,6 +96,7 @@ pub fn failures() {
     retained(USB);
     assert_eq!(unsafe { fake_ble_starts }, 1);
     start();
+    // SAFETY: This scenario alone controls the simulated NVS write result.
     unsafe {
         host_nvs_set_error = -1;
     }
@@ -104,6 +106,7 @@ pub fn failures() {
 }
 pub fn usb_failure() {
     start();
+    // SAFETY: The startup error is installed before the synchronous USB selection attempt.
     unsafe {
         fake_usb_start_error = -1;
     }

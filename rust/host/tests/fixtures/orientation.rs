@@ -11,6 +11,7 @@ fn shade(p: &Packed, x: usize, y: usize) -> u8 {
 }
 fn menu(f: &mut Frame, selected: u32) {
     let items = [c"DISPLAY", c"CONTROLLER", c"SOUND", c"FPS"].map(|s| s.as_ptr());
+    // SAFETY: All four terminated labels remain live through the full-frame draw.
     unsafe { screen_draw_menu(f, c"".as_ptr(), c"".as_ptr(), items.as_ptr(), 4, selected) };
 }
 
@@ -23,6 +24,7 @@ fn golden() -> u64 {
     };
     let mut f = [0; 5000];
     let two = [c"INCREASE".as_ptr(), c"DECREASE".as_ptr()];
+    // SAFETY: The frame has 5000 bytes and the message and value choices are static C strings.
     unsafe {
         screen_draw_message(
             &mut f,
@@ -64,6 +66,7 @@ fn golden() -> u64 {
 
 fn rotate(src: &Packed) -> Packed {
     let mut dst = [0; PACKED_BYTES];
+    // SAFETY: The source and destination are distinct packed images with identical capacity.
     unsafe { orientation_rotate_packed(dst.as_mut_ptr(), src.as_ptr()) };
     dst
 }
@@ -86,8 +89,10 @@ fn packed_rotation() {
     let mut turned = [0; PACKED_BYTES];
     for x in (0..=MAX_X).step_by(11) {
         orientation_set(false);
+        // SAFETY: The normal rendering destination is a complete exclusive frame.
         unsafe { gray_motion_render(&mut plain, x) };
         orientation_set(true);
+        // SAFETY: The rotated draw has its own full-size frame distinct from the reference.
         unsafe { gray_motion_render(&mut turned, x) };
         assert_eq!(turned, rotate(&plain));
     }
@@ -108,6 +113,7 @@ fn primitives() {
             }
         }
     };
+    // SAFETY: Each mirror callback receives a fresh mutable frame and borrows only static labels.
     unsafe {
         for border in 0..4 {
             mirror(&|f| screen_draw_hud(f, border));
@@ -142,6 +148,7 @@ fn highlight_and_fps() {
     assert_eq!(white(&a, 2, y), 1);
     assert_eq!(white(&t, 197, 199 - y), 1);
     t.fill(0);
+    // SAFETY: The rotated overlay writes into a complete 200 by 200 bit plane.
     unsafe { screen_draw_fps(&mut t, 123, 2) };
     for x in 0..200 {
         assert_eq!(white(&t, x, 0), 1);

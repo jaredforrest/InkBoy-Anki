@@ -10,6 +10,7 @@ fn roundtrip(mask: u32, n: u32) {
     let mut out = GameVideo::default();
     let mut json = [0; 512];
     let mut len = 0;
+    // SAFETY: The JSON output spans the advertised capacity and decode uses a separate struct.
     unsafe {
         assert!(game_video_encode(
             &v,
@@ -58,6 +59,7 @@ pub fn run() {
     assert_eq!(unsafe { game_video_load(entry(), &mut v) }, 0);
     assert_eq!((v.overrides, v.graphics), (4, 2));
     load(false);
+    // SAFETY: Simulate card removal between video operations on this fixture thread.
     unsafe {
         fake_storage.mount_error = -1;
     }
@@ -66,6 +68,7 @@ pub fn run() {
         video_ui_open_game,
     );
     assert_eq!(unsafe { fake_menu_notices }, 1);
+    // SAFETY: Restore the simulated card before the next synchronous file operation.
     unsafe {
         fake_storage.mount_error = 0;
         host_nvs_set_error = -1;

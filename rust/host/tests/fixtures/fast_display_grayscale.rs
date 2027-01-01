@@ -36,12 +36,14 @@ fn game() -> *mut u8 {
     (&raw mut GAME).cast()
 }
 fn fill(value: u8) {
+    // SAFETY: GAME is the fixture's exclusive 5760-byte image between synchronous refreshes.
     unsafe { game().write_bytes(value, 5760) }
 }
 fn full() {
     assert_eq!(unsafe { fast_display_full(H, BINARY.as_ptr(), 1) }, 0);
 }
 fn update() -> i32 {
+    // SAFETY: H is the fake panel token and BINARY holds a full static bit plane.
     unsafe { fast_display_update(H, BINARY.as_ptr()) }
 }
 fn scan() {
@@ -59,6 +61,7 @@ fn remaining(pixel: u16) -> u8 {
     ((pixel >> 8) & 15) as u8
 }
 fn first() -> (u8, u8) {
+    // SAFETY: The active grayscale backend owns the plan and FIRST is within its pixel array.
     let pixel = unsafe { (*inkboy_test_display_gray()).pixel[FIRST] };
     (pixel as u8, remaining(pixel))
 }
@@ -76,6 +79,7 @@ fn advance(deadline: i64, now: i64) -> i64 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
+    // SAFETY: Reset the host and its private panel before allocating the grayscale backend.
     unsafe {
         host_fakes_reset();
         host_panel_reset();
