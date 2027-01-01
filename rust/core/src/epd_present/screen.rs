@@ -74,6 +74,7 @@ extern "C" fn mode() -> Mode {
 }
 #[unsafe(no_mangle)]
 extern "C" fn screen_panel() -> *mut u8 {
+    // SAFETY: Form only the raw address of the static aligned panel, without borrowing its contents.
     unsafe { (&raw mut PANEL.0).cast() }
 }
 #[unsafe(no_mangle)]
@@ -91,6 +92,7 @@ extern "C" fn screen_failed() -> bool {
 #[unsafe(no_mangle)]
 extern "C" fn screen_fail() {
     FAILED.store(true, Ordering::SeqCst);
+    // SAFETY: The session wake entry point checks task availability under its own lock.
     unsafe { game_session_wake() }
 }
 #[unsafe(no_mangle)]
@@ -114,12 +116,14 @@ extern "C" fn screen_use_card_shades(enabled: bool, rotated: bool) {
     } else {
         (ptr::null(), CLASSIC)
     };
+    // SAFETY: The static shades array covers the entire 200 by 176 body in either orientation.
     unsafe { epd_present_set_gray_view(&raw mut DISPLAY, src, view) }
 }
 macro_rules! delegate{
  ($name:ident($($arg:ident:$ty:ty),*) -> $result:ty,$method:ident)=>{
  #[unsafe(no_mangle)]
  extern "C" fn $name($($arg:$ty),*)->$result{
+ // SAFETY: The foreground task owns DISPLAY and forwards the frame or handle under the presenter contract.
  unsafe{$method(&raw mut DISPLAY,$($arg),*)}
  }
  };
@@ -148,6 +152,7 @@ delegate!(screen_service()->i32,epd_present_service);
 delegate!(screen_clean()->i32,epd_present_clean);
 #[unsafe(no_mangle)]
 extern "C" fn screen_prompt(title: *const c_char, detail: *const c_char) -> bool {
+    // SAFETY: The foreground task lends a full panel and live terminated strings through drawing.
     unsafe { screen_draw_message(screen_panel(), title, detail, c"".as_ptr(), c"".as_ptr()) }
     screen_present(true)
 }
@@ -158,10 +163,12 @@ extern "C" fn screen_message(
     b: *const c_char,
     footer: *const c_char,
 ) -> bool {
+    // SAFETY: Null clears the previous source before the foreground switches to message rendering.
     unsafe { fast_display_set_gray_game(ptr::null()) }
     if !screen_close() {
         return false;
     }
+    // SAFETY: The closed presenter owns the panel and the title remains terminated through logging.
     unsafe {
         screen_draw_message(screen_panel(), title, a, b, footer);
         epd_present_once(&raw mut DISPLAY, title)

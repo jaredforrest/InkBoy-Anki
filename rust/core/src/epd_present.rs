@@ -104,25 +104,30 @@ macro_rules! log {
 /// p is an initialized presenter, its frame and callbacks are valid, and d is a live display handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_full_refresh(p: *mut Presenter, d: Handle) -> i32 {
+    // SAFETY: The caller lends a configured presenter and live display through the synchronous refresh.
     unsafe { (&*p).full(d) }
 }
 /// # Safety
 /// p points to an initialized presenter owned by the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_partial_activations(p: *const Presenter) -> u32 {
+    // SAFETY: The display owner permits a shared read of the active mode and scan count.
     unsafe { (&*p).activations() }
 }
 /// # Safety
 /// p points to an initialized presenter owned by the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_lifetime_reached(p: *const Presenter) -> bool {
+    // SAFETY: The caller lends an initialized presenter for this update counter query.
     unsafe { (&*p).lifetime() }
 }
 /// # Safety
 /// p points to an initialized, uniquely borrowed presenter with a live or null display handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_extend(p: *mut Presenter) {
+    // SAFETY: The caller grants exclusive access while the display lifetime is extended.
     let p = unsafe { &mut *p };
+    // SAFETY: A non-null handle belongs to this presenter until close or transfer.
     if !p.display.is_null() && unsafe { ssd1681_enable_continuous_play(p.display) } == 0 {
         p.updates = 0;
     }
@@ -131,18 +136,21 @@ pub unsafe extern "C" fn epd_present_extend(p: *mut Presenter) {
 /// p points to an initialized presenter.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_updates(p: *const Presenter) -> u32 {
+    // SAFETY: The initialized counter is read by value during the caller's borrow.
     unsafe { (*p).updates }
 }
 /// # Safety
 /// p points to an initialized presenter owned by the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_pending(p: *const Presenter) -> u32 {
+    // SAFETY: The presenter owns the handle throughout this pending query.
     unsafe { (&*p).pending() }
 }
 /// # Safety
 /// p points to an initialized presenter owned by the display task.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_wait_slot(p: *const Presenter, deadline: i64) {
+    // SAFETY: The display task retains the presenter and its optional driver during the wait.
     unsafe {
         fast_display_wait_slot((*p).display, deadline);
     }
@@ -151,6 +159,7 @@ pub unsafe extern "C" fn epd_present_wait_slot(p: *const Presenter, deadline: i6
 /// p is uniquely borrowed. packed is null or valid for the classic packed frame until replaced.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epd_present_set_gray_source(p: *mut Presenter, packed: *const u8) {
+    // SAFETY: The supplied source is either null or covers exactly the required classic viewport.
     unsafe {
         epd_present_set_gray_view(p, packed, CLASSIC);
     }
@@ -164,6 +173,7 @@ pub unsafe extern "C" fn epd_present_set_gray_view(
     packed: *const u8,
     view: View,
 ) {
+    // SAFETY: The caller grants sole write access and retains the packed data until replacement.
     unsafe {
         (*p).gray_source = packed;
         (*p).gray_view = view;
