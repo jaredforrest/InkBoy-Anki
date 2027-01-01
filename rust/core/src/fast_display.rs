@@ -142,6 +142,7 @@ fn now() -> i64 {
 }
 fn delay(us: i64) {
     if us > 0 {
+        // SAFETY: The display task delays itself only for a positive interval.
         unsafe {
             vTaskDelay(((us + 999) / 1000) as u32);
         }
@@ -157,7 +158,7 @@ use ffi::{
     gray_plan_parallel_complete_join, gray_plan_parallel_complete_pair, gray_plan_parallel_deinit,
     gray_plan_parallel_init, gray_plan_parallel_prepare, gray_plan_parallel_prepare_pair,
     gray_plan_parallel_seed, gray_plan_parallel_target, heap_caps_calloc, heap_caps_free,
-    heap_caps_get_free_size, heap_caps_get_largest_free_block, ssd1681_analog_power,
+    ssd1681_analog_power,
     ssd1681_vendor_adopt, ssd1681_vendor_enable_mixed, ssd1681_vendor_full,
     ssd1681_vendor_gray_frame_rate, ssd1681_vendor_gray_strength, ssd1681_vendor_gray_wave_mode,
     ssd1681_vendor_gray_wave_scan, ssd1681_vendor_mixed_resume, ssd1681_vendor_mixed_scan,

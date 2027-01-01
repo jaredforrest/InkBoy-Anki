@@ -16,6 +16,8 @@ struct Delivery {
     driven: u32,
     follow_driven: u32,
 }
+enum Completion { Join, Pair, Single }
+
 impl State {
     pub(super) fn gray_update(&mut self, d: Handle, frame: *const u8) -> i32 {
         self.last_scans = 0;
@@ -54,6 +56,7 @@ impl State {
         report.masks_done = now();
         let mut overlapped = false;
         if error == 0 {
+            // SAFETY: The worker borrows a live plan and read-only masks until the join on either exit path.
             overlapped = unsafe {
                 gray_plan_parallel_complete_begin(
                     self.gray,
@@ -68,6 +71,7 @@ impl State {
         }
         if error != 0 {
             if overlapped {
+                // SAFETY: Completion started successfully, so drain the worker before invalidating the owner.
                 unsafe {
                     gray_plan_parallel_complete_join();
                 }
@@ -78,6 +82,7 @@ impl State {
         report.delivered = now();
         if self.immediate && driven != 0 {
             report.hold_start = now();
+            // SAFETY: The same live mixed driver handles the follow-up scan after the initial upload.
             unsafe {
                 ssd1681_vendor_mixed_upload_all_next(d);
             }
@@ -85,20 +90,32 @@ impl State {
             error = self.gray_scan(d, fb, fw, &mut hold_timing);
             report.hold_done = now();
         }
-        if overlapped {
-            unsafe {
-                gray_plan_parallel_complete_join();
-            }
+        let completion = if overlapped {
+            Completion::Join
         } else if error == 0 && follow_driven != 0 {
-            unsafe {
-                gray_plan_parallel_complete_pair(self.gray, black, white, fb, fw);
-            }
+            Completion::Pair
         } else {
-            unsafe {
-                gray_plan_parallel_complete(self.gray, black, white);
-            }
-        }
+            Completion::Single
+        };
+        self.complete_gray(completion);
         self.finish_gray(report, timing, error)
+    }
+
+    fn complete_gray(&mut self, completion: Completion) {
+        let black = BLACK.as_ptr();
+        let white = WHITE.as_ptr();
+        let fb = FOLLOW_BLACK.as_ptr();
+        let fw = FOLLOW_WHITE.as_ptr();
+        match completion {
+            // SAFETY: All uploads have returned and the successful begin must be joined before reuse.
+            Completion::Join => unsafe { gray_plan_parallel_complete_join() },
+            // SAFETY: No worker is active and the delivered pair retains both mask sets through completion.
+            Completion::Pair => unsafe {
+                gray_plan_parallel_complete_pair(self.gray, black, white, fb, fw);
+            },
+            // SAFETY: No worker holds the plan and the initial masks remain readable through accounting.
+            Completion::Single => unsafe { gray_plan_parallel_complete(self.gray, black, white) },
+        }
     }
 
     fn finish_gray(&mut self, report: Delivery, timing: Timing, error: i32) -> i32 {
@@ -116,6 +133,7 @@ impl State {
         let holds = self.holds;
         self.hold_pending = driven != 0 && (!immediate || error != 0 || follow_driven != 0);
         let end = now();
+        // SAFETY: Delivery has joined any outstanding worker before reading its plan counters.
         let pending = unsafe { (*self.gray).pending };
         if immediate {
             log!(c"PLAYER_GRAY_PAIR,start_us,%lld,end_us,%lld,drive_done_us,%lld,hold_gap_us,%lld,hold_us,\
@@ -142,6 +160,7 @@ impl State {
         if self.adaptive.history_mode != 0 || self.adaptive.weak_wl != 0 {
             log!(c"PLAYER_GRAY_ADAPTIVE_SCAN,history,%u,weak_wl,%u,work_us,%lld,returns,%u,reversals,%u",
                 u32::from(self.adaptive.history_mode), u32::from(self.adaptive.weak_wl), end - start,
+                // SAFETY: The joined planner cannot modify either history counter during this log call.
                 unsafe{(*self.gray).history_returns}, unsafe{(*self.gray).history_reversals});
         }
         self.prepared = true;

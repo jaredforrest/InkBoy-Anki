@@ -84,3 +84,13 @@ unsafe extern "C" {
     pub(super) fn ssd1681_analog_power(d: Handle, on: bool, timing: *mut Timing) -> i32;
     pub(super) fn vTaskDelay(ticks: u32);
 }
+
+pub(super) fn free_internal() -> usize {
+    // SAFETY: The allocator accepts the internal-memory capability alone for statistics.
+    unsafe { heap_caps_get_free_size(1 << 11) }
+}
+
+pub(super) fn largest_internal() -> usize {
+    // SAFETY: Querying the largest block for internal memory returns a byte count by value.
+    unsafe { heap_caps_get_largest_free_block(1 << 11) }
+}

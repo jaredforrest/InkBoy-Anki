@@ -69,6 +69,7 @@ pub unsafe extern "C" fn fast_display_finish(d: Handle, frame: *const u8) -> i32
     s.prepared = false;
     s.hold_pending = false;
     let mut timing = Timing::default();
+    // SAFETY: The caller retains a full frame and live handle while this task owns the display guard.
     let error = unsafe { ssd1681_vendor_full(d, frame, FRAME, &mut timing) };
     log!(
         c"PLAYER_DISPLAY_FINISH,busy_us,%lld,error,%d",
@@ -98,5 +99,6 @@ pub fn wake_time(now: i64, ready: i64, deadline: i64, pending: bool, cost: i64) 
 
 #[cfg(any(target_arch = "xtensa", feature = "game-session"))]
 pub(crate) fn analog_off(display: Handle) -> i32 {
+    // SAFETY: Gameplay retains its live controller through shutdown and lends a fresh timing output.
     unsafe { super::ssd1681_analog_power(display, false, &mut Timing::default()) }
 }

@@ -13,6 +13,7 @@ impl State {
             return INVALID_STATE;
         }
         let previous = PREVIOUS.as_ptr();
+        // SAFETY: The state guard keeps the previous buffer stable and the caller lends a full readable frame.
         let unchanged = unsafe {
             slice::from_raw_parts(previous, FRAME) == slice::from_raw_parts(frame, FRAME)
         };
@@ -22,6 +23,7 @@ impl State {
         if self.selected == Mode::Gray {
             return self.gray_update(d, frame);
         }
+        // SAFETY: The selected dither session allocated drive counters before recording its owner.
         if !self.hold_pending && unsafe { (*self.drive).pending_pixels } == 0 && unchanged {
             return 0;
         }
@@ -45,8 +47,10 @@ impl State {
             self.start_reference(d, frame, self.selected, false)
         } else {
             let mut timing = Timing::default();
+            // SAFETY: The live standard controller consumes one complete frame with a local timing output.
             let error = unsafe { ssd1681_vendor_partial(d, frame, FRAME, &mut timing) };
             if error == 0 {
+                // SAFETY: Successful upload permits replacing the guarded previous image with all FRAME bytes.
                 unsafe {
                     ptr::copy(frame, previous, FRAME);
                 }
@@ -68,6 +72,7 @@ impl State {
         let mut timing = Timing::default();
         let mut error = 0;
         if self.prepared {
+            // SAFETY: A prepared dither controller retains its mixed state between scans.
             error = unsafe { ssd1681_vendor_mixed_resume(d, &mut timing) };
         }
         let activation = now();
@@ -92,7 +97,9 @@ impl State {
         log!(c"PLAYER_DITHER_DRIVE,mode,%u,black,%u,white,%u,driven,%u,pending_pixels,%u,prepare_us,%lld,\
             transport_us,%lld,complete_us,%lld",
             self.selected as u32, self.dither_black, self.dither_white, driven,
+            // SAFETY: The guarded drive counters remain initialized after successful scan completion.
             unsafe{(*self.drive).pending_pixels}, masks_done - activation, delivered - masks_done, now() - delivered);
+        // SAFETY: The frame and guarded previous image span FRAME bytes and copy allows overlap.
         unsafe {
             ptr::copy(frame, previous, FRAME);
         }
@@ -126,6 +133,7 @@ impl State {
     ) -> Result<(u32, i64, i64), i32> {
         let black = BLACK.as_ptr();
         let white = WHITE.as_ptr();
+        // SAFETY: Dither mode owns the counters and prepares two separate writable masks from the live frame.
         let driven = unsafe {
             drive_counters_prepare(
                 self.drive,
@@ -138,6 +146,7 @@ impl State {
         };
         let masks_done = now();
         if error == 0 {
+            // SAFETY: Preparation completed and both frame masks remain live for synchronous transfer.
             error = unsafe { ssd1681_vendor_mixed_scan(d, black, white, FRAME, timing) };
         }
         if error != 0 {
@@ -145,6 +154,7 @@ impl State {
             return Err(error);
         }
         let delivered = now();
+        // SAFETY: Accounting runs after transport with the same counters and prepared masks.
         unsafe {
             drive_counters_complete(self.drive, black, white);
         }
