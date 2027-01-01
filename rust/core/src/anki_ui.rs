@@ -39,7 +39,8 @@ unsafe extern "C" {
     ) -> bool;
     fn fopen(path: *const c_char, mode: *const c_char) -> *mut c_void;
     fn fclose(file: *mut c_void) -> c_int;
-    fn fscanf(file: *mut c_void, format: *const c_char, ...) -> c_int;
+    fn fread(buffer: *mut c_void, size: usize, count: usize, file: *mut c_void) -> usize;
+    fn ferror(file: *mut c_void) -> c_int;
     fn fprintf(file: *mut c_void, format: *const c_char, ...) -> c_int;
     fn fflush(file: *mut c_void) -> c_int;
     fn fileno(file: *mut c_void) -> c_int;
