@@ -49,10 +49,33 @@ unsafe extern "C" {
     #[cfg(not(target_arch = "xtensa"))]
     fn host_log(level: c_char, tag: *const c_char, format: *const c_char, ...);
 }
-struct Buffer(*mut u8);
-impl Buffer {
-    fn new(size: usize) -> Option<Self> {
-        let data = unsafe { malloc(size) }.cast::<u8>();
+fn storage_root() -> &'static [u8] {
+    // SAFETY: The storage backend returns the static terminated SD root.
+    unsafe { CStr::from_ptr(game_storage_root()) }.to_bytes()
+}
+
+fn mounted() -> bool {
+    // SAFETY: Preset I/O runs on the application task, which owns the card outside USB mode.
+    unsafe { game_storage_mount() == 0 }
+}
+
+fn field(value: &[c_char]) -> &[u8] {
+    // SAFETY: c_char has byte layout and every bit pattern is valid for u8. The borrow is unchanged.
+    let bytes = unsafe { core::slice::from_raw_parts(value.as_ptr().cast::<u8>(), value.len()) };
+    bytes.split(|&b| b == 0).next().unwrap_or_default()
+}
+
+fn reserved(preset: &Preset) -> bool {
+    let name = &preset.name;
+    // SAFETY: The explicit terminator check bounds the C string to this borrowed name field.
+    name.contains(&0) && unsafe { display_preset_is_default_name(name.as_ptr()) }
+}
+
+struct Buffer<const N: usize>(*mut u8);
+impl<const N: usize> Buffer<N> {
+    fn new() -> Option<Self> {
+        // SAFETY: Scratch storage is byte-aligned, and callers only receive successful allocations.
+        let data = unsafe { malloc(N) }.cast::<u8>();
         if data.is_null() {
             None
         } else {
@@ -60,8 +83,9 @@ impl Buffer {
         }
     }
 }
-impl Drop for Buffer {
+impl<const N: usize> Drop for Buffer<N> {
     fn drop(&mut self) {
+        // SAFETY: The sole owner releases its non-null malloc result after all preset I/O.
         unsafe {
             free(self.0.cast());
         }
@@ -70,6 +94,7 @@ impl Drop for Buffer {
 struct Dir(*mut c_void);
 impl Drop for Dir {
     fn drop(&mut self) {
+        // SAFETY: Dir takes ownership only after opendir succeeds and closes the stream once.
         unsafe {
             closedir(self.0);
         }
@@ -111,7 +136,7 @@ fn mode_directory(mode: u32) -> Option<Path<192>> {
         _ => return None,
     };
     let mut path = Path::new();
-    path.append(unsafe { CStr::from_ptr(game_storage_root()) }.to_bytes())?;
+    path.append(storage_root())?;
     path.append(b"/inkboy/presets/")?;
     path.append(name)?;
     Some(path)
@@ -136,6 +161,7 @@ fn copy_name<const N: usize>(bytes: &[u8]) -> [c_char; N] {
     output
 }
 
+mod log;
 mod read;
 mod write;
 use read::scan;
