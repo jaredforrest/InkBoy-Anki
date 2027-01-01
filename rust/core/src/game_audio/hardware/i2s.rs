@@ -97,6 +97,7 @@ fn standard(cfg: Config, rate: u32) -> Buffer<44> {
 }
 pub(super) fn start(cfg: Config, rate: u32) -> Result<(), i32> {
     let mut tx = ptr::null_mut();
+    // SAFETY: Channel and mode buffers live through their SDK calls. Only TX is requested and saved for cleanup.
     unsafe {
         check(i2s_new_channel(
             channel(cfg).0.as_ptr(),
@@ -124,6 +125,7 @@ pub(super) fn start(cfg: Config, rate: u32) -> Result<(), i32> {
 pub(super) fn release() {
     let tx = TX.swap(ptr::null_mut(), SeqCst);
     if !tx.is_null() {
+        // SAFETY: The worker took the sole TX handle and disables an enabled channel before deleting it.
         unsafe {
             if ENABLED.swap(false, SeqCst) {
                 i2s_channel_disable(tx);
@@ -144,6 +146,7 @@ fn clear(tx: Handle) -> bool {
     while done < total {
         let n = (total - done).min(SILENCE.len());
         let mut loaded = 0;
+        // SAFETY: The disabled channel consumes at most SILENCE.len() bytes with a writable byte-count output.
         if unsafe { i2s_channel_preload_data(tx, SILENCE.as_ptr(), n, &mut loaded) } != 0
             || loaded != n
         {
@@ -166,6 +169,7 @@ extern "C" fn inkboy_audio_output_state(active: bool) -> bool {
     }
     let tx = TX.load(SeqCst);
     if ENABLED.load(SeqCst) {
+        // SAFETY: ENABLED is set only after successful activation of the worker-owned TX handle.
         if unsafe { i2s_channel_disable(tx) } != 0 {
             return false;
         }
@@ -174,6 +178,7 @@ extern "C" fn inkboy_audio_output_state(active: bool) -> bool {
     if !active {
         return true;
     }
+    // SAFETY: The live channel is disabled and successfully preloaded before reactivation.
     if !clear(tx) || unsafe { i2s_channel_enable(tx) } != 0 {
         return false;
     }
@@ -187,6 +192,7 @@ extern "C" fn inkboy_audio_tx_ready() -> bool {
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_audio_write(stereo: *const i16, samples: usize) -> bool {
     let mut written = 0;
+    // SAFETY: The worker holds the stereo buffer with two initialized i16 values per bounded sample frame.
     unsafe {
         i2s_channel_write(TX.load(SeqCst), stereo, samples * 4, &mut written, 50) == 0
             && written == samples * 4

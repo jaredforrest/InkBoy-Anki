@@ -34,6 +34,7 @@ extern "C" fn read(_: Handle, reg: i32, width: i32, data: *mut u8, n: i32) -> i3
     if width != 1 || dev.is_null() || data.is_null() || n <= 0 {
         return -1;
     }
+    // SAFETY: The driver provides n writable bytes and the register byte lives through the synchronous read.
     remember(unsafe { i2c_master_transmit_receive(dev, &(reg as u8), 1, data, n as usize, 100) })
 }
 extern "C" fn write(_: Handle, reg: i32, width: i32, data: *mut u8, n: i32) -> i32 {
@@ -41,7 +42,9 @@ extern "C" fn write(_: Handle, reg: i32, width: i32, data: *mut u8, n: i32) -> i
     if width != 1 || dev.is_null() || data.is_null() || n != 1 {
         return -1;
     }
+    // SAFETY: The checked one-byte write callback supplies a readable byte for this register.
     let pair = [reg as u8, unsafe { *data }];
+    // SAFETY: The registered device remains live as the blocking transfer reads both bytes of pair.
     remember(unsafe { i2c_master_transmit(dev, pair.as_ptr(), 2, 100) })
 }
 // Disable the unused ADC path after enable, preserving the DAC reference.
@@ -57,14 +60,17 @@ static game_audio_es8311_playback_regs: [[u8; 2]; 6] = [
 pub(super) fn start(cfg: Config, rate: u32) -> Result<(), i32> {
     let mut dev = ptr::null_mut();
     let spec = Device::seven_bit(0x18, 100_000);
+    // SAFETY: Power established the bus. spec and the device output last through registration.
     check(unsafe { i2c_master_bus_add_device(BUS.load(SeqCst), &spec, &mut dev) })?;
     DEVICE.store(dev, SeqCst);
     FAILED.store(false, SeqCst);
+    // SAFETY: The constructor consumes the configuration synchronously and retains static control callbacks.
     let codec = unsafe { es8311_codec_new(&mut options()) };
     CODEC.store(codec, SeqCst);
     if codec.is_null() || FAILED.load(SeqCst) {
         return Err(-1);
     }
+    // SAFETY: Successful construction yields a live codec with its operations table at the start.
     let ops = unsafe { &*codec };
     check((ops.format)(codec, &mut format(rate)))?;
     check((ops.enable)(codec, true))?;
@@ -80,6 +86,7 @@ pub(super) fn start(cfg: Config, rate: u32) -> Result<(), i32> {
 pub(super) fn release() {
     let codec = CODEC.swap(ptr::null_mut(), SeqCst);
     if !codec.is_null() {
+        // SAFETY: The slot transferred sole ownership. Close while the device is live, then free the allocation once.
         unsafe {
             ((*codec).mute)(codec, true);
             ((*codec).enable)(codec, false);
@@ -89,6 +96,7 @@ pub(super) fn release() {
     }
     let device = DEVICE.swap(ptr::null_mut(), SeqCst);
     if !device.is_null() {
+        // SAFETY: The codec is closed and this device was taken from its registration slot exactly once.
         unsafe {
             i2c_master_bus_rm_device(device);
         }
@@ -96,11 +104,13 @@ pub(super) fn release() {
 }
 pub(super) fn mute() -> bool {
     let codec = CODEC.load(SeqCst);
+    // SAFETY: Worker ownership keeps the non-null codec live throughout the mute callback.
     !codec.is_null() && unsafe { ((*codec).mute)(codec, true) == 0 } && !FAILED.load(SeqCst)
 }
 pub(super) fn unmute(db: f32) -> bool {
     let codec = CODEC.load(SeqCst);
     !codec.is_null()
+        // SAFETY: The worker owns the codec across both calls and neither callback releases it.
         && unsafe { ((*codec).volume)(codec, db) == 0 && ((*codec).mute)(codec, false) == 0 }
         && !FAILED.load(SeqCst)
 }

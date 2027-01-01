@@ -93,6 +93,7 @@ extern "C" fn inkboy_audio_task_ready() -> bool {
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_audio_receive(block: *mut AudioBlock) -> bool {
     let h = QUEUE.load(SeqCst);
+    // SAFETY: The caller supplies an exclusive AudioBlock matching the queue item size until receive returns.
     !h.is_null() && unsafe { xQueueReceive(h, block.cast(), 0) == 1 }
 }
 #[unsafe(no_mangle)]
@@ -109,10 +110,12 @@ extern "C" fn inkboy_audio_notify() {
 }
 #[unsafe(no_mangle)]
 pub(crate) extern "C" fn inkboy_audio_delay(ticks: u32) {
+    // SAFETY: The caller is a schedulable task outside the audio critical section.
     unsafe { vTaskDelay(ticks) }
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_audio_ticks() -> u32 {
+    // SAFETY: The scheduler is running when the audio worker reads the tick count.
     unsafe { xTaskGetTickCount() }
 }
 #[unsafe(no_mangle)]
