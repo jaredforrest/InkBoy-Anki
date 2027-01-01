@@ -71,12 +71,14 @@ unsafe extern "C" {
 struct Buffer(*mut c_void);
 impl Buffer {
     fn allocate(size: usize) -> Option<Self> {
+        // SAFETY: malloc accepts a byte count. No access occurs until the returned pointer is checked.
         let pointer = unsafe { malloc(size) };
-        (!pointer.is_null()).then_some(Self(pointer))
+        (!pointer.is_null()).then(|| Self(pointer))
     }
 }
 impl Drop for Buffer {
     fn drop(&mut self) {
+        // SAFETY: Buffer owns the unmodified malloc base. No callback retains it after return.
         unsafe { free(self.0) };
     }
 }
@@ -84,12 +86,14 @@ impl Drop for Buffer {
 struct Decoder(*mut c_void);
 impl Decoder {
     fn new() -> Option<Self> {
+        // SAFETY: the constructor takes no inputs. Only its non-null result becomes a decoder.
         let pointer = unsafe { ZSTD_createDCtx() };
-        (!pointer.is_null()).then_some(Self(pointer))
+        (!pointer.is_null()).then(|| Self(pointer))
     }
 }
 impl Drop for Decoder {
     fn drop(&mut self) {
+        // SAFETY: the unique context came from ZSTD_createDCtx and all stream calls have returned.
         unsafe { ZSTD_freeDCtx(self.0) };
     }
 }
@@ -100,11 +104,13 @@ struct Opened {
 }
 impl Drop for Opened {
     fn drop(&mut self) {
+        // SAFETY: the guard is installed once per open attempt and dropped while its transport is still live.
         unsafe { (self.close)(self.context) };
     }
 }
 
 fn error(code: usize) -> bool {
+    // SAFETY: the classifier accepts all size_t values, including encoded failures.
     unsafe { ZSTD_isError(code) != 0 }
 }
 

@@ -10,9 +10,13 @@ struct ResponseSink {
     context: *mut c_void,
 }
 
-unsafe fn receive(
-    transport: &Transport,
+struct Reader {
     read: Read,
+    context: *mut c_void,
+}
+
+unsafe fn receive(
+    reader: Reader,
     input: &Buffer,
     output: &Buffer,
     decoder: &Decoder,
@@ -26,7 +30,8 @@ unsafe fn receive(
     let (mut total, mut remaining) = (0, 1);
     let mut received = false;
     loop {
-        let count = unsafe { read(transport.context, input.0, BUFFER) };
+        // SAFETY: read is paired with its open context and may fill at most the supplied BUFFER bytes.
+        let count = unsafe { (reader.read)(reader.context, input.0, BUFFER) };
         if count < 0 || count as usize > BUFFER {
             return None;
         }
@@ -46,6 +51,7 @@ unsafe fn receive(
                 pos: 0,
             };
             let previous = incoming.pos;
+            // SAFETY: count was bounded above. The input and output allocations are distinct and the decoder is live.
             remaining = unsafe { ZSTD_decompressStream(decoder.0, &mut outgoing, &mut incoming) };
             if error(remaining)
                 || outgoing.pos > limit - total
@@ -53,6 +59,7 @@ unsafe fn receive(
             {
                 return None;
             }
+            // SAFETY: the decoder initialized this prefix and the sink may borrow it only until return.
             if outgoing.pos != 0 && !unsafe { sink(context, output.0, outgoing.pos) } {
                 return None;
             }
@@ -61,27 +68,37 @@ unsafe fn receive(
     }
     Some(received && remaining == 0)
 }
-unsafe fn request(
-    transport: &Transport,
+struct Request {
     method: *const c_char,
     header: *const c_char,
     json: *const c_char,
     length: usize,
-    response: ResponseSink,
-) -> Option<bool> {
+}
+
+unsafe fn request(transport: &Transport, request: Request, response: ResponseSink) -> Option<bool> {
+    let Request {
+        method,
+        header,
+        json,
+        length,
+    } = request;
     let (open, read, close) = (transport.open?, transport.read?, transport.close?);
+    // SAFETY: length has already been capped at MAX_REQUEST (1 MiB), below the codec input limit.
     let bound = unsafe { ZSTD_compressBound(length) };
     let compressed = Buffer::allocate(bound)?;
     let input = Buffer::allocate(BUFFER)?;
     let output = Buffer::allocate(BUFFER)?;
     let decoder = Decoder::new()?;
+    // SAFETY: decoder is a fresh, exclusive context. The pinned codec accepts a 22-bit window cap.
     if error(unsafe { ZSTD_DCtx_setParameter(decoder.0, WINDOW_LOG_MAX, 22) }) {
         return None;
     }
+    // SAFETY: json supplies length bytes and the separate destination has the codec’s full bound.
     let compressed_length = unsafe { ZSTD_compress(compressed.0, bound, json.cast(), length, 1) };
     if error(compressed_length) {
         return None;
     }
+    // SAFETY: both strings and the compressed byte range stay live through this synchronous open.
     let status = unsafe {
         open(
             transport.context,
@@ -98,11 +115,19 @@ unsafe fn request(
     if status != 200 {
         return None;
     }
-    unsafe { receive(transport, read, &input, &output, &decoder, response) }
+    let reader = Reader {
+        read,
+        context: transport.context,
+    };
+    // SAFETY: HTTP 200 opened the reader. Its guard, decoder and both BUFFER-byte
+    // allocations remain live until the final synchronous sink call returns.
+    unsafe { receive(reader, &input, &output, &decoder, response) }
 }
 /// # Safety
 /// Transport and callbacks must be valid for the request. Method/header are C
-/// strings; JSON must contain length readable bytes.
+/// strings. JSON must contain length readable bytes. The read callback must
+/// initialize exactly the reported prefix within capacity. Callbacks must
+/// not retain borrowed buffers, and close must accept a failed open attempt.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn anki_wire_request(
     transport: *const Transport,
@@ -117,16 +142,20 @@ pub unsafe extern "C" fn anki_wire_request(
     if method.is_null() || header.is_null() || json.is_null() || length > MAX_REQUEST {
         return false;
     }
+    // SAFETY: any non-null table is aligned and initialized for the full synchronous request.
     let (Some(transport), Some(sink)) = (unsafe { transport.as_ref() }, sink) else {
         return false;
     };
+    // SAFETY: the validated inputs and caller-owned contexts outlive the request and its cleanup guard.
     unsafe {
         request(
             transport,
-            method,
-            header,
-            json,
-            length,
+            Request {
+                method,
+                header,
+                json,
+                length,
+            },
             ResponseSink {
                 limit,
                 sink,

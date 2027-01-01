@@ -105,14 +105,18 @@ unsafe fn read_metadata(card: &Card, review_id: i64, elapsed_ms: u32) -> Option<
     Some(data)
 }
 
-unsafe fn record(
-    card: &Card,
-    config: &Config,
-    time: &Time,
+struct Grade {
     review_id: i64,
     rating: u32,
     elapsed_ms: u32,
-) -> Option<Json> {
+}
+
+unsafe fn record(card: &Card, config: &Config, time: &Time, grade: Grade) -> Option<Json> {
+    let Grade {
+        review_id,
+        rating,
+        elapsed_ms,
+    } = grade;
     // SAFETY: The caller retains the card and its optional C metadata for the entire review.
     let data = unsafe { read_metadata(card, review_id, elapsed_ms) }?;
     let old = old_card(card, &data);
@@ -151,7 +155,8 @@ unsafe fn record(
 }
 
 /// # Safety
-/// Card, config and time must be valid initialized objects.
+/// Card, config and time must be valid initialized objects. Optional card data
+/// must remain a readable NUL-terminated string until encoding finishes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn anki_review_record(
     card: *const Card,
@@ -167,7 +172,11 @@ pub unsafe extern "C" fn anki_review_record(
     else {
         return ptr::null_mut();
     };
+    let grade = Grade {
+        review_id,
+        rating,
+        elapsed_ms,
+    };
     // SAFETY: The inputs were checked above and the card retains its metadata during encoding.
-    unsafe { record(card, config, time, review_id, rating, elapsed_ms) }
-        .map_or(ptr::null_mut(), Json::into_raw)
+    unsafe { record(card, config, time, grade) }.map_or(ptr::null_mut(), Json::into_raw)
 }
