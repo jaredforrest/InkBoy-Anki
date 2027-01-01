@@ -1,4 +1,4 @@
-use super::ROWS;
+use super::{Image, ROWS, Words};
 
 pub(super) fn flips(diff: u32) -> u32 {
     (diff | (diff >> 1)) & 0x55555555
@@ -27,11 +27,12 @@ pub(super) fn half(small: bool, tile: usize) -> u32 {
         0xffff
     }
 }
-pub(super) unsafe fn word(image: *const u8, index: usize) -> u32 {
-    unsafe { image.cast::<u32>().add(index).read_unaligned() }
+pub(super) fn mark(word: &mut [u8; 4], bits: u32) {
+    *word = (u32::from_ne_bytes(*word) | bits).to_ne_bytes();
 }
-pub(super) unsafe fn set_word(image: *mut u8, index: usize, value: u32) {
-    unsafe {
-        image.cast::<u32>().add(index).write_unaligned(value);
+
+pub(super) fn copy_anchor(anchor: &mut Words, image: &Image) {
+    for (dst, src) in anchor.iter_mut().zip(image) {
+        *dst = u32::from_ne_bytes(*src);
     }
 }

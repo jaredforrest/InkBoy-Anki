@@ -1,17 +1,17 @@
 use super::{
-    EXPIRY, GROUP_BYTES, Groups, QUIET, ROWS, Regions, WORDS, flips, neighbors, ptr, spread, tiles,
-    word,
+    EXPIRY, GROUP_BYTES, Groups, Image, QUIET, ROWS, Regions, copy_anchor, flips, neighbors,
+    spread, tiles,
 };
 
 impl Groups {
-    unsafe fn scene(&self, image: *const u8) -> bool {
+    fn scene(&self, image: &Image) -> bool {
         if self.broad == 0 || self.broad > 24 {
             return false;
         }
         let mut changed = 0;
         let mut regions = 0u32;
-        for i in 0..WORDS {
-            let diff = flips(unsafe { word(image, i) } ^ self.anchor[i]);
+        for (i, bytes) in image.iter().enumerate() {
+            let diff = flips(u32::from_ne_bytes(*bytes) ^ self.anchor[i]);
             if diff == 0 {
                 continue;
             }
@@ -34,13 +34,11 @@ impl Groups {
             self.broad = self.slot.wrapping_sub(self.burst_start).wrapping_add(1);
         }
     }
-    unsafe fn fade(&mut self, image: *const u8, changed: bool, black: bool) -> bool {
-        let returned = self.from_black && changed;
+    fn fade(&mut self, image: &Image, changed: u32, black: bool) -> bool {
+        let returned = self.from_black && changed != 0;
         if returned {
             self.dirty.fill(0);
-            unsafe {
-                ptr::copy_nonoverlapping(image, self.anchor.as_mut_ptr().cast(), GROUP_BYTES);
-            }
+            copy_anchor(&mut self.anchor, image);
             self.pending = false;
             self.broad = 0;
             self.from_black = false;
@@ -53,7 +51,7 @@ impl Groups {
         }
         returned
     }
-    unsafe fn sample(&mut self, image: *const u8, activity: &mut [u32; ROWS]) -> (u32, bool) {
+    fn sample(&mut self, image: &Image, activity: &mut [u32; ROWS]) -> (u32, bool) {
         let (small, edge, per) = (self.small_tiles, self.edge(), self.per());
         let word_mask = (1u32 << per) - 1;
         let mut changed = 0;
@@ -63,7 +61,7 @@ impl Groups {
             for y in row * edge..(row + 1) * edge {
                 for col in 0..10 {
                     let i = y * 10 + col;
-                    let now = unsafe { word(image, i) };
+                    let now = u32::from_ne_bytes(image[i]);
                     let diff = now ^ self.previous[i];
                     all &= now;
                     if diff == 0 {
@@ -155,17 +153,17 @@ impl Groups {
         self.regions.trail[..rows].copy_from_slice(&blocked[..rows]);
     }
 
-    pub(super) unsafe fn assess(&mut self, image: *const u8) -> ([u32; ROWS], bool) {
+    pub(super) fn assess(&mut self, image: &Image) -> ([u32; ROWS], bool) {
         let index = self.slot as usize % QUIET;
         self.slot = self.slot.wrapping_add(1);
         let mut activity = [0; ROWS];
-        let (changed, black) = unsafe { self.sample(image, &mut activity) };
+        let (changed, black) = self.sample(image, &mut activity);
         self.regions.recent[index] = activity;
         if changed != 0 {
             self.quiet = 0;
             self.track_burst(changed);
         }
-        if unsafe { self.fade(image, changed != 0, black) } {
+        if self.fade(image, changed, black) {
             self.regions = Regions::default();
             activity.fill(0);
         }
@@ -173,10 +171,8 @@ impl Groups {
         if changed == 0 && self.quiet < QUIET {
             self.quiet += 1;
             if self.quiet == QUIET {
-                scene = unsafe { self.scene(image) };
-                unsafe {
-                    ptr::copy_nonoverlapping(image, self.anchor.as_mut_ptr().cast(), GROUP_BYTES);
-                }
+                scene = self.scene(image);
+                copy_anchor(&mut self.anchor, image);
                 self.broad = 0;
             }
         }

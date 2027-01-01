@@ -18,6 +18,9 @@ const RANKS: [u8; 64] = [
     15, 31, 6, 37, 50, 18, 4, 10, 25, 47, 61, 14, 29, 62, 34,
 ];
 type Words = [u32; WORDS];
+// Packed frames may be byte aligned. A word is exactly four native-order bytes.
+type Image = [[u8; 4]; WORDS];
+const _: () = assert!(size_of::<Image>() == GROUP_BYTES);
 #[derive(Default)]
 struct Regions {
     trail: [u32; ROWS],
@@ -73,7 +76,7 @@ fn rank(x: usize, y: usize) -> usize {
     usize::from(RANKS[((y + salt as usize) & 7) * 8 + ((x + (salt >> 3) as usize) & 7)])
 }
 mod tiles;
-use tiles::{flips, half, neighbors, set_word, spread, tiles, word};
+use tiles::{copy_anchor, flips, half, mark, neighbors, spread, tiles};
 fn valid_tuning(t: &Recovery) -> bool {
     matches!(t.black_pulses, 1 | 2 | 4 | 6)
         && (4..=8).contains(&t.light_halves)
@@ -109,17 +112,21 @@ pub unsafe extern "C" fn gray_recovery_create(
     tuning: *const Recovery,
     scene_refresh: bool,
 ) -> *mut GrayRecovery {
+    // SAFETY: the caller supplies null or an initialized Recovery for the duration of this copy.
     let Some(tuning) = (unsafe { tuning.as_ref() }) else {
         return ptr::null_mut();
     };
     if !valid_tuning(tuning) || packed.is_null() {
         return ptr::null_mut();
     }
+    // SAFETY: the requested heap block covers the handle and its fixed-size integer mask arrays.
     let memory = unsafe { heap_caps_malloc(mem::size_of::<GrayRecovery>(), (1 << 10) | (1 << 2)) }
         .cast::<GrayRecovery>();
     if memory.is_null() {
         return memory;
     }
+    // SAFETY: this fresh, aligned allocation is disjoint from the 5760-byte input.
+    // Groups contains only integers, bools and arrays, all valid when zeroed.
     unsafe {
         ptr::write_bytes(memory, 0, 1);
         ptr::addr_of_mut!((*memory).tuning).write(*tuning);
@@ -140,13 +147,16 @@ pub unsafe extern "C" fn gray_recovery_create(
     memory
 }
 /// # Safety
-/// recovery is a live uniquely borrowed handle and packed points to a writable packed emulator frame.
+/// recovery is a live unique handle. packed is a separate, exclusively owned, initialized 5760-byte frame.
 /// Previous display dose use has completed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gray_recovery_frame(recovery: *mut GrayRecovery, packed: *mut u8) -> bool {
+    // SAFETY: the frame operation exclusively borrows the live recovery handle.
     let recovery = unsafe { &mut *recovery };
     let s = &mut recovery.groups;
-    let launched = unsafe { s.frame(packed) };
+    // SAFETY: Image has alignment one and spans the caller's complete 160 by 144 two-bit frame.
+    let image = unsafe { &mut *packed.cast::<Image>() };
+    let launched = s.frame(image);
     let mask = |index: usize, selected: bool| {
         if selected {
             s.black[index].as_ptr().cast()
@@ -154,6 +164,7 @@ pub unsafe extern "C" fn gray_recovery_frame(recovery: *mut GrayRecovery, packed
             ptr::null()
         }
     };
+    // SAFETY: selected masks are handle-owned arrays valid until the next frame or destruction.
     unsafe {
         fast_display_set_gray_doses(Doses {
             launched: mask(0, launched),
@@ -174,6 +185,7 @@ pub unsafe extern "C" fn gray_recovery_destroy(recovery: *mut GrayRecovery) {
     if recovery.is_null() {
         return;
     }
+    // SAFETY: the caller drained display work. Clear every retained mask before freeing the handle once.
     unsafe {
         fast_display_set_gray_doses(Doses {
             launched: ptr::null(),

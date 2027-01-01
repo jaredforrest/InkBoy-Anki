@@ -1,20 +1,18 @@
-use super::{Groups, ROWS, half, neighbors, set_word, spread, word};
+use super::{Groups, Image, ROWS, half, mark, neighbors, spread};
 
 impl Groups {
-    unsafe fn tail_word(&mut self, image: *mut u8, i: usize, mask: u32, hold: bool) -> u32 {
+    fn tail_word(&mut self, image: &mut Image, i: usize, mask: u32, hold: bool) -> u32 {
         let active = self.black[0][i] & mask;
         if !hold {
             self.black[1][i] = (self.black[1][i] & !mask) | active;
             self.black[0][i] &= !mask;
         } else if active != 0 {
-            unsafe {
-                set_word(image, i, word(image, i) | (active * 3));
-            }
+            mark(&mut image[i], active * 3);
         }
         active
     }
 
-    unsafe fn tail(&mut self, image: *mut u8, hold: bool) -> bool {
+    fn tail(&mut self, image: &mut Image, hold: bool) -> bool {
         let (small, edge) = (self.small_tiles, self.edge());
         let shift = usize::from(small);
         let mut selected = 0;
@@ -26,13 +24,13 @@ impl Groups {
                 let mask = half(small, tile);
                 let start = row * edge * 10 + (tile >> shift);
                 for i in (start..start + edge * 10).step_by(10) {
-                    selected |= unsafe { self.tail_word(image, i, mask, hold) };
+                    selected |= self.tail_word(image, i, mask, hold);
                 }
             }
         }
         selected != 0
     }
-    unsafe fn launch(&mut self, image: *mut u8, ready: &[u32; ROWS], whole: bool) -> bool {
+    fn launch(&mut self, image: &mut Image, ready: &[u32; ROWS], whole: bool) -> bool {
         let (small, edge) = (self.small_tiles, self.edge());
         let shift = usize::from(small);
         let (mut started, mut pending) = (0, 0);
@@ -58,9 +56,7 @@ impl Groups {
                     self.black[0][i] = (self.black[0][i] & !mask) | add;
                     if add != 0 {
                         self.dirty[i] &= !add;
-                        unsafe {
-                            set_word(image, i, word(image, i) | (add * 3));
-                        }
+                        mark(&mut image[i], add * 3);
                     }
                 }
                 if selected != 0 {
@@ -84,7 +80,7 @@ impl Groups {
         true
     }
 
-    unsafe fn advance_tail(&mut self, image: *mut u8) -> bool {
+    fn advance_tail(&mut self, image: &mut Image) -> bool {
         self.returning[1] = self.returning[0];
         self.returning[0] = self.releasing;
         if self.returning[1] {
@@ -98,7 +94,7 @@ impl Groups {
         if self.tail != 0 {
             self.tail -= 1;
             let hold = self.tail != 0;
-            let selected = unsafe { self.tail(image, hold) };
+            let selected = self.tail(image, hold);
             if hold {
                 return false;
             }
@@ -107,10 +103,10 @@ impl Groups {
         true
     }
 
-    pub(super) unsafe fn frame(&mut self, image: *mut u8) -> bool {
+    pub(super) fn frame(&mut self, image: &mut Image) -> bool {
         let (rows, all) = (self.rows(), self.all());
-        let (blocked, scene) = unsafe { self.assess(image) };
-        if !unsafe { self.advance_tail(image) } {
+        let (blocked, scene) = self.assess(image);
+        if !self.advance_tail(image) {
             return false;
         }
         if self.regions.pan_quiet != 0 || (self.broad != 0 && self.broad <= 24) {
@@ -139,7 +135,7 @@ impl Groups {
         }
         let whole = scene || (self.one_pass && self.regions.after_pan);
         self.regions.after_pan = false;
-        let started = unsafe { self.launch(image, &ready, whole) };
+        let started = self.launch(image, &ready, whole);
         self.phase = (self.phase + 1) % self.groups;
         if !self.pending || whole {
             self.sweeping = false;
