@@ -81,6 +81,7 @@ fn save_custom(tuning: &Recovery) {
     if !editing
         && config.custom_saved
         && config.custom != *tuning
+        // SAFETY: the title, question and replacement action are static C strings.
         && !unsafe {
             menu_confirm(
                 c"CUSTOM GRAPHICS".as_ptr(),
@@ -96,6 +97,7 @@ fn save_custom(tuning: &Recovery) {
     } else {
         config.graphics
     };
+    // SAFETY: the serializer reads the borrowed tuning into its own byte array before committing.
     if unsafe { settings_ui_save_recovery(tuning, base) } != 0 {
         notice(c"COULD NOT SAVE SETTING", c"PREVIOUS VALUE KEPT");
         return;
@@ -103,6 +105,7 @@ fn save_custom(tuning: &Recovery) {
     config.custom = *tuning;
     config.custom_base = base;
     config.custom_saved = true;
+    // SAFETY: the display owner provides an initialized local copy with the new custom values.
     unsafe {
         display_config::display_config_set(&config);
     }
@@ -135,6 +138,7 @@ pub(super) fn recovery_settings() {
     let mut selected = 0;
     while !screen_failed() {
         let config = display_config::display_config_get();
+        // SAFETY: config lives throughout this iteration. A non-null profile is static or borrows its custom field.
         let Some(tuning) = (unsafe { display_config::display_config_recovery(&config).as_ref() })
         else {
             return;

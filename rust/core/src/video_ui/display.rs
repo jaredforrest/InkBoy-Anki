@@ -30,13 +30,10 @@ fn advanced() {
             c"TRANSITION TEST".as_ptr(),
             c"RECOVERY TUNING".as_ptr(),
         ];
-        let count = if !gray {
-            2
-        } else if unsafe { display_config::display_config_recovery(&config) }.is_null() {
-            3
-        } else {
-            4
-        };
+        // SAFETY: the local config outlives the null check on its recovery profile.
+        let recovery =
+            gray && !unsafe { display_config::display_config_recovery(&config) }.is_null();
+        let count = 2 + usize::from(gray) + usize::from(recovery);
         // SAFETY: the preset label stays in scope alongside the static tuning names.
         match unsafe {
             choose(
@@ -48,8 +45,10 @@ fn advanced() {
         } {
             c if c < 0 => return,
             0 => preset_ui_open(),
+            // SAFETY: the display task enters gray tuning only after the chooser released the panel.
             1 if gray => unsafe { gray_settings_ui_open() },
             1 => dither_settings(),
+            // SAFETY: only gray mode exposes this row and the menu has released the panel for the test.
             2 => unsafe { gray_settings_ui_transition_test() },
             _ => recovery_settings(),
         }
@@ -57,11 +56,14 @@ fn advanced() {
 }
 #[cfg(feature = "gdem")]
 fn darkness() {
+    // SAFETY: the five indices select static platform labels, including the factory fallback.
     let items: [*const c_char; 5] =
         core::array::from_fn(|i| unsafe { gdem_darkness_name(i as u32) });
+    // SAFETY: the platform reads the current level atomically, with no outstanding storage borrow.
     let mut selected = unsafe { gdem_darkness() };
     // SAFETY: each darkness name is a static string from the platform level table.
     let choice = unsafe { choose(c"DARKNESS", &items, &mut selected, ptr::null_mut()) };
+    // SAFETY: the chooser returns a visible level index and the save routine checks the VCOM bound.
     if choice >= 0 && !unsafe { gdem_darkness_save(choice as u32) } {
         notice(c"COULD NOT SAVE SETTING", c"PREVIOUS VALUE KEPT");
     }

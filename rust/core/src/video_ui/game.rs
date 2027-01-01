@@ -4,6 +4,7 @@ use super::{
 };
 
 fn save_game(video: &GameVideo) {
+    // SAFETY: the session saves and copies this initialized override before returning to the menu.
     if unsafe { game_session_set_video(video) } != 0 {
         notice(c"COULD NOT SAVE TO THE CARD", c"PREVIOUS VALUE KEPT");
     }
@@ -80,6 +81,8 @@ pub extern "C" fn video_ui_open_game() {
             items[i] = labels[i].ptr();
         }
         items[count] = c"USE GLOBAL SETTINGS".as_ptr();
+        // SAFETY: the paused game keeps its catalog name stable. The menu
+        // receives count local labels plus one literal only when overrides exist.
         let choice = unsafe {
             menu_choose(
                 c"VIDEO SETTINGS".as_ptr(),

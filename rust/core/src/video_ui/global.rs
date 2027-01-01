@@ -13,15 +13,18 @@ pub(super) fn save_global(setting: Setting, value: u32) -> bool {
     if value == previous {
         return true;
     }
+    // SAFETY: the setting key is a static C literal and both preference values pass by value.
     if unsafe { settings_ui_save(setting.key.as_ptr(), value as u8, previous as u8) } != 0 {
         notice(c"COULD NOT SAVE SETTING", c"PREVIOUS VALUE KEPT");
         return false;
     }
     setting.assign(&mut next, value);
+    // SAFETY: the display owner updates a local snapshot, which the setter copies synchronously.
     unsafe {
         display_config::display_config_set(&next);
     }
     #[cfg(target_arch = "xtensa")]
+    // SAFETY: the SDK log consumes the live C key and one unsigned setting value.
     unsafe {
         esp_log_write(
             3,
@@ -32,6 +35,7 @@ pub(super) fn save_global(setting: Setting, value: u32) -> bool {
         );
     }
     #[cfg(not(target_arch = "xtensa"))]
+    // SAFETY: the fixture log consumes the live C key and one unsigned setting value.
     unsafe {
         host_log(
             b'I' as c_char,
@@ -95,10 +99,12 @@ pub(super) fn dither_settings() {
             &mut next.white_pulses
         };
         *value = 1 + ((*value - 1 + if direction > 0 { 1 } else { 7 }) % 8);
+        // SAFETY: next is an owned preset snapshot and activation copies the adjusted pulses.
         if unsafe { preset_ui_activate(&next, true) } != 0 {
             notice(c"COULD NOT SAVE PULSES", c"PREVIOUS VALUE KEPT");
         } else {
             #[cfg(target_arch = "xtensa")]
+            // SAFETY: the SDK log consumes two pulse counts promoted to unsigned ints.
             unsafe {
                 esp_log_write(
                     3,
@@ -109,6 +115,7 @@ pub(super) fn dither_settings() {
                 );
             }
             #[cfg(not(target_arch = "xtensa"))]
+            // SAFETY: the fixture log consumes two pulse counts promoted to unsigned ints.
             unsafe {
                 host_log(
                     b'I' as c_char,

@@ -116,12 +116,14 @@ fn text(label: &CStr) -> &str {
     label.to_str().unwrap_or("")
 }
 fn notice(line1: &CStr, line2: &CStr) {
+    // SAFETY: the two borrowed C strings outlive the modal notice and its static settings title.
     unsafe {
         menu_notice(c"SETTINGS ERROR".as_ptr(), line1.as_ptr(), line2.as_ptr());
     }
 }
 fn rows(config: &DisplayConfig) -> ([Setting; 4], usize) {
     let count = if config.mode == 1 {
+        // SAFETY: the borrowed profile is only tested for null while config remains live.
         if unsafe { display_config::display_config_recovery(config) }.is_null() {
             3
         } else {
