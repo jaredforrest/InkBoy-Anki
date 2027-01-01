@@ -115,12 +115,15 @@ fn edit_tuning(tuning: &Recovery, index: usize) {
     for (i, label) in row.labels.iter().enumerate() {
         options[i] = label.as_ptr();
     }
-    let choice = choose(
-        row.name,
-        &options[..row.labels.len()],
-        &mut current,
-        ptr::null_mut(),
-    );
+    // SAFETY: the option prefix was filled from the static tuning row labels.
+    let choice = unsafe {
+        choose(
+            row.name,
+            &options[..row.labels.len()],
+            &mut current,
+            ptr::null_mut(),
+        )
+    };
     if choice < 0 || row.values[choice as usize] == tuning_value(tuning, index) {
         return;
     }
@@ -154,12 +157,15 @@ pub(super) fn recovery_settings() {
             ))
         );
         let items = labels.each_ref().map(Label::ptr);
-        let choice = choose(
-            c"RECOVERY TUNING",
-            &items[..6 + usize::from(config.graphics == 3)],
-            &mut selected,
-            ptr::null_mut(),
-        );
+        // SAFETY: the displayed labels keep their terminated storage through this modal interaction.
+        let choice = unsafe {
+            choose(
+                c"RECOVERY TUNING",
+                &items[..6 + usize::from(config.graphics == 3)],
+                &mut selected,
+                ptr::null_mut(),
+            )
+        };
         if choice < 0 {
             return;
         }

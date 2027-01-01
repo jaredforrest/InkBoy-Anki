@@ -52,12 +52,15 @@ pub(super) fn change_global(setting: Setting) {
     }
     let count = setting.choices(&config);
     let items: [*const c_char; 4] = core::array::from_fn(|i| setting.label(i as u32));
-    let choice = choose(
-        setting.title,
-        &items[..count],
-        &mut selected,
-        ptr::null_mut(),
-    );
+    // SAFETY: the profile label functions return static C strings for every choice.
+    let choice = unsafe {
+        choose(
+            setting.title,
+            &items[..count],
+            &mut selected,
+            ptr::null_mut(),
+        )
+    };
     if choice >= 0 {
         save_global(setting, choice as u32);
     }
@@ -71,12 +74,15 @@ pub(super) fn dither_settings() {
         let _ = write!(black, "BLACK PULSES: {}", config.dither_black_pulses);
         let _ = write!(white, "WHITE PULSES: {}", config.dither_white_pulses);
         let mut direction = 1;
-        let choice = choose(
-            c"DITHERED TUNING",
-            &[black.ptr(), white.ptr()],
-            &mut selected,
-            &mut direction,
-        );
+        // SAFETY: black and white own terminated buffers and direction is a separate local.
+        let choice = unsafe {
+            choose(
+                c"DITHERED TUNING",
+                &[black.ptr(), white.ptr()],
+                &mut selected,
+                &mut direction,
+            )
+        };
         if choice < 0 {
             return;
         }

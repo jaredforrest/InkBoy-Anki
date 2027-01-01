@@ -9,7 +9,8 @@ use super::{
 fn select_transport(connections: [&CStr; 3]) -> bool {
     let mut transport = unsafe { controller_saved() };
     let items = connections.map(CStr::as_ptr);
-    let choice = choose(c"CONNECTION", &items, &mut transport, ptr::null_mut());
+    // SAFETY: the three connection names are C literals and no direction output is requested.
+    let choice = unsafe { choose(c"CONNECTION", &items, &mut transport, ptr::null_mut()) };
     if choice < 0
         || (choice as u32 == unsafe { controller_saved() }
             && choice as u32 == unsafe { controller_transport() }
@@ -67,7 +68,8 @@ pub(super) fn controller_settings() {
                 .unwrap_or("")
         );
         let items = [connection.ptr(), c"MAP BUTTONS".as_ptr()];
-        let choice = choose(c"CONTROLLER", &items, &mut selected, ptr::null_mut());
+        // SAFETY: connection remains terminated and live alongside the static button label.
+        let choice = unsafe { choose(c"CONTROLLER", &items, &mut selected, ptr::null_mut()) };
         if choice < 0 {
             return;
         }
@@ -93,7 +95,8 @@ pub(super) fn sound_settings() {
         let _ = write!(level, "VOLUME: {volume}");
         let items = [label.ptr(), level.ptr()];
         let mut direction = 1;
-        let choice = choose(c"SOUND", &items, &mut selected, &mut direction);
+        // SAFETY: both formatted labels and the separate direction output stay local to this interaction.
+        let choice = unsafe { choose(c"SOUND", &items, &mut selected, &mut direction) };
         if choice < 0 {
             return;
         }
@@ -145,7 +148,8 @@ pub(super) fn fps_settings() {
             "SHOW FPS: {}",
             if config.show_fps { "ON" } else { "OFF" }
         );
-        if choose(c"FPS", &[label.ptr()], &mut selected, ptr::null_mut()) < 0 {
+        // SAFETY: the FPS label owns its trailing NUL through the synchronous call.
+        if unsafe { choose(c"FPS", &[label.ptr()], &mut selected, ptr::null_mut()) } < 0 {
             return;
         }
         if !save(

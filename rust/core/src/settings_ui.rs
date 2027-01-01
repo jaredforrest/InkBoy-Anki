@@ -111,12 +111,17 @@ pub unsafe extern "C" fn settings_ui_save(key: *const c_char, next: u8, previous
     }
     error
 }
-fn choose(
+/// # Safety
+/// Keep the item strings readable until return and provide either a null
+/// direction or a separate writable int. Call from the foreground menu task.
+pub(crate) unsafe fn choose(
     title: &CStr,
     items: &[*const c_char],
     selected: &mut u32,
     direction: *mut c_int,
 ) -> c_int {
+    // SAFETY: the slice supplies exactly the advertised pointer count,
+    // selected is exclusive and the menu borrows all titles and rows synchronously.
     unsafe {
         menu_choose(
             title.as_ptr(),
@@ -153,7 +158,8 @@ pub extern "C" fn settings_ui_open() {
         &regular[..]
     };
     while !screen_failed() {
-        match choose(c"SETTINGS", items, &mut selected, ptr::null_mut()) {
+        // SAFETY: both board variants use static labels and request no direction output.
+        match unsafe { choose(c"SETTINGS", items, &mut selected, ptr::null_mut()) } {
             c if c < 0 => return,
             0 => unsafe { video_ui_open() },
             1 => controller_settings(),

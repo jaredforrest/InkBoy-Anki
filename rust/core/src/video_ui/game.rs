@@ -29,12 +29,15 @@ fn change_game(setting: Setting) {
     } else {
         0
     };
-    let choice = choose(
-        setting.title,
-        &items[..count + 1],
-        &mut selected,
-        ptr::null_mut(),
-    );
+    // SAFETY: inherit owns the first string and the remaining choices use static profile names.
+    let choice = unsafe {
+        choose(
+            setting.title,
+            &items[..count + 1],
+            &mut selected,
+            ptr::null_mut(),
+        )
+    };
     if choice < 0 {
         return;
     }

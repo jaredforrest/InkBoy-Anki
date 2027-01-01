@@ -1,11 +1,10 @@
+use super::{
+    Label, Write, change_global, choose, display_config, dither_settings, gray_settings_ui_open,
+    gray_settings_ui_transition_test, preset_ui_open, ptr, recovery_settings, rows, screen_failed,
+    text,
+};
 #[cfg(feature = "gdem")]
 use super::{c_char, gdem_darkness, gdem_darkness_name, gdem_darkness_save, notice};
-use super::{
-    Label, Write, change_global, choose, display_config, dither_settings,
-    gray_settings_ui_open,
-    gray_settings_ui_transition_test, preset_ui_open, ptr, recovery_settings, rows,
-    screen_failed, text,
-};
 
 fn advanced() {
     let mut selected = 0;
@@ -35,12 +34,15 @@ fn advanced() {
         } else {
             4
         };
-        match choose(
-            c"ADVANCED DISPLAY",
-            &items[..count],
-            &mut selected,
-            ptr::null_mut(),
-        ) {
+        // SAFETY: the preset label stays in scope alongside the static tuning names.
+        match unsafe {
+            choose(
+                c"ADVANCED DISPLAY",
+                &items[..count],
+                &mut selected,
+                ptr::null_mut(),
+            )
+        } {
             c if c < 0 => return,
             0 => preset_ui_open(),
             1 if gray => unsafe { gray_settings_ui_open() },
@@ -55,7 +57,8 @@ fn darkness() {
     let items: [*const c_char; 5] =
         core::array::from_fn(|i| unsafe { gdem_darkness_name(i as u32) });
     let mut selected = unsafe { gdem_darkness() };
-    let choice = choose(c"DARKNESS", &items, &mut selected, ptr::null_mut());
+    // SAFETY: each darkness name is a static string from the platform level table.
+    let choice = unsafe { choose(c"DARKNESS", &items, &mut selected, ptr::null_mut()) };
     if choice >= 0 && !unsafe { gdem_darkness_save(choice as u32) } {
         notice(c"COULD NOT SAVE SETTING", c"PREVIOUS VALUE KEPT");
     }
@@ -92,7 +95,8 @@ pub extern "C" fn video_ui_open() {
             items[shown] = c"ADVANCED".as_ptr();
             shown += 1;
         }
-        let choice = choose(c"DISPLAY", &items[..shown], &mut selected, ptr::null_mut());
+        // SAFETY: the populated prefix points to live formatted labels or the static advanced action.
+        let choice = unsafe { choose(c"DISPLAY", &items[..shown], &mut selected, ptr::null_mut()) };
         if choice < 0 {
             return;
         }

@@ -4,7 +4,7 @@ use crate::{
     display_config::{self, DisplayConfig, GameVideo, Recovery},
     display_preset::active_preset,
     preset_ui::{preset_ui_activate, preset_ui_open},
-    settings_ui::{label::Label, settings_ui_save, settings_ui_save_recovery},
+    settings_ui::{choose, label::Label, settings_ui_save, settings_ui_save_recovery},
 };
 use core::{
     ffi::{CStr, c_char, c_int},
@@ -111,23 +111,6 @@ impl Setting {
 }
 fn text(ptr: *const c_char) -> &'static str {
     unsafe { CStr::from_ptr(ptr) }.to_str().unwrap_or("")
-}
-fn choose(
-    title: &CStr,
-    items: &[*const c_char],
-    selected: &mut u32,
-    direction: *mut c_int,
-) -> c_int {
-    unsafe {
-        menu_choose(
-            title.as_ptr(),
-            c"".as_ptr(),
-            items.as_ptr(),
-            items.len() as u32,
-            selected,
-            direction,
-        )
-    }
 }
 fn notice(line1: &CStr, line2: &CStr) {
     unsafe {
