@@ -26,6 +26,7 @@ unsafe extern "C" {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_state_lock() {
+    // SAFETY: Both SDK variants accept the same aligned static mux and an indefinite timeout.
     unsafe {
         if sdk::CHECK_CRITICAL == 1 {
             xPortEnterCriticalTimeoutCompliance(&raw mut LOCK, -1);
@@ -36,6 +37,7 @@ extern "C" fn inkboy_state_lock() {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_state_unlock() {
+    // SAFETY: The acquiring task releases the same static mux using the matching SDK variant.
     unsafe {
         if sdk::CHECK_CRITICAL == 1 {
             vPortExitCriticalCompliance(&raw mut LOCK);

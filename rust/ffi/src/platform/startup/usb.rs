@@ -35,6 +35,7 @@ const _: () = assert!(USB_ALIGN == 4 && MSC_ALIGN == 4 && SD_CARD_ALIGN == 4);
 static mut CARD: Buffer<SD_CARD_SIZE> = Buffer([0; SD_CARD_SIZE]);
 #[unsafe(no_mangle)]
 extern "C" fn usb_sd_take_boot_request() -> bool {
+    // SAFETY: The boot task alone consumes and clears the retained request word before starting USB.
     unsafe {
         let requested =
             esp_reset_reason() == ESP_RST_SW && ptr::read_volatile(&raw const REQUEST) == MAGIC;
@@ -43,6 +44,7 @@ extern "C" fn usb_sd_take_boot_request() -> bool {
     }
 }
 fn restart(request: bool) -> ! {
+    // SAFETY: Restart owns the retained request slot until the SDK resets the board.
     unsafe {
         gpio_hold_en(WS154_BATTERY_LATCH as i32);
         if request {
@@ -60,6 +62,7 @@ extern "C" fn inkboy_usb_sd_restart_normal() {
     restart(false)
 }
 extern "C" fn attached(event: *const u8, _: Handle) {
+    // SAFETY: TinyUSB supplies an event record whose ID offset is generated from the target SDK layout.
     unsafe {
         match event.add(USB_EVENT_id).cast::<usize>().read() {
             TINYUSB_EVENT_ATTACHED => inkboy_usb_sd_host_active(true),
@@ -69,6 +72,7 @@ extern "C" fn attached(event: *const u8, _: Handle) {
     }
 }
 extern "C" fn storage_event(_: Handle, event: *const u8, _: Handle) {
+    // SAFETY: The SDK retains the event during this call. Only mount completion reads the mount point.
     unsafe {
         match event.add(MSC_EVENT_id).cast::<usize>().read() {
             TINYUSB_MSC_EVENT_FORMAT_REQUIRED => inkboy_usb_sd_host_active(false),
@@ -84,6 +88,7 @@ fn storage() -> i32 {
     let mut cfg = Buffer([0; MSC_SIZE]);
     let p = cfg.0.as_mut_ptr();
     let mut handle = ptr::null_mut();
+    // SAFETY: The aligned storage descriptor uses SDK offsets and the static card outlives registration.
     unsafe {
         p.add(MSC_CARD)
             .cast::<Handle>()
@@ -105,6 +110,7 @@ fn storage() -> i32 {
 fn install() -> i32 {
     let mut cfg = Buffer([0; USB_SIZE]);
     let p = cfg.0.as_mut_ptr();
+    // SAFETY: The USB config uses the target layout and its callbacks have static lifetime.
     unsafe {
         p.add(USB_port)
             .cast::<usize>()
@@ -124,6 +130,7 @@ extern "C" fn inkboy_usb_sd_initialize() -> i32 {
     let mut err = prepare_board();
     // Hold the CPU frequency lock until reboot.
     let mut lock = ptr::null_mut();
+    // SAFETY: USB startup owns the lock output slot and checks creation before using the handle.
     unsafe {
         if err == 0 {
             err = esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, c"usb_sd".as_ptr(), &mut lock);
@@ -145,6 +152,7 @@ extern "C" fn inkboy_usb_sd_initialize() -> i32 {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_usb_sd_log_error(error: i32) {
+    // SAFETY: The static format takes one terminated SDK error name.
     unsafe {
         esp_log_write(
             1,
@@ -156,9 +164,11 @@ extern "C" fn inkboy_usb_sd_log_error(error: i32) {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_usb_sd_boot_down() -> bool {
+    // SAFETY: The GPIO getter takes the board boot button pin by value.
     unsafe { gpio_get_level(WS154_BTN_BOOT as i32) == 0 }
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_usb_sd_delay() {
+    // SAFETY: The USB polling task can yield without holding a critical section.
     unsafe { vTaskDelay((CONFIG_FREERTOS_HZ / 50) as u32) }
 }

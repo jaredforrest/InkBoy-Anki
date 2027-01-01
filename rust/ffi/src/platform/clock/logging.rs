@@ -1,6 +1,7 @@
 use super::{esp_err_to_name, esp_log_write};
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_clock_log_absent(err: i32, valid: bool) {
+    // SAFETY: The SDK returns a static error name for %s and the validity flag is widened to unsigned.
     unsafe {
         esp_log_write(
             2,
@@ -13,6 +14,7 @@ extern "C" fn inkboy_clock_log_absent(err: i32, valid: bool) {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_clock_log_read(when: i64, rail: bool) {
+    // SAFETY: The timestamp and widened rail flag match the signed long long and unsigned conversions.
     unsafe {
         esp_log_write(
             3,
@@ -25,6 +27,7 @@ extern "C" fn inkboy_clock_log_read(when: i64, rail: bool) {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_clock_log_reset(control: u8, seconds: u8, when: i64, err: i32) {
+    // SAFETY: The hexadecimal bytes are widened and the SDK supplies the final terminated error string.
     unsafe {
         esp_log_write(
             2,

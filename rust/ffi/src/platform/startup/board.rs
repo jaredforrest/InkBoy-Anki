@@ -20,6 +20,7 @@ pub(super) fn prepare_board() -> i32 {
         down: 0,
         interrupt: 0,
     };
+    // SAFETY: Startup owns the latch and panel pins while restoring board state after sleep.
     unsafe {
         let error = power_enable_battery();
         gpio_deep_sleep_hold_dis();

@@ -2,8 +2,7 @@
 use super::sdk::{
     CONFIG_FREERTOS_HZ, ESP_ERR_INVALID_STATE, ESP_ERR_NO_MEM, IP_EVENT_STA_GOT_IP, WIFI_DEFAULTS,
     WIFI_EVENT_STA_DISCONNECTED, WIFI_HOOKS_SIZE, WIFI_IF_STA,
-    WIFI_INIT_wpa_crypto_funcs, WIFI_MODE_STA, WIFI_PASSWORD, WIFI_SSID,
-    WIFI_STATION_SIZE, WIFI_STORAGE_RAM,
+    WIFI_INIT_wpa_crypto_funcs, WIFI_MODE_STA, WIFI_PASSWORD, WIFI_SSID, WIFI_STATION_SIZE, WIFI_STORAGE_RAM,
 };
 use core::{
     ffi::{CStr, c_char, c_void},
@@ -47,6 +46,7 @@ unsafe extern "C" {
     fn esp_log_write(level: i32, tag: Base, fmt: Base, ...);
 }
 extern "C" fn event(_: Handle, base: Base, id: i32, _: Handle) {
+    // SAFETY: The SDK supplies event base identities and IDs. Neither callback retains event data.
     unsafe {
         if base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED as i32 {
             inkboy_wifi_disconnected();
@@ -57,6 +57,7 @@ extern "C" fn event(_: Handle, base: Base, id: i32, _: Handle) {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_wifi_cleanup() {
+    // SAFETY: The connection owner unregisters callbacks before retiring the interface and event group.
     unsafe {
         esp_wifi_disconnect();
         esp_wifi_stop();
@@ -76,6 +77,7 @@ extern "C" fn inkboy_wifi_cleanup() {
 fn initialize() -> Result<(), i32> {
     static mut NET: bool = false;
     static mut EVENT_LOOP: bool = false;
+    // SAFETY: Only the session owner initializes these flags. The SDK layouts bound both hook writes.
     unsafe {
         if !NET {
             check(esp_netif_init())?;
@@ -135,7 +137,7 @@ unsafe extern "C" fn inkboy_wifi_prepare(ssid: Base, password: Base) -> i32 {
         return e;
     }
     let mut cfg = Station([0; WIFI_STATION_SIZE]);
-    // Caller's C strings were checked by anki_wifi_start.
+    // SAFETY: The caller verified the C strings fit the station fields. The driver copies cfg before erasure.
     unsafe {
         let name = CStr::from_ptr(ssid).to_bytes();
         let secret = CStr::from_ptr(password).to_bytes();
@@ -157,6 +159,7 @@ extern "C" fn inkboy_wifi_set_connected(value: bool) {
     if group.is_null() {
         return;
     }
+    // SAFETY: Handlers are registered after group creation and removed before the session deletes it.
     unsafe {
         if value {
             xEventGroupSetBits(group, 1);
@@ -167,12 +170,14 @@ extern "C" fn inkboy_wifi_set_connected(value: bool) {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_wifi_wait() -> bool {
+    // SAFETY: The connection task waits after successful initialization and before its own cleanup.
     unsafe {
         xEventGroupWaitBits(EVENTS.load(SeqCst), 1, 0, 1, 15 * CONFIG_FREERTOS_HZ as u32) & 1 != 0
     }
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_wifi_log_start(error: i32) {
+    // SAFETY: The start failure format takes a single static SDK error string.
     unsafe {
         esp_log_write(
             1,
@@ -184,6 +189,7 @@ extern "C" fn inkboy_wifi_log_start(error: i32) {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_wifi_log_timeout() {
+    // SAFETY: The timeout message is a terminated literal with no variadic conversions.
     unsafe {
         esp_log_write(
             2,

@@ -60,6 +60,7 @@ unsafe extern "C" {
 }
 mod usb;
 fn initialize() -> Option<u32> {
+    // SAFETY: The startup task owns hardware initialization and provides a writable settings handle.
     unsafe {
         if prepare_board() != 0 || input_start_hardware_watch() != 0 || nvs_flash_init() != 0 {
             return None;
@@ -69,6 +70,7 @@ fn initialize() -> Option<u32> {
     }
 }
 fn configure(settings: u32) {
+    // SAFETY: Startup retains the open settings handle while loading mappings and controller state.
     unsafe {
         input_load_mapping(settings);
         controller_load(settings);
@@ -104,6 +106,7 @@ fn configure(settings: u32) {
     }
 }
 fn run() {
+    // SAFETY: The sole startup task orders device setup before player entry and passes static message strings.
     unsafe {
         let Some(handle) = initialize() else {
             screen_message(
@@ -158,6 +161,7 @@ fn run() {
 }
 #[unsafe(no_mangle)]
 extern "C" fn app_main() {
+    // SAFETY: The SDK invokes this entry once per boot before any other task consumes the boot request.
     unsafe {
         let reason = esp_reset_reason();
         let usb = usb_sd_take_boot_request();

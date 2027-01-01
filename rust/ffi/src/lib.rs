@@ -9,6 +9,7 @@ fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
     unsafe extern "C" {
         fn abort() -> !;
     }
+    // SAFETY: The target C runtime supplies a non-returning abort with no arguments.
     unsafe { abort() }
 }
 

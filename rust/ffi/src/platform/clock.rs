@@ -47,6 +47,7 @@ unsafe extern "C" {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_clock_open(reuse: bool) -> i32 {
+    // SAFETY: The clock owner serializes setup and supplies writable handle slots for the synchronous SDK calls.
     unsafe {
         BUS = null_mut();
         RTC = null_mut();
@@ -65,6 +66,7 @@ extern "C" fn inkboy_clock_open(reuse: bool) -> i32 {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_clock_close() {
+    // SAFETY: The clock owner ends transfers before removing the device and only deletes a bus it created.
     unsafe {
         if !RTC.is_null() {
             i2c_master_bus_rm_device(RTC);
@@ -79,6 +81,7 @@ extern "C" fn inkboy_clock_close() {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_clock_read(control: *mut u8, buf: *mut u8) -> i32 {
+    // SAFETY: The caller retains the open RTC and provides one writable control byte and seven calendar bytes.
     unsafe {
         let err = i2c_master_transmit_receive(RTC, &0, 1, control, 1, 100);
         if err != 0 {
@@ -89,6 +92,7 @@ extern "C" fn inkboy_clock_read(control: *mut u8, buf: *mut u8) -> i32 {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_clock_write(buf: *const u8, n: usize) -> i32 {
+    // SAFETY: The clock caller retains n readable bytes and the device until transmission completes.
     unsafe { i2c_master_transmit(RTC, buf, n, 100) }
 }
 fn rail(on: bool) {
@@ -101,6 +105,7 @@ fn rail(on: bool) {
         pulldown: 0,
         interrupt: 0,
     };
+    // SAFETY: The GPIO descriptor lives through configuration. Level calls take scalar board pins.
     unsafe {
         gpio_set_level(amp, 0);
         gpio_set_level(pin, u32::from(!on));
@@ -113,6 +118,7 @@ fn rail(on: bool) {
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_clock_rail_retry() {
     rail(true);
+    // SAFETY: The power sequence runs on a schedulable task outside a critical section.
     unsafe {
         vTaskDelay((30 * CONFIG_FREERTOS_HZ / 1000) as u32);
     }
@@ -123,10 +129,12 @@ extern "C" fn inkboy_clock_rail_off() {
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_clock_system_now() -> i64 {
+    // SAFETY: A null output requests the timestamp only as a return value.
     unsafe { time(null_mut()) }
 }
 #[unsafe(no_mangle)]
 extern "C" fn inkboy_clock_system_set(seconds: i64) {
+    // SAFETY: The aligned time buffer holds seconds and zeroed subsecond storage. The timezone is optional.
     unsafe {
         settimeofday(&[seconds, 0], core::ptr::null());
     }
