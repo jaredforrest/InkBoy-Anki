@@ -163,22 +163,24 @@ pub unsafe extern "C" fn i2c_master_transmit(
     0
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn i2c_master_transmit_receive(
-    device: *mut u32,
-    write: *const u8,
-    count: usize,
-    read: *mut u8,
-    size: usize,
-    _: i32,
+pub unsafe fn wired_pad_transfer(
+    device: *mut std::ffi::c_void,
+    command: &[u8],
+    response: &mut [u8],
+    timeout: i32,
 ) -> i32 {
-    // SAFETY: The handle is live, count gates the register read and read spans size writable bytes.
+    assert_eq!(timeout, 20);
+    let [register] = command else {
+        return INVALID_STATE;
+    };
+    // SAFETY: The fixture owns the static model and gives each attached device a live u32 address.
     unsafe {
-        if !answers(*device) || count != 1 {
+        if !answers(*device.cast::<u32>()) {
             return INVALID_STATE;
         }
-        if *write != 0x12 {
-            for i in 0..size {
-                *read.add(i) = fake_mcp_regs[*write as usize + i];
+        if *register != 0x12 {
+            for (i, byte) in response.iter_mut().enumerate() {
+                *byte = fake_mcp_regs[*register as usize + i];
             }
             return 0;
         }
@@ -187,8 +189,8 @@ pub unsafe extern "C" fn i2c_master_transmit_receive(
             return 0x107;
         }
         let pins = PINS.to_le_bytes();
-        assert!(size <= pins.len());
-        std::ptr::copy_nonoverlapping(pins.as_ptr(), read, size);
+        assert!(response.len() <= pins.len());
+        response.copy_from_slice(&pins[..response.len()]);
         SEEN = PINS;
         host_gpio_level[44] = interrupt();
     }

@@ -38,6 +38,7 @@ unsafe extern "C" {
     fn i2c_master_bus_add_device(bus: Handle, cfg: *const Device, device: *mut Handle) -> i32;
     fn i2c_master_bus_rm_device(device: Handle) -> i32;
     fn i2c_master_transmit(device: Handle, buf: *const u8, len: usize, ms: i32) -> i32;
+    #[cfg(target_arch = "xtensa")]
     fn i2c_master_transmit_receive(
         device: Handle,
         reg: *const u8,
@@ -100,18 +101,33 @@ pub(super) fn write(data: &[u8]) -> i32 {
     // SAFETY: The synchronous transfer borrows exactly the initialized bytes in data.
     unsafe { i2c_master_transmit(DEVICE.load(SeqCst), data.as_ptr(), data.len(), 20) }
 }
-pub(super) fn read(reg: u8, data: &mut [u8]) -> i32 {
-    // SAFETY: The register byte and exclusive response slice outlive the blocking transaction.
+#[cfg(not(target_arch = "xtensa"))]
+unsafe extern "Rust" {
+    fn wired_pad_transfer(device: Handle, command: &[u8], response: &mut [u8], timeout: i32)
+    -> i32;
+}
+#[cfg(target_arch = "xtensa")]
+unsafe fn wired_pad_transfer(
+    device: Handle,
+    command: &[u8],
+    response: &mut [u8],
+    timeout: i32,
+) -> i32 {
+    // SAFETY: The caller retains the device and both slices until the synchronous SDK transfer returns.
     unsafe {
         i2c_master_transmit_receive(
-            DEVICE.load(SeqCst),
-            &reg,
-            1,
-            data.as_mut_ptr(),
-            data.len(),
-            20,
+            device,
+            command.as_ptr(),
+            command.len(),
+            response.as_mut_ptr(),
+            response.len(),
+            timeout,
         )
     }
+}
+pub(super) fn read(reg: u8, data: &mut [u8]) -> i32 {
+    // SAFETY: The register byte and exclusive response slice outlive the blocking transaction.
+    unsafe { wired_pad_transfer(DEVICE.load(SeqCst), &[reg], data, 20) }
 }
 pub(super) fn log(error: i32, address: u8) {
     // SAFETY: The address is widened for hexadecimal output and the error branch uses a static SDK name.
