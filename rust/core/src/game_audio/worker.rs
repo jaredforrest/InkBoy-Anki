@@ -7,11 +7,13 @@ use super::{
 };
 
 pub(super) fn drain(block: &mut AudioBlock) {
+    // SAFETY: The worker or post-join drain owns this writable block until the queue copy returns.
     while unsafe { inkboy_audio_receive(block) } {
         locked(|s| s.dropped(block));
     }
 }
 fn stats(last: &mut u32) {
+    // SAFETY: Statistics run in audio task context with the scheduler active.
     let now = unsafe { inkboy_audio_ticks() };
     if now.wrapping_sub(*last) < 5000 {
         return;
@@ -27,14 +29,18 @@ fn stats(last: &mut u32) {
 fn transition(mut active: bool, rate: u32, block: &mut AudioBlock) -> bool {
     let mut ok = true;
     if active {
-        if !unsafe { inkboy_audio_hw_ready() } && unsafe { inkboy_audio_codec_start(rate) } {
+        // SAFETY: The sole worker starts the codec with the rate validated at initialization.
+        if !inkboy_audio_hw_ready() && unsafe { inkboy_audio_codec_start(rate) } {
             drain(block);
         }
+        // SAFETY: The worker owns the ready codec and shutdown waits for it to exit.
         ok = unsafe { inkboy_audio_hw_ready() && inkboy_audio_output_state(true) };
-    } else if unsafe { inkboy_audio_hw_ready() } {
+    } else if inkboy_audio_hw_ready() {
+        // SAFETY: The state lock serializes amp changes before powering down.
         locked(|_| unsafe {
             inkboy_audio_amp(false);
         });
+        // SAFETY: Only the worker can release the ready hardware until shutdown joins it.
         unsafe {
             inkboy_audio_release();
         }
@@ -76,10 +82,12 @@ fn write_block(block: &AudioBlock) -> bool {
         log!(b'W', c"I2S write failed; dropping audio block");
         locked(|s| {
             s.dropped(block);
+            // SAFETY: This failed write still belongs to the worker and the state lock protects the amp.
             unsafe {
                 inkboy_audio_amp(false);
             }
         });
+        // SAFETY: The codec remains owned by the worker. Delay runs after releasing the spinlock.
         unsafe {
             inkboy_audio_mute();
             inkboy_audio_delay(10);
@@ -95,12 +103,13 @@ fn write_block(block: &AudioBlock) -> bool {
 pub extern "C" fn inkboy_audio_worker() {
     let mut was_active = false;
     let mut handled_generation = 0;
+    // SAFETY: The RTOS starts the worker with a running tick counter.
     let mut last = unsafe { inkboy_audio_ticks() };
     let mut block = AudioBlock::empty();
     loop {
-        let (mut active, stop, generation, rate) =
-            locked(|s| (s.active(), s.stop, s.generation, s.rate));
+        let (mut active, stop, generation, rate) = locked(|s| (s.active(), s.stop, s.generation, s.rate));
         if stop {
+            // SAFETY: Shutdown keeps the lifecycle mutex alive until this worker acknowledges stop.
             unsafe {
                 inkboy_audio_lifecycle_take();
                 inkboy_audio_lifecycle_give();
@@ -112,22 +121,25 @@ pub extern "C" fn inkboy_audio_worker() {
             handled_generation = generation;
             was_active = locked(|s| {
                 let still = s.active() && !s.stop && s.generation == generation;
+                // SAFETY: The state lock holds the rechecked generation stable across the amp update.
                 unsafe {
                     inkboy_audio_amp(still);
                 }
                 still
             });
         }
-        if !unsafe { inkboy_audio_queue_ready() } || !unsafe { inkboy_audio_tx_ready() } || !active
-        {
+        if !inkboy_audio_queue_ready() || !inkboy_audio_tx_ready() || !active {
             drain(&mut block);
             stats(&mut last);
+            // SAFETY: The current task waits outside the spinlock and shutdown notifies it before joining.
             unsafe {
                 inkboy_audio_wait();
             }
             continue;
         }
+        // SAFETY: The worker owns a full writable AudioBlock and shutdown retains the queue until join.
         if !unsafe { inkboy_audio_receive(&mut block) } {
+            // SAFETY: Only the worker consumes its task notifications, with no state lock held.
             unsafe {
                 inkboy_audio_wait();
             }
@@ -143,6 +155,7 @@ pub extern "C" fn inkboy_audio_worker() {
         }
         stats(&mut last);
     }
+    // SAFETY: The worker still owns hardware and holds the state lock for the final amp change.
     locked(|_| unsafe {
         inkboy_audio_amp(false);
     });

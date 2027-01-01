@@ -1,8 +1,8 @@
 use super::{
-    AudioBlock, BLOCK, EMPTY, LIFECYCLE, State, c_char, drain, inkboy_audio_amp,
+    AudioBlock, BLOCK, EMPTY, LIFECYCLE, State, c_char, inkboy_audio_amp,
     inkboy_audio_amp_ready, inkboy_audio_cleanup, inkboy_audio_codec_start, inkboy_audio_create,
-    inkboy_audio_crystal_hz, inkboy_audio_delay, inkboy_audio_initialized, inkboy_audio_join,
-    inkboy_audio_lifecycle_give, inkboy_audio_lifecycle_take, inkboy_audio_notify,
+    inkboy_audio_crystal_hz, inkboy_audio_initialized,
+    inkboy_audio_notify,
     inkboy_audio_queue_ready, inkboy_audio_release, inkboy_audio_send, inkboy_audio_spawn,
     inkboy_audio_task_ready, locked, slice,
 };
@@ -12,27 +12,32 @@ pub extern "C" fn game_audio_init(rate: u32) -> i32 {
     let Some(_lifecycle) = LIFECYCLE.try_lock() else {
         return 0x103;
     };
-    if unsafe { inkboy_audio_initialized() } {
+    if inkboy_audio_initialized() {
         return 0x103;
     }
-    if !(8000..=48000).contains(&rate) || unsafe { inkboy_audio_crystal_hz() } % (rate * 256) != 0 {
+    if !(8000..=48000).contains(&rate) || inkboy_audio_crystal_hz() % (rate * 256) != 0 {
         return 0x102;
     }
     locked(|s| {
         *s = State { rate, ..EMPTY };
     });
+    // SAFETY: The lifecycle guard excludes competing initialization and the queue is absent.
     let error = unsafe { inkboy_audio_create() };
     if error != 0 {
         return error;
     }
+    // SAFETY: No worker has started and the clock divisor was checked before creating hardware.
     let available = unsafe { inkboy_audio_codec_start(rate) };
     locked(|s| s.available = available);
     if available {
+        // SAFETY: The initializing task still owns the successfully probed codec.
         unsafe {
             inkboy_audio_release();
         }
     }
+    // SAFETY: The queue and both synchronization handles are initialized before the worker starts.
     if !unsafe { inkboy_audio_spawn() } {
+        // SAFETY: Failed spawn transferred no ownership. Release handles under the lifecycle guard.
         unsafe {
             inkboy_audio_release();
             inkboy_audio_cleanup();
@@ -74,11 +79,12 @@ fn set_state(state: AudioState, value: bool) {
             s.playing = value;
         }
         if !value {
+            // SAFETY: The state lock serializes amp changes while accepting prevents teardown.
             unsafe {
                 inkboy_audio_amp(false);
             }
         }
-        if changed && unsafe { inkboy_audio_task_ready() } {
+        if changed && inkboy_audio_task_ready() {
             s.users += 1;
             true
         } else {
@@ -86,6 +92,7 @@ fn set_state(state: AudioState, value: bool) {
         }
     });
     if notify {
+        // SAFETY: The users count pins the worker handle through notification.
         unsafe {
             inkboy_audio_notify();
         }
@@ -102,7 +109,7 @@ pub extern "C" fn game_audio_set_playing(playing: bool) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn game_audio_output_ready() -> bool {
-    locked(|_| unsafe { inkboy_audio_amp_ready() })
+    locked(|_| inkboy_audio_amp_ready())
 }
 /// # Safety
 /// mono is null or points to at least count readable i16 samples; memory remains valid until this call returns.
@@ -112,7 +119,7 @@ pub unsafe extern "C" fn game_audio_submit(mono: *const i16, count: usize) {
         return;
     }
     let generation = locked(|s| {
-        if s.accepting && s.active() && !s.stop && unsafe { inkboy_audio_queue_ready() } {
+        if s.accepting && s.active() && !s.stop && inkboy_audio_queue_ready() {
             s.users += 1;
             Some(s.generation)
         } else {
@@ -125,9 +132,11 @@ pub unsafe extern "C" fn game_audio_submit(mono: *const i16, count: usize) {
     let mut block = AudioBlock::empty();
     block.count = count;
     block.generation = generation;
+    // SAFETY: The caller supplies aligned readable samples and count is bounded by BLOCK.
     let samples = unsafe { slice::from_raw_parts(mono, count) };
     block.samples[..count].copy_from_slice(samples);
     block.nonzero_count = samples.iter().filter(|&&sample| sample != 0).count();
+    // SAFETY: The user reservation keeps the queue live while it copies one complete AudioBlock.
     let queued = unsafe { inkboy_audio_send(&block) };
     let notify = locked(|s| {
         s.counts.submitted = s.counts.submitted.wrapping_add(1);
@@ -138,57 +147,13 @@ pub unsafe extern "C" fn game_audio_submit(mono: *const i16, count: usize) {
         if !queued {
             s.dropped(&block);
         }
-        s.accepting && unsafe { inkboy_audio_task_ready() }
+        s.accepting && inkboy_audio_task_ready()
     });
     if notify {
+        // SAFETY: Shutdown waits for this submission to release its user reservation.
         unsafe {
             inkboy_audio_notify();
         }
     }
     locked(|s| s.users -= 1);
-}
-#[unsafe(no_mangle)]
-pub extern "C" fn game_audio_shutdown() {
-    let Some(_lifecycle) = LIFECYCLE.try_lock() else {
-        return;
-    };
-    if !unsafe { inkboy_audio_initialized() } {
-        return;
-    }
-    locked(|s| {
-        s.accepting = false;
-        s.enabled = false;
-        s.playing = false;
-        s.changed();
-        unsafe {
-            inkboy_audio_amp(false);
-        }
-    });
-    while locked(|s| s.users) != 0 {
-        unsafe {
-            inkboy_audio_delay(1);
-        }
-    }
-    unsafe {
-        inkboy_audio_lifecycle_take();
-    }
-    let notify = locked(|s| {
-        s.stop = true;
-        unsafe { inkboy_audio_task_ready() }
-    });
-    if notify {
-        unsafe {
-            inkboy_audio_notify();
-        }
-    }
-    unsafe {
-        inkboy_audio_lifecycle_give();
-        inkboy_audio_join();
-    }
-    drain(&mut AudioBlock::empty());
-    unsafe {
-        inkboy_audio_release();
-        inkboy_audio_cleanup();
-    }
-    locked(|s| s.stop = false);
 }

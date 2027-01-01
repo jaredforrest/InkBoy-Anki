@@ -74,11 +74,12 @@ static LIFECYCLE: Exclusive<()> = Exclusive::new(());
 unsafe extern "C" {
     fn inkboy_audio_lock();
     fn inkboy_audio_unlock();
-    fn inkboy_audio_initialized() -> bool;
-    fn inkboy_audio_crystal_hz() -> u32;
-    fn inkboy_audio_hw_ready() -> bool;
-    fn inkboy_audio_tx_ready() -> bool;
-    fn inkboy_audio_amp_ready() -> bool;
+    // These queries only load atomic handles, flags or the build-time crystal frequency.
+    safe fn inkboy_audio_initialized() -> bool;
+    safe fn inkboy_audio_crystal_hz() -> u32;
+    safe fn inkboy_audio_hw_ready() -> bool;
+    safe fn inkboy_audio_tx_ready() -> bool;
+    safe fn inkboy_audio_amp_ready() -> bool;
     fn inkboy_audio_amp(enabled: bool);
     fn inkboy_audio_release();
     fn inkboy_audio_codec_start(rate: u32) -> bool;
@@ -88,8 +89,8 @@ unsafe extern "C" {
     fn inkboy_audio_create() -> i32;
     fn inkboy_audio_spawn() -> bool;
     fn inkboy_audio_cleanup();
-    fn inkboy_audio_queue_ready() -> bool;
-    fn inkboy_audio_task_ready() -> bool;
+    safe fn inkboy_audio_queue_ready() -> bool;
+    safe fn inkboy_audio_task_ready() -> bool;
     fn inkboy_audio_receive(block: *mut AudioBlock) -> bool;
     fn inkboy_audio_send(block: *const AudioBlock) -> bool;
     fn inkboy_audio_notify();
@@ -154,8 +155,10 @@ mod worker;
 use worker::drain;
 pub use worker::inkboy_audio_worker;
 mod lifecycle;
+mod shutdown;
+pub use shutdown::game_audio_shutdown;
 pub use lifecycle::{
     game_audio_init, game_audio_output_ready, game_audio_set_enabled, game_audio_set_playing,
-    game_audio_shutdown, game_audio_submit,
+    game_audio_submit,
 };
 mod hardware;
