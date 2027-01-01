@@ -29,17 +29,21 @@ pub extern "C" fn inkboy_usb_sd_host_active(active: bool) {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn usb_sd_request() {
+    // SAFETY: The menu owns the display and supplies static strings for confirmation.
     if !unsafe {
         menu_confirm(
             c"USB SD CARD".as_ptr(),
             c"SAVE AND RESTART?".as_ptr(),
             c"ENTER USB MODE".as_ptr(),
         )
+    // SAFETY: The menu task saves the current session before transferring storage ownership.
     } || !unsafe { game_session_ensure_saved() }
     {
         return;
     }
+    // SAFETY: Only the session owner unmounts the card after a successful save.
     if unsafe { game_storage_close() } != 0 {
+        // SAFETY: The failure notice reads static C strings while the menu is still active.
         unsafe {
             menu_notice(
                 c"SD CARD ERROR".as_ptr(),
@@ -49,6 +53,7 @@ pub extern "C" fn usb_sd_request() {
         }
         return;
     }
+    // SAFETY: The screen retains its own buffers and the supplied message strings are static.
     if !unsafe {
         screen_message(
             c"USB SD CARD".as_ptr(),
@@ -59,6 +64,7 @@ pub extern "C" fn usb_sd_request() {
     } {
         return;
     }
+    // SAFETY: The owner unmounted storage before shutting down audio and requesting a mode restart.
     unsafe {
         game_audio_shutdown();
         inkboy_usb_sd_restart_for_mode();
@@ -66,8 +72,10 @@ pub extern "C" fn usb_sd_request() {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn usb_sd_run() {
+    // SAFETY: The dedicated USB boot task owns the card and initializes the USB driver once.
     let error = unsafe { inkboy_usb_sd_initialize() };
     if error != 0 {
+        // SAFETY: The error status is copied and the startup display receives only static message strings.
         unsafe {
             inkboy_usb_sd_log_error(error);
             screen_message(
@@ -80,15 +88,19 @@ pub extern "C" fn usb_sd_run() {
     }
     let mut held = 0u8;
     loop {
+        // SAFETY: USB mode owns the configured boot input and polls it by value.
         if unsafe { inkboy_usb_sd_boot_down() } {
             held = held.saturating_add(1).min(100);
             if held >= 100 && (error != 0 || !HOST_ACTIVE.load(SeqCst)) {
+                // SAFETY: The restart task retains the same button input while waiting for release.
                 while unsafe { inkboy_usb_sd_boot_down() } {
+                    // SAFETY: The USB task can yield during release polling without holding a display lock.
                     unsafe {
                         inkboy_usb_sd_delay();
                     }
                 }
                 if error != 0 || !HOST_ACTIVE.load(SeqCst) {
+                    // SAFETY: The task rechecked host activity after release before requesting a normal restart.
                     unsafe {
                         inkboy_usb_sd_restart_normal();
                     }
@@ -97,6 +109,7 @@ pub extern "C" fn usb_sd_run() {
         } else {
             held = 0;
         }
+        // SAFETY: The dedicated USB task sleeps between polls outside critical sections.
         unsafe {
             inkboy_usb_sd_delay();
         }
