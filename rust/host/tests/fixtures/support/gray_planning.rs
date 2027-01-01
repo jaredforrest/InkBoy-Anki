@@ -46,10 +46,12 @@ impl Model {
                 &mut *self.p,
                 self.binary.as_ptr(),
                 self.game.as_ptr(),
-                self.b.as_mut_ptr(),
-                self.w.as_mut_ptr(),
-                self.fb.as_mut_ptr(),
-                self.fw.as_mut_ptr(),
+                &inkboy_core::gray_doses::Scans {
+                    black: self.b.as_mut_ptr(),
+                    white: self.w.as_mut_ptr(),
+                    follow_black: self.fb.as_mut_ptr(),
+                    follow_white: self.fw.as_mut_ptr(),
+                },
                 hold,
             )
         }

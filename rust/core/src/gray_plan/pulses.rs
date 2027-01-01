@@ -85,15 +85,11 @@ pub unsafe extern "C" fn gray_plan_prepare(
 /// # Safety
 /// p is an initialized plan with no active worker; binary has 5000 readable bytes; game is null or
 /// matches view; each output mask is independently writable for 5000 bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gray_plan_prepare_pair(
+pub unsafe fn gray_plan_prepare_pair(
     p: *mut Plan,
     binary: *const u8,
     game: *const u8,
-    black: *mut u8,
-    white: *mut u8,
-    fb: *mut u8,
-    fw: *mut u8,
+    scans: &crate::gray_doses::Scans,
     hold: u32,
 ) -> u32 {
     // SAFETY: no worker accesses this plan. Once retargeting consumes the inputs,
@@ -101,15 +97,15 @@ pub unsafe extern "C" fn gray_plan_prepare_pair(
     unsafe {
         gray_plan_target(p, binary, game);
         let first = Output {
-            black: &mut *black.cast(),
-            white: &mut *white.cast(),
+            black: &mut *scans.black.cast(),
+            white: &mut *scans.white.cast(),
         };
-        let follow = if fb.is_null() {
+        let follow = if scans.follow_black.is_null() {
             None
         } else {
             Some(Output {
-                black: &mut *fb.cast(),
-                white: &mut *fw.cast(),
+                black: &mut *scans.follow_black.cast(),
+                white: &mut *scans.follow_white.cast(),
             })
         };
         masks(&*p, first, follow, hold)

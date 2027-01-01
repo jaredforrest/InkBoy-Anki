@@ -1,5 +1,6 @@
 //! Both sides consume identical inputs but own independent state and masks.
 use super::*;
+use inkboy_core::gray_parallel::gray_plan_parallel_prepare_pair;
 unsafe extern "C" {
     fn gray_plan_parallel_seed(p: *mut Plan, binary: *const u8);
     fn gray_plan_parallel_target(p: *mut Plan, binary: *const u8, game: *const u8);
@@ -10,16 +11,6 @@ unsafe extern "C" {
         game: *const u8,
         b: *mut u8,
         w: *mut u8,
-    ) -> u32;
-    fn gray_plan_parallel_prepare_pair(
-        p: *mut Plan,
-        binary: *const u8,
-        game: *const u8,
-        b: *mut u8,
-        w: *mut u8,
-        fb: *mut u8,
-        fw: *mut u8,
-        hold: u32,
     ) -> u32;
     fn gray_plan_parallel_complete(p: *mut Plan, b: *const u8, w: *const u8);
     fn gray_plan_parallel_complete_pair(
@@ -98,10 +89,12 @@ impl Suite {
                     p,
                     a,
                     g,
-                    b.as_mut_ptr(),
-                    w.as_mut_ptr(),
-                    fb.as_mut_ptr(),
-                    fw.as_mut_ptr(),
+                    &inkboy_core::gray_doses::Scans {
+                        black: b.as_mut_ptr(),
+                        white: w.as_mut_ptr(),
+                        follow_black: fb.as_mut_ptr(),
+                        follow_white: fw.as_mut_ptr(),
+                    },
                     h,
                 ),
                 None => gray_plan_prepare(p, a, g, b.as_mut_ptr(), w.as_mut_ptr()),
@@ -116,10 +109,12 @@ impl Suite {
                     p,
                     a,
                     g,
-                    b.as_mut_ptr(),
-                    w.as_mut_ptr(),
-                    fb.as_mut_ptr(),
-                    fw.as_mut_ptr(),
+                    &inkboy_core::gray_doses::Scans {
+                        black: b.as_mut_ptr(),
+                        white: w.as_mut_ptr(),
+                        follow_black: fb.as_mut_ptr(),
+                        follow_white: fw.as_mut_ptr(),
+                    },
                     h,
                 ),
                 None => gray_plan_parallel_prepare(p, a, g, b.as_mut_ptr(), w.as_mut_ptr()),

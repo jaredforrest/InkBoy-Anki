@@ -6,6 +6,7 @@ use super::{
 };
 use core::ptr;
 mod api;
+pub use api::gray_plan_parallel_prepare_pair;
 #[cfg(target_arch = "xtensa")]
 #[path = "scheduler/freertos.rs"]
 mod platform;

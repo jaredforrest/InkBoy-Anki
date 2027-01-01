@@ -2,21 +2,13 @@
 #[path = "support/empty_plan.rs"]
 mod empty_plan;
 use inkboy_core::gray_plan::{Adaptive, DEFAULT_CONFIG, History, Plan};
+use inkboy_core::{gray_doses::Scans, gray_parallel::gray_plan_parallel_prepare_pair};
 use std::{
     ffi::{CStr, c_char},
     ptr,
     time::Instant,
 };
-type Prepare = unsafe extern "C" fn(
-    *mut Plan,
-    *const u8,
-    *const u8,
-    *mut u8,
-    *mut u8,
-    *mut u8,
-    *mut u8,
-    u32,
-) -> u32;
+type Prepare = unsafe fn(*mut Plan, *const u8, *const u8, &Scans, u32) -> u32;
 type Complete = unsafe extern "C" fn(*mut Plan, *const u8, *const u8, *const u8, *const u8);
 
 struct Planner {
@@ -44,11 +36,32 @@ unsafe extern "C" {
     fn old_complete_pair(p: *mut Plan, b: *const u8, w: *const u8, fb: *const u8, fw: *const u8);
     fn old_deinit();
 }
+unsafe fn old_prepare(
+    p: *mut Plan,
+    binary: *const u8,
+    game: *const u8,
+    scans: &Scans,
+    hold: u32,
+) -> u32 {
+    // SAFETY: The benchmark supplies four live, independent masks for this synchronous call.
+    unsafe {
+        old_prepare_pair(
+            p,
+            binary,
+            game,
+            scans.black,
+            scans.white,
+            scans.follow_black,
+            scans.follow_white,
+            hold,
+        )
+    }
+}
 const OLD: Planner = Planner {
     init: old_init,
     seed: old_seed,
     target: old_target,
-    prepare: old_prepare_pair,
+    prepare: old_prepare,
     complete: old_complete_pair,
     deinit: old_deinit,
 };
@@ -56,16 +69,6 @@ unsafe extern "C" {
     fn gray_plan_parallel_init() -> bool;
     fn gray_plan_parallel_seed(p: *mut Plan, binary: *const u8);
     fn gray_plan_parallel_target(p: *mut Plan, binary: *const u8, game: *const u8);
-    fn gray_plan_parallel_prepare_pair(
-        p: *mut Plan,
-        binary: *const u8,
-        game: *const u8,
-        b: *mut u8,
-        w: *mut u8,
-        fb: *mut u8,
-        fw: *mut u8,
-        hold: u32,
-    ) -> u32;
     fn gray_plan_parallel_complete_pair(
         p: *mut Plan,
         b: *const u8,
@@ -141,10 +144,12 @@ fn run(api: &Planner, rng: &mut Random, name: &str, edits: usize, history_enable
                 &mut *plan,
                 binary.as_ptr(),
                 game.as_ptr(),
-                b.as_mut_ptr(),
-                w.as_mut_ptr(),
-                fb.as_mut_ptr(),
-                fw.as_mut_ptr(),
+                &Scans {
+                    black: b.as_mut_ptr(),
+                    white: w.as_mut_ptr(),
+                    follow_black: fb.as_mut_ptr(),
+                    follow_white: fw.as_mut_ptr(),
+                },
                 0xe667,
             )
         };

@@ -1,9 +1,10 @@
 use super::{
     BLACK, EMPTY_DOSES, FOLLOW_BLACK, FOLLOW_WHITE, FRAME, Handle, Scans, State, Timing, WHITE,
-    c_char, gray_doses_apply, gray_plan_parallel_prepare, gray_plan_parallel_prepare_pair, ptr,
-    ssd1681_analog_power, ssd1681_vendor_gray_strength, ssd1681_vendor_gray_wave_mode,
-    ssd1681_vendor_gray_wave_scan, ssd1681_vendor_mixed_resume, ssd1681_vendor_mixed_scan,
+    c_char, gray_doses_apply, gray_plan_parallel_prepare, ptr, ssd1681_analog_power,
+    ssd1681_vendor_gray_strength, ssd1681_vendor_gray_wave_mode, ssd1681_vendor_gray_wave_scan,
+    ssd1681_vendor_mixed_resume, ssd1681_vendor_mixed_scan,
 };
+use crate::gray_parallel::gray_plan_parallel_prepare_pair;
 impl State {
     pub(super) fn gray_scan(
         &self,
@@ -47,13 +48,15 @@ impl State {
         let white = WHITE.as_ptr();
         let fb = FOLLOW_BLACK.as_ptr();
         let fw = FOLLOW_WHITE.as_ptr();
+        let scans = Scans {
+            black,
+            white,
+            follow_black: fb,
+            follow_white: fw,
+        };
         let driven = if immediate {
             // SAFETY: The live plan prepares four distinct masks from the retained frame and optional view.
-            unsafe {
-                gray_plan_parallel_prepare_pair(
-                    self.gray, frame, self.game, black, white, fb, fw, holds,
-                )
-            }
+            unsafe { gray_plan_parallel_prepare_pair(self.gray, frame, self.game, &scans, holds) }
         } else {
             // SAFETY: The gray session has a plan and borrows two separate writable frame masks.
             unsafe { gray_plan_parallel_prepare(self.gray, frame, self.game, black, white) }
@@ -61,16 +64,7 @@ impl State {
         if immediate && !self.game.is_null() {
             // SAFETY: The dose contract retains source masks and pair preparation has finished before mutation.
             unsafe {
-                gray_doses_apply(
-                    self.gray,
-                    &self.doses,
-                    &Scans {
-                        black,
-                        white,
-                        follow_black: fb,
-                        follow_white: fw,
-                    },
-                );
+                gray_doses_apply(self.gray, &self.doses, &scans);
             }
         }
         self.doses = EMPTY_DOSES;

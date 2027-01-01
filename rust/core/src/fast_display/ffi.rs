@@ -1,5 +1,5 @@
-pub(super) use crate::device_status::esp_timer_get_time;
 use super::{Handle, Plan, Timing, c_void};
+pub(super) use crate::device_status::esp_timer_get_time;
 
 unsafe extern "C" {
     pub(super) fn heap_caps_calloc(count: usize, size: usize, caps: u32) -> *mut c_void;
@@ -18,16 +18,6 @@ unsafe extern "C" {
         game: *const u8,
         b: *mut u8,
         w: *mut u8,
-    ) -> u32;
-    pub(super) fn gray_plan_parallel_prepare_pair(
-        p: *mut Plan,
-        frame: *const u8,
-        game: *const u8,
-        b: *mut u8,
-        w: *mut u8,
-        fb: *mut u8,
-        fw: *mut u8,
-        holds: u32,
     ) -> u32;
     pub(super) fn gray_plan_parallel_complete(p: *mut Plan, b: *const u8, w: *const u8);
     pub(super) fn gray_plan_parallel_complete_pair(

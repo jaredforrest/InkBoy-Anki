@@ -8,6 +8,7 @@ use crate::{
     viewport::{CLASSIC, View},
 };
 use core::{ptr, slice};
+pub use scheduler::gray_plan_parallel_prepare_pair;
 
 mod budget;
 mod completion;

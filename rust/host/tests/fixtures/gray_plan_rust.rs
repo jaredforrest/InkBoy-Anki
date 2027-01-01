@@ -80,24 +80,29 @@ impl Planner {
         image: *const u8,
         hold: u32,
     ) -> u32 {
-        let prepare = if reference {
-            reference_prepare_pair
-        } else {
-            gray_plan_prepare_pair
-        };
         let [a, b, c, d] = &mut self.masks;
+        let scans = inkboy_core::gray_doses::Scans {
+            black: a.as_mut_ptr(),
+            white: b.as_mut_ptr(),
+            follow_black: c.as_mut_ptr(),
+            follow_white: d.as_mut_ptr(),
+        };
         // SAFETY: Each planner receives its own mutable state and disjoint full-size masks.
         unsafe {
-            prepare(
-                &mut *self.plan,
-                binary.as_ptr(),
-                image,
-                a.as_mut_ptr(),
-                b.as_mut_ptr(),
-                c.as_mut_ptr(),
-                d.as_mut_ptr(),
-                hold,
-            )
+            if reference {
+                reference_prepare_pair(
+                    &mut *self.plan,
+                    binary.as_ptr(),
+                    image,
+                    scans.black,
+                    scans.white,
+                    scans.follow_black,
+                    scans.follow_white,
+                    hold,
+                )
+            } else {
+                gray_plan_prepare_pair(&mut *self.plan, binary.as_ptr(), image, &scans, hold)
+            }
         }
     }
 }

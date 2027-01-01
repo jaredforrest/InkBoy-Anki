@@ -88,29 +88,28 @@ unsafe extern "C" fn gray_plan_parallel_prepare(
     }
 }
 
-#[unsafe(no_mangle)]
-unsafe extern "C" fn gray_plan_parallel_prepare_pair(
+/// # Safety
+/// The plan must be exclusive and idle. Retain the complete binary and optional
+/// game frames and four disjoint writable 5000-byte masks until return.
+pub unsafe fn gray_plan_parallel_prepare_pair(
     plan: *mut Plan,
     binary: *const u8,
     game: *const u8,
-    black: *mut u8,
-    white: *mut u8,
-    fb: *mut u8,
-    fw: *mut u8,
+    scans: &crate::gray_doses::Scans,
     hold_mask: u32,
 ) -> u32 {
     // SAFETY: The display owner retains both output pairs and the input frames across synchronous preparation.
     unsafe {
         if CONTEXT.is_null() {
-            return gray_plan_prepare_pair(plan, binary, game, black, white, fb, fw, hold_mask);
+            return gray_plan_prepare_pair(plan, binary, game, scans, hold_mask);
         }
         dispatch(Job {
             binary,
             game,
-            black_out: black,
-            white_out: white,
-            follow_black_out: fb,
-            follow_white_out: fw,
+            black_out: scans.black,
+            white_out: scans.white,
+            follow_black_out: scans.follow_black,
+            follow_white_out: scans.follow_white,
             hold_mask,
             do_masks: true,
             do_target: true,
