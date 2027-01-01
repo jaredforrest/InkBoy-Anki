@@ -45,12 +45,14 @@ unsafe extern "C" {
 }
 
 fn say(message: &str) {
+    // SAFETY: The USB write borrows the complete message for the duration of the call.
     unsafe {
         usb_serial_jtag_write_bytes(message.as_ptr(), message.len(), SECOND);
     }
 }
 
 fn log(level: i32, format: &CStr, error: i32) {
+    // SAFETY: Each caller supplies a single string conversion matching the static SDK error name.
     unsafe {
         esp_log_write(
             level,
@@ -62,6 +64,7 @@ fn log(level: i32, format: &CStr, error: i32) {
 }
 
 fn setup() -> bool {
+    // SAFETY: The startup task owns the board pins and installs USB before accepting panel commands.
     unsafe {
         let mut err = ws154_power_latch_on(LATCH);
         gpio_deep_sleep_hold_dis();
@@ -89,9 +92,11 @@ fn request() -> bool {
     if !crate::trigger::authorized(
         || {
             let mut byte = 0;
+            // SAFETY: The serial driver receives a one-byte destination and a one-byte limit.
             (unsafe { usb_serial_jtag_read_bytes(&mut byte, 1, SECOND) } == 1).then_some(byte)
         },
         || say("\r\nGDEM0189T61 first-light image ready; panel off. P refreshes once.\r\n"),
+        // SAFETY: The SDK reset reason query takes no pointers and returns a scalar code.
         || unsafe { esp_reset_reason() as usize },
         &FAULTS,
     ) {
@@ -102,6 +107,7 @@ fn request() -> bool {
 }
 
 fn sleep() {
+    // SAFETY: The board task configures wakeup and sleep after the panel shutdown sequence.
     unsafe {
         vTaskDelay(SECOND);
         let mut err = ws154_power_wake_on_low(BOOT);
@@ -125,6 +131,7 @@ extern "C" fn app_main() {
         return;
     }
     // The sole IDF startup task exclusively owns the frame and SPI transport.
+    // SAFETY: The sole startup task retains the exclusive frame and panel through the blocking refresh.
     unsafe {
         let frame = &mut *(&raw mut FRAME.0);
         pattern::draw(frame);

@@ -10,11 +10,11 @@ const REVIEWED: [(&str, &str); 3] = [
     ),
     (
         "gdem_panel.rs",
-        "a0b80bc9fbe536e6ef2c3e9cbc70ef6ce74c62216385dd4d47cdc51281959b2d",
+        "32cc1a3501dc309911df38f35d8f4789bd7385834efc8d8998baddc4d5570f85",
     ),
     (
         "gdem_spi.rs",
-        "df0ad4e59a918b810f57db66686aadfd8e4744921043d85d09f759003fe7dd1b",
+        "21945319d823b0c17e5031bcc9ad01b3908360ed0e081b5249f94da0a8436155",
     ),
 ];
 pub(super) fn check(root: &Path) -> Result<()> {

@@ -32,6 +32,7 @@ unsafe extern "C" {
 
 pub(super) fn error(format: &CStr, operation: &CStr, status: i32) {
     #[cfg(target_os = "none")]
+    // SAFETY: The reviewed formats take two strings. Both the operation and SDK error name are terminated.
     unsafe {
         esp_log_write(
             1,
@@ -48,21 +49,27 @@ fn checked(code: i32) -> Status {
     if code == 0 { Ok(()) } else { Err(code) }
 }
 pub(super) fn now() -> i64 {
+    // SAFETY: The SDK monotonic timer returns microseconds by value.
     unsafe { esp_timer_get_time() }
 }
 pub(super) fn delay(ms: usize) {
+    // SAFETY: The owning task can yield while waiting for the controller outside any critical section.
     unsafe { vTaskDelay((ms * CONFIG_FREERTOS_HZ / 1000) as u32) }
 }
 pub(super) fn tick() {
+    // SAFETY: Busy polling runs on the sole panel task with the RTOS scheduler active.
     unsafe { vTaskDelay(1) }
 }
 pub(super) fn busy() -> bool {
+    // SAFETY: The scalar input is the board busy pin configured by panel startup.
     unsafe { gpio_get_level(WS154_EPD_BUSY as i32) != 0 }
 }
 pub(super) fn level(pin: usize, high: bool) -> Status {
+    // SAFETY: The panel supplies board GPIO numbers and the level is a single bit.
     checked(unsafe { gpio_set_level(pin as i32, high as u32) })
 }
 pub(super) fn direction(pin: usize, mode: usize) -> Status {
+    // SAFETY: Direction and pin are SDK scalar values and no storage is retained.
     checked(unsafe { gpio_set_direction(pin as i32, mode as i32) })
 }
 
@@ -84,6 +91,7 @@ pub(super) fn initialize() -> Status {
     bus.set(BUS_WP, -1);
     bus.set(BUS_HD, -1);
     bus.set(BUS_MAX, GDEM_FRAME_BYTES as i32);
+    // SAFETY: The aligned bus buffer uses generated SDK field offsets and lives through initialization.
     checked(unsafe { spi_bus_initialize(HOST, bus.ptr(), SPI_DMA_CH_AUTO as i32) })
 }
 pub(super) fn add(dev: &mut Device) -> Status {
@@ -91,6 +99,7 @@ pub(super) fn add(dev: &mut Device) -> Status {
     config.set(DEVICE_HZ, 10_000_000);
     config.set(DEVICE_CS, WS154_EPD_CS as i32);
     config.set(DEVICE_QUEUE, 1);
+    // SAFETY: The device descriptor survives registration and dev is an exclusive output slot.
     checked(unsafe { spi_bus_add_device(HOST, config.ptr(), dev) })
 }
 pub(super) fn transmit(dev: Device, data: bool, bytes: &[u8]) -> Status {
@@ -104,6 +113,7 @@ pub(super) fn transmit(dev: Device, data: bool, bytes: &[u8]) -> Status {
     }
     let raw = tx.0.as_mut_ptr();
     // The synchronous SDK call completes before either buffer goes out of scope.
+    // SAFETY: The bounds above cover both unaligned fields. The blocking transmit retains neither buffer.
     unsafe {
         raw.add(TX_LENGTH)
             .cast::<usize>()
@@ -115,8 +125,10 @@ pub(super) fn transmit(dev: Device, data: bool, bytes: &[u8]) -> Status {
     }
 }
 pub(super) fn remove(dev: Device) -> Status {
+    // SAFETY: The panel owner removes its registered device only after all blocking transfers return.
     checked(unsafe { spi_bus_remove_device(dev) })
 }
 pub(super) fn release() -> Status {
+    // SAFETY: The panel owner releases its SPI host after detaching its device.
     checked(unsafe { spi_bus_free(HOST) })
 }

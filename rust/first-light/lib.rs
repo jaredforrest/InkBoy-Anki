@@ -18,6 +18,7 @@ fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
     unsafe extern "C" {
         fn abort() -> !;
     }
+    // SAFETY: The linked runtime abort entry takes no arguments and never returns.
     unsafe { abort() }
 }
 #[cfg(any(test, target_arch = "xtensa"))]

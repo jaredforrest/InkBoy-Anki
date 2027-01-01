@@ -173,13 +173,16 @@ impl Panel {
 /// One task exclusively owns the panel through close, including on failure.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gdem_panel_open() -> i32 {
+    // SAFETY: The caller is the sole panel owner and no previous operation retains the global borrow.
     unsafe { (&mut *(&raw mut PANEL)).open().err().unwrap_or(0) }
 }
 /// # Safety
 /// The sole owner must provide a readable frame of GDEM_FRAME_BYTES bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gdem_panel_refresh(frame: *const u8, full: bool, seed: bool) -> i32 {
+    // SAFETY: The owner provides a full readable frame separate from the transport state.
     let bytes = unsafe { core::slice::from_raw_parts(frame, GDEM_FRAME_BYTES) };
+    // SAFETY: The single owner holds the panel exclusively until the synchronous transfer returns.
     unsafe {
         (&mut *(&raw mut PANEL))
             .refresh(bytes, Refresh { full, seed })
@@ -191,5 +194,6 @@ pub unsafe extern "C" fn gdem_panel_refresh(frame: *const u8, full: bool, seed: 
 /// Must be called by the sole panel owner after each attempted open.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gdem_panel_close(success: bool) -> i32 {
+    // SAFETY: The owner has finished all transfers before borrowing the panel for power down.
     unsafe { (&mut *(&raw mut PANEL)).close(success) }
 }
