@@ -12,8 +12,56 @@ struct DeckMenu {
     count: usize,
 }
 impl DeckMenu {
+    fn run(&mut self, config: &LocalConfig) {
+        let mut selected = 0;
+        self.load();
+        while !screen_failed() {
+            let sync_index = self.count + 1;
+            self.items[0] = c"REVIEW ALL".as_ptr();
+            self.items[sync_index] = c"SYNC NOW".as_ptr();
+            self.items[sync_index + 1] = c"\x1bBACK".as_ptr();
+            // SAFETY: count is bounded by MAX_DECKS. The three extra slots contain
+            // literal actions and every intervening row has a live duplicated label.
+            let choice = unsafe {
+                menu_choose(
+                    c"ANKI".as_ptr(),
+                    c"OFFLINE REVIEW".as_ptr(),
+                    self.items.as_ptr(),
+                    (sync_index + 2) as u32,
+                    &mut selected,
+                    ptr::null_mut(),
+                )
+            };
+            if choice < 0 || choice as usize > sync_index {
+                break;
+            }
+            if choice as usize == sync_index {
+                self.clear();
+                inkboy_anki_sync_now(config, true);
+                self.load();
+                selected = (self.count + 1) as u32;
+                continue;
+            }
+            // SAFETY: the snapshot path is a static C string and F_OK only tests existence.
+            if unsafe { access(SNAPSHOT.as_ptr(), crate::target_abi::posix::F_OK) } != 0 {
+                notice(
+                    c"NO COLLECTION",
+                    c"SYNC ON WIFI FIRST",
+                    c"THEN REVIEW OFFLINE",
+                );
+            } else {
+                review_deck(if choice == 0 {
+                    c"".as_ptr()
+                } else {
+                    self.names[choice as usize - 1]
+                });
+            }
+        }
+        self.clear();
+    }
     fn clear(&mut self) {
         for i in 0..self.count {
+            // SAFETY: count advances only for complete strdup pairs. Menu actions lie outside those slots.
             unsafe {
                 free(self.names[i].cast());
                 free(self.items[i + 1].cast_mut().cast());
@@ -25,34 +73,50 @@ impl DeckMenu {
     }
     fn load(&mut self) {
         let mut db = ptr::null_mut();
+        // SAFETY: the snapshot path is static and db is an independent writable handle slot.
         if unsafe { anki_collection_open(SNAPSHOT.as_ptr(), &mut db) } != 0 {
             return;
         }
-        self.load_from(db);
+        // SAFETY: open succeeded and this menu owns the connection until close.
+        unsafe { self.load_from(db) };
+        // SAFETY: load_from has dropped its statement. The menu owns copies of all retained text.
         unsafe {
             sqlite3_close(db);
         }
     }
-    fn load_from(&mut self, db: *mut c_void) {
+    unsafe fn load_from(&mut self, db: *mut c_void) {
         let sql = c"select d.name COLLATE BINARY,n.mid,c.ord,max(instr(n.flds,'inkboy:v1:')>0 or instr(n.flds,\
             'inkboy:v2:')>0) from decks d join cards c on c.did=d.id join notes n on n.id=c.nid where \
             c.odid=0 group by d.name COLLATE BINARY,n.mid,c.ord order by d.name COLLATE BINARY";
+        // SAFETY: the open snapshot outlives this statement. The static query has no bound parameters.
         let Ok(stmt) = (unsafe { Statement::prepare(db, sql, None) }) else {
             return;
         };
         while self.count < MAX_DECKS && stmt.step() == 100 {
             let i = self.count;
+            // SAFETY: step returned SQLITE_ROW for a four-column SELECT starting with the deck name.
             let name = unsafe { sqlite3_column_text(stmt.0, 0) };
-            if name.is_null() || unsafe { *name } == 0 {
+            if name.is_null() {
                 continue;
             }
-            if i != 0 && unsafe { CStr::from_ptr(name) == CStr::from_ptr(self.names[i - 1]) } {
+            // SAFETY: the text in column zero remains terminated and readable until
+            // the next step. Other calls below never convert that same column.
+            let name = unsafe { CStr::from_ptr(name) };
+            if name.to_bytes().is_empty() {
                 continue;
             }
+            // SAFETY: the prior filter is a live terminated strdup until clear releases it.
+            if i != 0 && unsafe { name == CStr::from_ptr(self.names[i - 1]) } {
+                continue;
+            }
+            // SAFETY: column two is the card ordinal in the current row.
             let ordinal = unsafe { sqlite3_column_int(stmt.0, 2) } as u32;
+            // SAFETY: the fourth result is the aggregate legacy marker, read before stepping again.
             let legacy = ordinal == 0 && unsafe { sqlite3_column_int(stmt.0, 3) } != 0;
             let mut metadata = [0; 1024];
             if !legacy
+                // SAFETY: column one holds the model id and the independent layout query
+                // receives its full 1024-byte metadata buffer on the same open connection.
                 && !unsafe {
                     anki_template_layout(
                         db,
@@ -65,87 +129,57 @@ impl DeckMenu {
             {
                 continue;
             }
-            let filter = unsafe { strdup(name) };
-            let label = unsafe { strdup(name) };
-            if filter.is_null() || label.is_null() {
-                unsafe {
-                    free(filter.cast());
-                    free(label.cast());
-                }
+            let Some((filter, label)) = copy_labels(name) else {
                 break;
-            }
-            let mut pos = label;
-            unsafe {
-                while *pos != 0 {
-                    if *pos == 31 {
-                        *pos = b'/' as c_char;
-                    }
-                    pos = pos.add(1);
-                }
-                if *label == 27 {
-                    *label = b'?' as c_char;
-                }
-            }
+            };
             self.names[i] = filter;
             self.items[i + 1] = label;
             self.count += 1;
         }
     }
 }
+fn copy_labels(name: &CStr) -> Option<(*mut c_char, *mut c_char)> {
+    // SAFETY: strdup copies the borrowed terminated string into two independent allocations.
+    let (filter, label) = unsafe { (strdup(name.as_ptr()), strdup(name.as_ptr())) };
+    if filter.is_null() || label.is_null() {
+        // SAFETY: each pointer is null or a fresh allocation not yet handed to DeckMenu.
+        unsafe {
+            free(filter.cast());
+            free(label.cast());
+        }
+        return None;
+    }
+    // SAFETY: the second duplicate is exclusive. Exclude the terminator from the editable range.
+    let bytes =
+        unsafe { core::slice::from_raw_parts_mut(label.cast::<u8>(), name.to_bytes().len()) };
+    for byte in bytes.iter_mut() {
+        if *byte == 31 {
+            *byte = b'/';
+        }
+    }
+    if let Some(first @ 27) = bytes.first_mut() {
+        *first = b'?';
+    }
+    Some((filter, label))
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn anki_standalone_open() {
     let mut config = MaybeUninit::<LocalConfig>::uninit();
+    // SAFETY: MaybeUninit reserves one aligned writable LocalConfig for setup.
     if !unsafe { inkboy_anki_setup(config.as_mut_ptr()) } {
         return;
     }
+    // SAFETY: setup returns true only after read_config initialized every field.
     let mut config = unsafe { config.assume_init() };
+    // SAFETY: request one complete menu. calloc aligns it and zeros all raw pointers and the count.
     let raw = unsafe { calloc(1, core::mem::size_of::<DeckMenu>()) }.cast::<DeckMenu>();
     if raw.is_null() {
         notice(c"ANKI MEMORY ERROR", c"TRY AGAIN", c"");
     } else {
+        // SAFETY: the checked allocation has no other owner. Null slots and a zero count form an empty menu.
         let menu = unsafe { &mut *raw };
-        let mut selected = 0;
-        menu.load();
-        while !screen_failed() {
-            let sync_index = menu.count + 1;
-            menu.items[0] = c"REVIEW ALL".as_ptr();
-            menu.items[sync_index] = c"SYNC NOW".as_ptr();
-            menu.items[sync_index + 1] = c"\x1bBACK".as_ptr();
-            let choice = unsafe {
-                menu_choose(
-                    c"ANKI".as_ptr(),
-                    c"OFFLINE REVIEW".as_ptr(),
-                    menu.items.as_ptr(),
-                    (sync_index + 2) as u32,
-                    &mut selected,
-                    ptr::null_mut(),
-                )
-            };
-            if choice < 0 || choice as usize > sync_index {
-                break;
-            }
-            if choice as usize == sync_index {
-                menu.clear();
-                inkboy_anki_sync_now(&config, true);
-                menu.load();
-                selected = (menu.count + 1) as u32;
-                continue;
-            }
-            if unsafe { access(SNAPSHOT.as_ptr(), crate::target_abi::posix::F_OK) } != 0 {
-                notice(
-                    c"NO COLLECTION",
-                    c"SYNC ON WIFI FIRST",
-                    c"THEN REVIEW OFFLINE",
-                );
-            } else {
-                review_deck(if choice == 0 {
-                    c"".as_ptr()
-                } else {
-                    menu.names[choice as usize - 1]
-                });
-            }
-        }
-        menu.clear();
+        menu.run(&config);
+        // SAFETY: clear released the label pairs. The final menu borrow ended before freeing its base.
         unsafe {
             free(raw.cast());
         }
