@@ -33,7 +33,9 @@ fn apply_record(p: &Pending, card: RawJson, log: RawJson, change: &cards::Update
     Some(())
 }
 fn collect(p: &mut Pending, data: *const c_void, length: usize) -> Option<()> {
+    // SAFETY: The journal lends exactly length readable bytes for this synchronous parse.
     let record = Json::new(unsafe { cJSON_ParseWithLength(data.cast(), length) })?;
+    // SAFETY: The owned parsed record remains live through the type test.
     if unsafe { cJSON_IsObject(record.0) } == 0 {
         return None;
     }
@@ -80,10 +82,12 @@ unsafe extern "C" fn collect_record(
     data: *const c_void,
     length: usize,
 ) -> bool {
+    // SAFETY: The journal invokes this visitor serially with the exclusive Pending pointer passed below.
     collect(unsafe { &mut *context.cast::<Pending>() }, data, length).is_some()
 }
 pub(super) fn scan(p: &mut Pending, journal_path: *const c_char) -> bool {
     let mut valid = 0;
+    // SAFETY: The path outlives the scan, the callback borrows p synchronously and valid is disjoint.
     unsafe {
         journal::anki_journal_scan(
             journal_path,
@@ -100,6 +104,7 @@ pub unsafe extern "C" fn anki_sync_confirm(
     snapshot: *const c_char,
     journal: *const c_char,
 ) -> bool {
+    // SAFETY: The confirmation caller lends the terminated snapshot path through opening.
     let Some(db) = (unsafe { Database::open(snapshot) }) else {
         return false;
     };

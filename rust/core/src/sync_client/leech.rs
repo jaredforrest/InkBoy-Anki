@@ -5,10 +5,12 @@ use super::{
 
 fn add_tag(tags: &[u8]) -> Option<Json> {
     let size = tags.len().checked_add(9)?;
+    // SAFETY: The checked length reserves the existing text, optional space, tag and terminator.
     let updated = unsafe { malloc(size) }.cast::<u8>();
     if updated.is_null() {
         return None;
     }
+    // SAFETY: The fresh allocation fits both copies, and string duplicates the result before release.
     let tag = unsafe {
         ptr::copy_nonoverlapping(tags.as_ptr(), updated, tags.len());
         let mut used = tags.len();
@@ -35,11 +37,15 @@ fn note_row(
     tag: Json,
 ) -> Option<Json> {
     let note = Json::array()?;
+    // SAFETY: The live note row projects model ID and modification time at columns one and two.
+    let (model, modified) = unsafe {
+        (sqlite3_column_int64(stmt.0, 1), sqlite3_column_int64(stmt.0, 2))
+    };
     for value in [
         Json::number(note_id as f64)?,
         string(guid)?,
-        Json::number(unsafe { sqlite3_column_int64(stmt.0, 1) } as f64)?,
-        Json::number(stamp.max(unsafe { sqlite3_column_int64(stmt.0, 2) }) as f64)?,
+        Json::number(model as f64)?,
+        Json::number(stamp.max(modified) as f64)?,
         Json::number(-1.)?,
         tag,
         string(fields)?,
@@ -57,6 +63,7 @@ pub(super) fn add_leech_note(p: &Pending, note_id: i64, stamp: i64) -> Option<()
     if !find_row(notes.0, note_id, false).is_null() {
         return Some(());
     }
+    // SAFETY: The pending sync retains the connection and the note identifier is bound by value.
     let stmt = unsafe {
         Statement::prepare(
             p.db,
@@ -70,12 +77,18 @@ pub(super) fn add_leech_note(p: &Pending, note_id: i64, stamp: i64) -> Option<()
         100 => (),
         _ => return None,
     }
-    let tags = unsafe { sqlite3_column_text(stmt.0, 3) };
-    let guid = unsafe { sqlite3_column_text(stmt.0, 0) };
-    let fields = unsafe { sqlite3_column_text(stmt.0, 4) };
+    // SAFETY: The five-column note query is on a row. All text is copied before stmt is finalized.
+    let (tags, guid, fields) = unsafe {
+        (
+            sqlite3_column_text(stmt.0, 3),
+            sqlite3_column_text(stmt.0, 0),
+            sqlite3_column_text(stmt.0, 4),
+        )
+    };
     if tags.is_null() || guid.is_null() || fields.is_null() {
         return None;
     }
+    // SAFETY: The active row owns terminated tag text and the statement remains at this row.
     let tags = unsafe { CStr::from_ptr(tags) }.to_bytes();
     if tags
         .split(|&b| b == b' ')

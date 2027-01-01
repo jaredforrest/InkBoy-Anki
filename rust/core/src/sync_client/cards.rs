@@ -13,7 +13,8 @@ pub(super) struct Update {
 }
 impl Update {
     pub(super) fn parse(card: RawJson, log: RawJson) -> Option<Self> {
-        if unsafe { cJSON_IsArray(card) } == 0 || unsafe { cJSON_GetArraySize(card) } != 18 {
+        // SAFETY: The retained record owns the optional child and the array test precedes the length check.
+        if !unsafe { cJSON_IsArray(card) != 0 && cJSON_GetArraySize(card) == 18 } {
             return None;
         }
         let card_id = integer(card, 0)?;
@@ -45,15 +46,18 @@ impl Update {
         } = *self;
         let cards = p.cards.as_ref()?;
         let mut current = MaybeUninit::<Card>::uninit();
+        // SAFETY: The pending session retains an open snapshot and current reserves one card output.
         let status = unsafe { anki_collection_card(p.db, card_id, current.as_mut_ptr()) };
         if status != 0 && status != 12 {
             return None;
         }
         let update = if status == 0 {
+            // SAFETY: A successful card lookup initialized every field and transferred owned strings.
             let mut current = unsafe { current.assume_init() };
             let update = current.deck_id == deck_id
                 && (current.modified < stamp
                     || (current.modified == stamp && i64::from(current.reps) < reps));
+            // SAFETY: The update comparison has finished and this scope owns the temporary card fields.
             unsafe {
                 anki_card_clear(&mut current);
             }
@@ -81,6 +85,7 @@ impl Update {
             let previous_mod = integer(previous, 4)?;
             let previous_reps = integer(previous, 11)?;
             if stamp > previous_mod || (stamp == previous_mod && reps > previous_reps) {
+                // SAFETY: The previous row belongs to this array, and copy transfers ownership only on success.
                 if unsafe { cJSON_ReplaceItemViaPointer(cards.0, previous, copy.0) } == 0 {
                     return None;
                 }
