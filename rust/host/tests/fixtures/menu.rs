@@ -4,7 +4,7 @@ use crate::{
     fake_menu_idle::*,
     firmware::{
         display_config::{display_config_get, display_config_set},
-        menu::{menu_choose, menu_confirm},
+        menu::{menu_confirm, menu_select_rows},
     },
 };
 use std::ffi::{CStr, c_char, c_void};
@@ -67,11 +67,10 @@ fn choose<const N: usize>(
     let labels = items.map(CStr::as_ptr);
     // SAFETY: Each of the N label pointers borrows a C string and the output slots are distinct.
     unsafe {
-        menu_choose(
+        menu_select_rows(
             title.as_ptr(),
             subtitle.as_ptr(),
-            labels.as_ptr(),
-            N as u32,
+            inkboy_core::menu_transfer::MenuRows::prefix(labels.as_ptr(), N as u32),
             selected,
             direction.map_or(std::ptr::null_mut(), std::ptr::from_mut),
         )
@@ -98,14 +97,14 @@ pub unsafe extern "C" fn screen_draw_value_menu(
     }
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn screen_draw_menu(
+pub unsafe extern "C" fn screen_draw_rows(
     _: *mut u8,
     title: Text,
     _: Text,
-    _: *const Text,
-    count: u32,
+    rows: inkboy_core::menu_transfer::MenuRows,
     selected: u32,
 ) {
+    let inkboy_core::menu_transfer::MenuRows { items: _, count } = rows;
     // SAFETY: The live title includes its terminator and the checked length fits LAST_TITLE.
     unsafe {
         let text = CStr::from_ptr(title).to_bytes_with_nul();

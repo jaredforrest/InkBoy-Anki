@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     card_layout::{RenderOutputs, RenderRequest, render_card_shaded},
-    screen_draw::screen_draw_anki_footer,
+    screen_draw::screen_draw_review_footer,
 };
 use core::mem::MaybeUninit;
 
@@ -56,7 +56,14 @@ fn page(card: &Card, deck: u32, position: CardPage, pages: &mut u32, live: bool)
     if ok {
         // SAFETY: The panel remains exclusively owned through the footer draw and presentation.
         unsafe {
-            screen_draw_anki_footer(panel, answer, 2, index, *pages, false);
+            let controls = crate::review_controls::ReviewControls {
+                answer,
+                rating: 2,
+                page: index,
+                pages: *pages,
+                ..Default::default()
+            };
+            screen_draw_review_footer(panel, &controls, false);
             ok = screen_present(true);
         }
     }

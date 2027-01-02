@@ -10,11 +10,10 @@ unsafe extern "C" {
     fn game_session_save_slot(slot: u32) -> bool;
     fn game_session_load_slot(slot: u32) -> bool;
     fn game_session_ensure_saved() -> bool;
-    fn menu_choose(
+    fn menu_select_rows(
         title: *const c_char,
         subtitle: *const c_char,
-        items: *const *const c_char,
-        count: u32,
+        rows: crate::menu_transfer::MenuRows,
         selected: *mut u32,
         direction: *mut c_int,
     ) -> c_int;
@@ -132,15 +131,14 @@ pub extern "C" fn inkboy_save_ui_choose_slot(loading: bool) -> bool {
     loop {
         // SAFETY: The labels and selected slot remain live and the item count includes the back entry.
         let choice = unsafe {
-            menu_choose(
+            menu_select_rows(
                 if loading {
                     c"LOAD STATE".as_ptr()
                 } else {
                     c"SAVE STATE".as_ptr()
                 },
                 game_session_name(),
-                items.as_ptr(),
-                items.len() as u32,
+                crate::menu_transfer::MenuRows::prefix(items.as_ptr(), items.len() as u32),
                 &mut selected,
                 ptr::null_mut(),
             )
@@ -171,11 +169,10 @@ pub extern "C" fn save_ui_open_game() -> bool {
     loop {
         // SAFETY: The item array is retained through selection and the game owns the title string.
         let choice = unsafe {
-            menu_choose(
+            menu_select_rows(
                 c"GAME".as_ptr(),
                 game_session_name(),
-                items.as_ptr(),
-                items.len() as u32,
+                crate::menu_transfer::MenuRows::prefix(items.as_ptr(), items.len() as u32),
                 &mut selected,
                 ptr::null_mut(),
             )

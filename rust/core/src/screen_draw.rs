@@ -42,7 +42,7 @@ mod text;
 pub use controller::screen_draw_controller_status;
 pub use hud::{screen_draw_fps, screen_draw_gray_motion_labels, screen_draw_hud};
 pub use menus::{
-    screen_draw_anki_footer, screen_draw_menu, screen_draw_message, screen_draw_value_menu,
+    screen_draw_message, screen_draw_review_footer, screen_draw_rows, screen_draw_value_menu,
 };
 use text::{centered, message_lines, player_text, text_at};
 

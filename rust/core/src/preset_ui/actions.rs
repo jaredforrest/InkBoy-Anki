@@ -1,11 +1,14 @@
 use super::{
     CStr, Entry, Label, MaybeUninit, Preset, Write, activate, active_preset, confirm,
-    display_preset_default, menu_choose, name, preset_store_list, preset_store_load,
+    display_preset_default, menu_select_rows, name, preset_store_list, preset_store_load,
     preset_store_overwrite, preset_store_save_new, ptr, report,
 };
 
 pub(super) fn load(mode: u32, status: &mut Label) {
-    let mut entries = [Entry { file: [0; 32], name: [0; 21] }; 16];
+    let mut entries = [Entry {
+        file: [0; 32],
+        name: [0; 21],
+    }; 16];
     let mut count = 0;
     // SAFETY: The list ABI writes at most sixteen entries and receives a separate count slot.
     let result = unsafe { preset_store_list(mode, entries.as_mut_ptr(), &mut count) };
@@ -15,7 +18,9 @@ pub(super) fn load(mode: u32, status: &mut Label) {
     }
     let mut items = [ptr::null(); 18];
     items[0] = c"DEFAULT".as_ptr();
-    if count as usize > entries.len() { return; }
+    if count as usize > entries.len() {
+        return;
+    }
     for i in 0..count as usize {
         items[i + 1] = entries[i].name.as_ptr();
     }
@@ -25,11 +30,10 @@ pub(super) fn load(mode: u32, status: &mut Label) {
     let mut selected = 0;
     // SAFETY: The entry array and labels outlive selection. The optional direction output is unused.
     let choice = unsafe {
-        menu_choose(
+        menu_select_rows(
             c"LOAD PRESET".as_ptr(),
             subtitle.ptr(),
-            items.as_ptr(),
-            count + 2,
+            crate::menu_transfer::MenuRows::prefix(items.as_ptr(), count + 2),
             &mut selected,
             ptr::null_mut(),
         )
@@ -83,11 +87,7 @@ pub(super) fn save_over(mode: u32, status: &mut Label) {
     };
     let mut question = Label::new();
     let _ = write!(question, "OVERWRITE {}?", name(&preset));
-    if !confirm(
-        c"SAVE PRESET",
-        question.as_c_str(),
-        c"OVERWRITE",
-    ) {
+    if !confirm(c"SAVE PRESET", question.as_c_str(), c"OVERWRITE") {
         return;
     }
     // SAFETY: The active preset copy retains its name and settings throughout overwrite.

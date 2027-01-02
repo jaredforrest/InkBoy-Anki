@@ -1,7 +1,7 @@
 use super::{
     CStr, LocalConfig, MAX_DECKS, MaybeUninit, SNAPSHOT, Statement, access, anki_collection_open,
     anki_template_layout, c_char, c_void, calloc, free, inkboy_anki_finish, inkboy_anki_setup,
-    inkboy_anki_sync_now, menu_choose, notice, ptr, review_deck, screen_failed, sqlite3_close,
+    inkboy_anki_sync_now, menu_select_rows, notice, ptr, review_deck, screen_failed, sqlite3_close,
     sqlite3_column_int, sqlite3_column_int64, sqlite3_column_text, strdup,
 };
 
@@ -23,11 +23,13 @@ impl DeckMenu {
             // SAFETY: count is bounded by MAX_DECKS. The three extra slots contain
             // literal actions and every intervening row has a live duplicated label.
             let choice = unsafe {
-                menu_choose(
+                menu_select_rows(
                     c"ANKI".as_ptr(),
                     c"OFFLINE REVIEW".as_ptr(),
-                    self.items.as_ptr(),
-                    (sync_index + 2) as u32,
+                    crate::menu_transfer::MenuRows::prefix(
+                        self.items.as_ptr(),
+                        (sync_index + 2) as u32,
+                    ),
                     &mut selected,
                     ptr::null_mut(),
                 )

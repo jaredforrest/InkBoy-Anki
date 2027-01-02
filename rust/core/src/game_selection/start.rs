@@ -1,5 +1,6 @@
 use super::{
-    c_char, game_session_load_checkpoint, menu_choose, ptr, save_ui_open_load, video_ui_open_game,
+    c_char, game_session_load_checkpoint, menu_select_rows, ptr, save_ui_open_load,
+    video_ui_open_game,
 };
 
 #[derive(Clone, Copy)]
@@ -62,7 +63,7 @@ pub unsafe fn choose_game_start(name: *const c_char, saved: SavedGame) -> bool {
     loop {
         // SAFETY: Static row labels and the borrowed game name stay live through this bounded menu.
         let choice = unsafe {
-            menu_choose(
+            menu_select_rows(
                 if error {
                     c"SAVE UNAVAILABLE".as_ptr()
                 } else {
@@ -73,8 +74,7 @@ pub unsafe fn choose_game_start(name: *const c_char, saved: SavedGame) -> bool {
                 } else {
                     name
                 },
-                items.as_ptr(),
-                count as u32,
+                crate::menu_transfer::MenuRows::prefix(items.as_ptr(), count as u32),
                 &mut selected,
                 ptr::null_mut(),
             )

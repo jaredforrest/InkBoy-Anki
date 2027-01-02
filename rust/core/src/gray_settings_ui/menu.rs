@@ -1,4 +1,4 @@
-use super::{CStr, Write, c_char, c_int, fmt, menu_choose};
+use super::{CStr, Write, c_char, c_int, fmt, menu_select_rows};
 
 pub(super) struct Label {
     bytes: [u8; 40],
@@ -33,11 +33,10 @@ pub(super) fn choose(
 ) -> c_int {
     // SAFETY: The callers retain terminated labels for each item and pass distinct selection outputs.
     unsafe {
-        menu_choose(
+        menu_select_rows(
             title.as_ptr(),
             subtitle.as_ptr(),
-            items.as_ptr(),
-            items.len() as u32,
+            crate::menu_transfer::MenuRows::prefix(items.as_ptr(), items.len() as u32),
             selected,
             direction,
         )

@@ -1,6 +1,6 @@
 use super::{
     Action, Audio, Card, Playback, ReviewControls, esp_timer_get_time, input_board_idle,
-    input_buttons, input_hardware_event, input_wait, screen_draw_anki_footer, screen_failed,
+    input_buttons, input_hardware_event, input_wait, screen_draw_review_footer, screen_failed,
     screen_panel, screen_present, screen_service,
 };
 impl Playback {
@@ -8,14 +8,7 @@ impl Playback {
         // SAFETY: show drew this 5000-byte panel. No render borrow survives,
         // and the foreground reviewer owns the initialized footer rows.
         unsafe {
-            screen_draw_anki_footer(
-                screen_panel().cast(),
-                controls.answer,
-                controls.rating,
-                controls.page,
-                controls.pages,
-                self.replay,
-            );
+            screen_draw_review_footer(screen_panel().cast(), controls, self.replay);
         }
         // SAFETY: the footer writer returned and the reviewer has released the panel for presentation.
         unsafe { screen_present(true) }

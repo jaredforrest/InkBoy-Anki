@@ -21,12 +21,11 @@ fn menu<const N: usize>(title: &CStr, subtitle: &CStr, items: [&CStr; N], select
     let labels = items.map(CStr::as_ptr);
     // SAFETY: The N live C labels and titles are separate from the 5000-byte output frame.
     unsafe {
-        screen_draw_menu(
+        screen_draw_rows(
             &mut frame,
             title.as_ptr(),
             subtitle.as_ptr(),
-            labels.as_ptr(),
-            N as u32,
+            inkboy_core::menu_transfer::MenuRows::prefix(labels.as_ptr(), N as u32),
             selected,
         )
     };

@@ -1,6 +1,7 @@
 use super::{
     CStr, Label, Write, display_config_get, display_preset_active_is_user,
-    display_preset_active_label, display_preset_active_modified, menu_choose, ptr, screen_failed,
+    display_preset_active_label, display_preset_active_modified, menu_select_rows, ptr,
+    screen_failed,
 };
 
 use super::actions::{load, restore, save_new, save_over};
@@ -16,18 +17,13 @@ fn subtitle(mode: u32, status: &Label) -> Label {
         let _ = write!(
             subtitle,
             "ACTIVE: {}",
-            CStr::from_bytes_until_nul(&label).unwrap_or(c"")
+            CStr::from_bytes_until_nul(&label)
+                .unwrap_or(c"")
                 .to_str()
                 .unwrap_or("")
         );
     } else {
-        let _ = write!(
-            subtitle,
-            "{}",
-            status.as_c_str()
-                .to_str()
-                .unwrap_or("")
-        );
+        let _ = write!(subtitle, "{}", status.as_c_str().to_str().unwrap_or(""));
     }
     subtitle
 }
@@ -61,11 +57,10 @@ pub extern "C" fn preset_ui_open() {
         count += 1;
         // SAFETY: The option labels remain live and the selection output is exclusive until the menu returns.
         let choice = unsafe {
-            menu_choose(
+            menu_select_rows(
                 c"PRESET".as_ptr(),
                 subtitle.ptr(),
-                items.as_ptr(),
-                count as u32,
+                crate::menu_transfer::MenuRows::prefix(items.as_ptr(), count as u32),
                 &mut selected,
                 ptr::null_mut(),
             )

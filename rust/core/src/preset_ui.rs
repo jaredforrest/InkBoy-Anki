@@ -19,11 +19,10 @@ use core::{
 unsafe extern "C" {
     fn gray_settings_ui_activate(preset: *const Preset, modified: bool) -> c_int;
     fn menu_notice(title: *const c_char, line1: *const c_char, line2: *const c_char);
-    fn menu_choose(
+    fn menu_select_rows(
         title: *const c_char,
         subtitle: *const c_char,
-        items: *const *const c_char,
-        count: u32,
+        rows: crate::menu_transfer::MenuRows,
         selected: *mut u32,
         direction: *mut c_int,
     ) -> c_int;
@@ -65,8 +64,10 @@ impl Write for Label {
     }
 }
 fn name(p: &Preset) -> &str {
-    // SAFETY: The name lives inside the preset and a terminator is required within that field.
-    if !p.name.contains(&0) { return ""; }
+    if !p.name.contains(&0) {
+        return "";
+    }
+    // SAFETY: The name lives inside the preset and we just checked its terminator.
     unsafe { CStr::from_ptr(p.name.as_ptr()) }
         .to_str()
         .unwrap_or("")

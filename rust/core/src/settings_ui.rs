@@ -33,11 +33,10 @@ unsafe extern "C" {
     fn game_audio_set_enabled(enabled: bool);
     fn game_audio_set_volume(db: f32);
     fn screen_close() -> bool;
-    fn menu_choose(
+    fn menu_select_rows(
         title: *const c_char,
         subtitle: *const c_char,
-        items: *const *const c_char,
-        count: u32,
+        rows: crate::menu_transfer::MenuRows,
         selected: *mut u32,
         direction: *mut c_int,
     ) -> c_int;
@@ -131,11 +130,10 @@ pub(crate) unsafe fn choose(
     // SAFETY: the slice supplies exactly the advertised pointer count,
     // selected is exclusive and the menu borrows all titles and rows synchronously.
     unsafe {
-        menu_choose(
+        menu_select_rows(
             title.as_ptr(),
             c"".as_ptr(),
-            items.as_ptr(),
-            items.len() as u32,
+            crate::menu_transfer::MenuRows::prefix(items.as_ptr(), items.len() as u32),
             selected,
             direction,
         )

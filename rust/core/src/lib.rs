@@ -58,6 +58,7 @@ pub mod journal;
 pub mod media;
 #[cfg(feature = "menu")]
 pub mod menu;
+pub mod menu_transfer;
 #[cfg(all(feature = "app", target_arch = "xtensa"))]
 pub mod player;
 #[cfg(feature = "app")]

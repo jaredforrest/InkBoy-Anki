@@ -51,22 +51,18 @@ unsafe extern "C" {
     fn screen_card_buffer() -> *mut u8;
     fn screen_use_card_shades(enabled: bool, rotated: bool);
     fn screen_panel() -> *mut u8;
-    fn screen_draw_anki_footer(
+    fn screen_draw_review_footer(
         frame: *mut [u8; 5000],
-        answer: bool,
-        rating: u32,
-        page: u32,
-        pages: u32,
+        controls: &crate::review_controls::ReviewControls,
         replay: bool,
     );
     fn screen_present(changed: bool) -> bool;
     fn screen_service() -> c_int;
     fn menu_notice(title: *const c_char, line1: *const c_char, line2: *const c_char);
-    fn menu_choose(
+    fn menu_select_rows(
         title: *const c_char,
         subtitle: *const c_char,
-        items: *const *const c_char,
-        count: u32,
+        rows: crate::menu_transfer::MenuRows,
         selected: *mut u32,
         direction: *mut c_int,
     ) -> c_int;
@@ -155,14 +151,7 @@ fn draw(
         *replay = (*audio_field != NONE || *audio_source != NONE)
             && !card.fields.is_null()
             && Audio::available(CStr::from_ptr(card.fields), *audio_field, *audio_source);
-        screen_draw_anki_footer(
-            frame,
-            controls.answer,
-            controls.rating,
-            controls.page,
-            controls.pages,
-            *replay,
-        );
+        screen_draw_review_footer(frame, controls, *replay);
         screen_present(true)
     }
 }

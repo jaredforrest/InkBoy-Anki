@@ -7,11 +7,10 @@ use core::{
 unsafe extern "C" {
     fn game_session_ready() -> bool;
     fn game_session_name() -> *const c_char;
-    fn menu_choose(
+    fn menu_select_rows(
         title: *const c_char,
         subtitle: *const c_char,
-        items: *const *const c_char,
-        count: u32,
+        rows: crate::menu_transfer::MenuRows,
         selected: *mut u32,
         direction: *mut c_int,
     ) -> c_int;
@@ -81,15 +80,14 @@ pub extern "C" fn inkboy_player_loop() {
         let visible = if ready { &items[..] } else { &items[1..] };
         // SAFETY: The item slice and selected slot remain live. The session retains the displayed game name.
         let mut choice = unsafe {
-            menu_choose(
+            menu_select_rows(
                 c"HOME".as_ptr(),
                 if ready {
                     game_session_name()
                 } else {
                     c"CHOOSE A GAME TO START".as_ptr()
                 },
-                visible.as_ptr(),
-                visible.len() as u32,
+                crate::menu_transfer::MenuRows::prefix(visible.as_ptr(), visible.len() as u32),
                 &mut selected,
                 ptr::null_mut(),
             )

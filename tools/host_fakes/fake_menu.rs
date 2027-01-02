@@ -17,14 +17,14 @@ pub static mut fake_menu_notices: u32 = 0;
 pub static mut fake_menu_notice_title: [c_char; 64] = [0; 64];
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn menu_choose(
+pub unsafe extern "C" fn menu_select_rows(
     title: Text,
     subtitle: Text,
-    items: *const Text,
-    count: u32,
+    rows: inkboy_core::menu_transfer::MenuRows,
     selected: *mut u32,
     direction: *mut i32,
 ) -> i32 {
+    let inkboy_core::menu_transfer::MenuRows { items, count } = rows;
     let labels: Vec<_> = (0..count as usize)
         // SAFETY: The caller supplies count NUL-terminated labels, including a terminator after any escape.
         .map(|i| unsafe {
@@ -78,13 +78,12 @@ pub unsafe extern "C" fn menu_notice(title: Text, _: Text, _: Text) {
 pub unsafe extern "C" fn menu_confirm(title: Text, question: Text, action: Text) -> bool {
     let items = [c"CANCEL".as_ptr(), action];
     let mut selected = 0;
-    // SAFETY: Both labels and the selection slot live through menu_choose. Direction is optional.
+    // SAFETY: Both labels and the selection slot live through menu_select_rows. Direction is optional.
     unsafe {
-        menu_choose(
+        menu_select_rows(
             title,
             question,
-            items.as_ptr(),
-            2,
+            inkboy_core::menu_transfer::MenuRows::prefix(items.as_ptr(), 2),
             &mut selected,
             ptr::null_mut(),
         ) == 1

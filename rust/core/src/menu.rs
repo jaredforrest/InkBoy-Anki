@@ -40,12 +40,11 @@ unsafe extern "C" {
         items: *const *const c_char,
         selected: c_uint,
     );
-    fn screen_draw_menu(
+    fn screen_draw_rows(
         frame: *mut u8,
         title: *const c_char,
         subtitle: *const c_char,
-        items: *const *const c_char,
-        count: c_uint,
+        rows: crate::menu_transfer::MenuRows,
         selected: c_uint,
     );
     fn screen_draw_controller_status(frame: *mut u8, status: c_uint);
@@ -80,14 +79,14 @@ struct Heading<'a> {
 /// selected is initialized and exclusively writable. A non-null direction
 /// points to a separate writable int. No inputs alias the panel buffer.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn menu_choose(
+pub unsafe extern "C" fn menu_select_rows(
     title: *const c_char,
     subtitle: *const c_char,
-    items: *const *const c_char,
-    count: c_uint,
+    rows: crate::menu_transfer::MenuRows,
     selected: *mut c_uint,
     direction: *mut c_int,
 ) -> c_int {
+    let crate::menu_transfer::MenuRows { items, count } = rows;
     if title.is_null() || subtitle.is_null() || items.is_null() || selected.is_null() {
         return -2;
     }

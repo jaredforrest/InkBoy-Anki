@@ -33,14 +33,14 @@ pub unsafe extern "C" fn screen_draw_message(
 /// # Safety
 /// Frame must be writable and items must contain count valid C string pointers.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn screen_draw_menu(
+pub unsafe extern "C" fn screen_draw_rows(
     output: *mut Frame,
     _title: *const c_char,
     _subtitle: *const c_char,
-    items: *const *const c_char,
-    count: u32,
+    rows: crate::menu_transfer::MenuRows,
     selected: u32,
 ) {
+    let crate::menu_transfer::MenuRows { items, count } = rows;
     // SAFETY: The display owner provides the complete writable output frame for this draw.
     let frame = unsafe { super::clear_frame(output, 255) };
     if count == 0 || selected >= count {
@@ -113,14 +113,18 @@ pub unsafe extern "C" fn screen_draw_value_menu(
 /// # Safety
 /// Frame must be readable and writable for 5000 bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn screen_draw_anki_footer(
+pub unsafe extern "C" fn screen_draw_review_footer(
     output: *mut Frame,
-    answer: bool,
-    rating: u32,
-    page: u32,
-    pages: u32,
+    controls: &crate::review_controls::ReviewControls,
     replay_audio: bool,
 ) {
+    let crate::review_controls::ReviewControls {
+        answer,
+        rating,
+        page,
+        pages,
+        ..
+    } = *controls;
     // SAFETY: The caller retains an initialized exclusive image for the footer overlay.
     let frame = unsafe { frame(output) };
     let offset = if orientation_rotated() { 0 } else { 176 * 25 };

@@ -1,6 +1,6 @@
 use super::{
     GameVideo, Label, Setting, Write, choose, display_config, game_session_name,
-    game_session_set_video, menu_choose, notice, ptr, rows, screen_failed, text,
+    game_session_set_video, menu_select_rows, notice, ptr, rows, screen_failed, text,
 };
 
 fn save_game(video: &GameVideo) {
@@ -84,11 +84,13 @@ pub extern "C" fn video_ui_open_game() {
         // SAFETY: the paused game keeps its catalog name stable. The menu
         // receives count local labels plus one literal only when overrides exist.
         let choice = unsafe {
-            menu_choose(
+            menu_select_rows(
                 c"VIDEO SETTINGS".as_ptr(),
                 game_session_name(),
-                items.as_ptr(),
-                count as u32 + u32::from(overrides != 0),
+                crate::menu_transfer::MenuRows::prefix(
+                    items.as_ptr(),
+                    count as u32 + u32::from(overrides != 0),
+                ),
                 &mut selected,
                 ptr::null_mut(),
             )

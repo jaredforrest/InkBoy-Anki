@@ -12,7 +12,15 @@ fn shade(p: &Packed, x: usize, y: usize) -> u8 {
 fn menu(f: &mut Frame, selected: u32) {
     let items = [c"DISPLAY", c"CONTROLLER", c"SOUND", c"FPS"].map(|s| s.as_ptr());
     // SAFETY: All four terminated labels remain live through the full-frame draw.
-    unsafe { screen_draw_menu(f, c"".as_ptr(), c"".as_ptr(), items.as_ptr(), 4, selected) };
+    unsafe {
+        screen_draw_rows(
+            f,
+            c"".as_ptr(),
+            c"".as_ptr(),
+            inkboy_core::menu_transfer::MenuRows::prefix(items.as_ptr(), 4),
+            selected,
+        )
+    };
 }
 
 fn golden() -> u64 {

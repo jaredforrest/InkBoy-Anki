@@ -105,11 +105,10 @@ unsafe extern "C" {
     fn fast_display_set_gray_holds(value: u32) -> c_int;
     fn fast_display_reserve_gray_adaptive(config: *const Adaptive) -> c_int;
     fn fast_display_set_gray_adaptive(config: *const Adaptive) -> c_int;
-    fn menu_choose(
+    fn menu_select_rows(
         title: *const c_char,
         subtitle: *const c_char,
-        items: *const *const c_char,
-        count: u32,
+        rows: crate::menu_transfer::MenuRows,
         selected: *mut u32,
         direction: *mut c_int,
     ) -> c_int;
@@ -134,8 +133,8 @@ mod backend;
 mod doses;
 mod menu;
 mod serialization;
-mod tuning;
 mod transition;
+mod tuning;
 
 pub use adaptive::{gray_adaptive_route_settings, gray_adaptive_settings};
 use backend::{adaptive_save, holds_save, immediate_save, settings_save, strength_save};
