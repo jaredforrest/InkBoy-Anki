@@ -10,7 +10,7 @@ const REVIEWED: [(&str, &str); 3] = [
     ),
     (
         "gdem_panel.rs",
-        "32cc1a3501dc309911df38f35d8f4789bd7385834efc8d8998baddc4d5570f85",
+        "e2148036127227c47df4588abbe3e7f7bf5764298e3948d287686b4cdd1b20c9",
     ),
     (
         "gdem_spi.rs",
